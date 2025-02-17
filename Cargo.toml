@@ -2,22 +2,27 @@
 name = "bitcoin-price-tracker"
 edition = "2021"
 version = "0.1.0"
+build = "build.rs"
 
 [lib]
 path = "src/lib.rs"
 name = "bitcoin_price_tracker"
-edition = "2021"
 crate-type = ["staticlib"]
-required-features = []
+
+[profile.dev]
+panic = "abort"
+opt-level = "s"
+lto = true
 
 [profile.release]
+panic = "abort"
 opt-level = "s"
 lto = true
 codegen-units = 1
-panic = "abort"
+strip = true
 
 [profile.test]
-panic = "abort"
+opt-level = "z"  # Optimize for size even in debug builds
 
 [dependencies.avr-device]
 version = "0.7.0"
