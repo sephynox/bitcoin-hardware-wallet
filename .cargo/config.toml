@@ -3,9 +3,33 @@ target = "thumbv7em-none-eabihf"
 
 [target.thumbv7em-none-eabihf]
 rustflags = [
-    "-C", "link-arg=-Tlink.x",
+    "-C",
+    "link-arg=-Tlink.x",
+    "-C",
+    "target-cpu=cortex-m4",
+    "-C",
+    "opt-level=s",
+    "-C",
+    "link-arg=-mfloat-abi=soft",
 ]
 
 [unstable]
 build-std = ["core"]
 build-std-features = ["panic_immediate_abort"]
+
+[profile.dev]
+codegen-units = 1
+debug = 2
+debug-assertions = true
+incremental = false
+opt-level = 's'
+overflow-checks = true
+
+[profile.release]
+codegen-units = 1
+debug = 2
+debug-assertions = false
+incremental = false
+lto = 'fat'
+opt-level = 's'
+overflow-checks = false

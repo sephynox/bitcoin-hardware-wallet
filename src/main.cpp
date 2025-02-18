@@ -4,13 +4,22 @@
 
 #include <Arduino.h>
 
-extern "C" void arduino_setup();
-extern "C" void arduino_loop();
+extern "C"
+{
+    void arduino_setup();
+    void arduino_loop();
+}
 
-void setup() {
+void setup()
+{
+    Serial.begin(115200);
+    delay(1000);
+    Serial.println("Starting...");
     arduino_setup();
 }
 
-void loop() {
+void loop()
+{
     arduino_loop();
+    delay(1000);
 }

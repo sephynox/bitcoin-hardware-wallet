@@ -22,9 +22,16 @@ codegen-units = 1
 strip = true
 
 [profile.test]
-opt-level = "z"  # Optimize for size even in debug builds
+opt-level = "z"
 
-[dependencies.avr-device]
-version = "0.7.0"
-default-features = false
-features = ["atmega328p", "critical-section-impl"]
+[dependencies.cortex-m]
+version = "0.7.7"
+features = ["critical-section"]
+
+# [dependencies.stm32f7]
+# version = "0.15.1"
+# features = ["cortex-m-rt"]
+
+# [dependencies.cortex-m-rt]
+# version = "0.7.5"
+# features = ["device"]
