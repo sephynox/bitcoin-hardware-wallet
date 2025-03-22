@@ -24,21 +24,12 @@ strip = true
 [profile.test]
 opt-level = "z"
 
-[dependencies.cortex-m]
-version = "0.7.7"
-features = ["critical-section"]
+[dependencies.spin]
+version = "0.9.8"
 
 [dependencies.libm]
 version = "0.2.11"
 
 [dependencies.log]
-version = "0.4.25"
+version = "0.4.26"
 default-features = false
-
-# [dependencies.stm32f7]
-# version = "0.15.1"
-# features = ["cortex-m-rt"]
-
-# [dependencies.cortex-m-rt]
-# version = "0.7.5"
-# features = ["device"]

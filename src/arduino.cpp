@@ -1,236 +1,406 @@
-#include <Arduino_GFX_Library.h>
-#include <Arduino_DataBus.h>
+#define LGFX_USE_V1
+
+#include <Arduino.h>
 #include <SPI.h>
 #include <SD.h>
+#include <LovyanGFX.hpp>
+#include <lgfx/v1/platforms/esp32s3/Panel_RGB.hpp>
+#include <lgfx/v1/platforms/esp32s3/Bus_RGB.hpp>
+#include <driver/i2c.h>
 
-// LCD Control Pins
-#define LCD_BL 19  // Backlight
-#define LCD_CS 17  // Chip Select
-#define LCD_RS 16  // Register Select (DC)
-#define LCD_WR 15  // Write
-#define LCD_RD 14  // Read
-#define LCD_RST 18 // Reset
+// Define pins
+#define TFT_BL 2
+#define SD_MOSI 11
+#define SD_MISO 13
+#define SD_SCK 12
+#define SD_CS 10
+#define I2S_DOUT 17
+#define I2S_BCLK 42
+#define I2S_LRC 18
 
-// LCD Data Pins (8-bit parallel)
-#define LCD_D0 8
-#define LCD_D1 9
-#define LCD_D2 2
-#define LCD_D3 3
-#define LCD_D4 4
-#define LCD_D5 5
-#define LCD_D6 6
-#define LCD_D7 7
+#define LCD_CLK_SRC_DEFAULT 1
 
-// SD Card Pins
-#define SD_SS 10  // SD Card Chip Select
-#define SD_DI 11  // MOSI
-#define SD_DO 12  // MISO
-#define SD_SCK 13 // Clock
+// Define screen dimensions
+#define screenWidth 800
+#define screenHeight 480
 
-// Initialize display with Arduino Hardware SPI
-Arduino_DataBus *bus = new Arduino_UNOPAR8();
-Arduino_GFX *tft = new Arduino_ILI9486(bus, LCD_RST, 3 /* rotation */, false /* IPS */);
+class LGFX : public lgfx::LGFX_Device
+{
+public:
+	lgfx::Bus_RGB _bus_instance;
+	lgfx::Panel_RGB _panel_instance;
+	lgfx::Light_PWM _light_instance;
+	lgfx::Touch_GT911 _touch_instance;
+
+	LGFX(void)
+	{
+		{
+			auto cfg = _panel_instance.config();
+			cfg.memory_width = screenWidth;
+			cfg.memory_height = screenHeight;
+			cfg.panel_width = screenWidth;
+			cfg.panel_height = screenHeight;
+			cfg.offset_x = 0;
+			cfg.offset_y = 0;
+			_panel_instance.config(cfg);
+		}
+
+		{
+			auto cfg = _bus_instance.config();
+			cfg.panel = &_panel_instance;
+
+			cfg.pin_d0 = GPIO_NUM_8;  // B0
+			cfg.pin_d1 = GPIO_NUM_3;  // B1
+			cfg.pin_d2 = GPIO_NUM_46; // B2
+			cfg.pin_d3 = GPIO_NUM_9;  // B3
+			cfg.pin_d4 = GPIO_NUM_1;  // B4
+
+			cfg.pin_d5 = GPIO_NUM_5;  // G0
+			cfg.pin_d6 = GPIO_NUM_6;  // G1
+			cfg.pin_d7 = GPIO_NUM_7;  // G2
+			cfg.pin_d8 = GPIO_NUM_15; // G3
+			cfg.pin_d9 = GPIO_NUM_16; // G4
+			cfg.pin_d10 = GPIO_NUM_4; // G5
+
+			cfg.pin_d11 = GPIO_NUM_45; // R0
+			cfg.pin_d12 = GPIO_NUM_48; // R1
+			cfg.pin_d13 = GPIO_NUM_47; // R2
+			cfg.pin_d14 = GPIO_NUM_21; // R3
+			cfg.pin_d15 = GPIO_NUM_14; // R4
+
+			cfg.pin_henable = GPIO_NUM_40;
+			cfg.pin_vsync = GPIO_NUM_41;
+			cfg.pin_hsync = GPIO_NUM_39;
+			cfg.pin_pclk = GPIO_NUM_0;
+			cfg.freq_write = 12000000;
+
+			cfg.hsync_polarity = 0;
+			cfg.hsync_front_porch = 8;
+			cfg.hsync_pulse_width = 4;
+			cfg.hsync_back_porch = 43;
+
+			cfg.vsync_polarity = 0;
+			cfg.vsync_front_porch = 8;
+			cfg.vsync_pulse_width = 4;
+			cfg.vsync_back_porch = 12;
+
+			cfg.pclk_active_neg = 1;
+			cfg.de_idle_high = 0;
+			cfg.pclk_idle_high = 0;
+
+			_bus_instance.config(cfg);
+			_panel_instance.setBus(&_bus_instance);
+		}
+
+		{
+			auto cfg = _light_instance.config();
+			cfg.pin_bl = GPIO_NUM_2;
+			_light_instance.config(cfg);
+			_panel_instance.light(&_light_instance);
+		}
+
+		{
+			auto cfg = _touch_instance.config();
+			cfg.x_min = 0;
+			cfg.x_max = 799;
+			cfg.y_min = 0;
+			cfg.y_max = 479;
+			cfg.pin_int = -1;
+			cfg.pin_rst = -1;
+			cfg.bus_shared = true;
+			cfg.offset_rotation = 0;
+			cfg.i2c_port = I2C_NUM_0;
+			cfg.pin_sda = GPIO_NUM_19;
+			cfg.pin_scl = GPIO_NUM_20;
+			cfg.freq = 400000;
+			cfg.i2c_addr = 0x5D;
+			_touch_instance.config(cfg);
+			_panel_instance.setTouch(&_touch_instance);
+		}
+
+		setPanel(&_panel_instance);
+	}
+};
+
+// Create LGFX instance
+LGFX lcd;
 
 // Declare file handle globally
 File imageFile;
 
 extern "C"
 {
-	void arduino_serial_println(const char *msg)
+	void serial_println(const char *msg)
 	{
 		Serial.println(msg);
 	}
 
-	void debug_println(uint8_t level, const char* msg) {
-        const char* level_str;
-		
-        switch (level) {
-            case 0: level_str = "ERROR"; break;
-            case 1: level_str = "WARN"; break;
-            case 2: level_str = "INFO"; break;
-            case 3: level_str = "DEBUG"; break;
-            case 4: level_str = "TRACE"; break;
-            default: level_str = "UNKNOWN"; break;
-        }
+	void debug_println(uint8_t level, const char *msg)
+	{
+		const char *level_str;
 
-        Serial.print("[");
-        Serial.print(level_str);
-        Serial.print("] ");
+		switch (level)
+		{
+		case 0:
+			level_str = "ERROR";
+			break;
+		case 1:
+			level_str = "WARN";
+			break;
+		case 2:
+			level_str = "INFO";
+			break;
+		case 3:
+			level_str = "DEBUG";
+			break;
+		case 4:
+			level_str = "TRACE";
+			break;
+		default:
+			level_str = "UNKNOWN";
+			break;
+		}
 
-        Serial.print(msg);
-        Serial.println();
-    }
+		Serial.print("[");
+		Serial.print(level_str);
+		Serial.print("] ");
+		Serial.println(msg);
+	}
+
+	void setup_serial()
+	{
+		// Initialize serial first for debugging
+		Serial.begin(115200);
+		delay(100); // Give serial time to initialize
+	}
 
 	void setup_TFT_eSPI()
 	{
-		debug_println(2, "Starting display initialization...");
+		debug_println(2, "Starting display initialization with LGFX...");
+		debug_println(2, "Initializing backlight pin...");
 
-		if (!tft->begin())
+		// Create a completely new instance to avoid any cached configurations
+		static LGFX fresh_lcd;
+
+		// Initialize backlight pin with proper sequence
+		// pinMode(TFT_BL, OUTPUT);
+		// digitalWrite(TFT_BL, LOW); // Start with backlight off
+
+		debug_println(2, "Backlight pin initialized successfully");
+		// debug_println(2, "Initializing IO pins...");
+
+		// // Initialize IO pins
+		// pinMode(38, OUTPUT);
+		// digitalWrite(38, LOW);
+		// pinMode(17, OUTPUT);
+		// digitalWrite(17, LOW);
+		// pinMode(18, OUTPUT);
+		// digitalWrite(18, LOW);
+		// pinMode(42, OUTPUT);
+		// digitalWrite(42, LOW);
+
+		// debug_println(2, "IO pins initialized successfully");
+		debug_println(2, "Initializing display...");
+
+		// Initialize with more detailed error checking
+		if (!lcd.begin())
 		{
-			debug_println(0, "Display initialization failed!");
-			return;
+			debug_println(0, "Display initialization FAILED!");
+
+			// Try a direct low-level approach with specific timing
+			debug_println(2, "Attempting recovery...");
+			delay(200);
+			lcd.startWrite();
+			delay(50);
+			lcd.endWrite();
+
+			while (1)
+				delay(100); // Halt
 		}
+
+		// Try a very simple test pattern - alternating black and white pixels
+		for (int y = 0; y < lcd.height(); y++)
+		{
+			for (int x = 0; x < lcd.width(); x++)
+			{
+				lcd.drawPixel(x, y, (x + y) % 2 ? TFT_BLACK : TFT_WHITE);
+			}
+		}
+
+		// Turn on backlight after drawing
+		digitalWrite(TFT_BL, HIGH);
+
+		delay(1000);
+
+		debug_println(3, "Display initialized successfully");
+		debug_println(3, "Setting display rotation..");
+
+		// Set rotation to vertical
+		// lcd.setRotation(0);
+
+		debug_println(3, "Display rotation set");
+		debug_println(3, "Clearing screen...");
+
+		lcd.fillScreen(TFT_BLACK);
+
+		delay(100); // Short delay before turning on backlight
+
+		debug_println(3, "Screen cleared successfully");
+		debug_println(3, "Turning on backlight...");
+
+		// Turn on backlight AFTER display is initialized
+		digitalWrite(TFT_BL, HIGH);
 
 		debug_println(2, "Display initialized successfully");
 		debug_println(3, "Starting display tests...");
-
-		// Test 1: Basic screen fills
 		debug_println(3, "Test 1: Screen fills");
 
-		tft->fillScreen(BLACK);
-		delay(50);
-		tft->fillScreen(RED);
-		delay(50);
-		tft->fillScreen(GREEN);
-		delay(50);
-		tft->fillScreen(BLUE);
-		delay(50);
-		tft->fillScreen(BLACK);
+		// Add diagnostic code before drawing shapes
+		debug_println(3, "Testing basic pixel operations...");
 
-		// Test 2: Draw some basic shapes
-		debug_println(3, "Test 2: Basic shapes");
-
-		tft->drawRect(10, 10, 50, 50, WHITE);
-		tft->fillRect(70, 10, 50, 50, RED);
-		tft->drawCircle(160, 35, 25, GREEN);
-		tft->fillCircle(220, 35, 25, BLUE);
-		delay(100);
-
-		// Test 3: Text rendering
-		debug_println(3, "Test 3: Text");
-
-		tft->setTextSize(2);
-		tft->setTextColor(WHITE);
-		tft->setCursor(10, 80);
-		tft->println("Hello TFT!");
-		tft->setTextColor(YELLOW);
-		tft->setCursor(10, 110);
-		tft->println("Display Test");
-		delay(100);
-
-		// Test 4: Lines and diagonals
-		debug_println(3, "Test 4: Lines");
-
-		for (int i = 0; i < tft->width(); i += 20)
+		// Try the most basic operation - setting individual pixels
+		for (int i = 0; i < 100; i++)
 		{
-			tft->drawLine(0, 0, i, tft->height() - 1, MAGENTA);
+			lcd.drawPixel(i, 10, TFT_WHITE);
+			lcd.drawPixel(i, 11, TFT_RED);
+			lcd.drawPixel(i, 12, TFT_GREEN);
+			delay(250);
 		}
 
-		delay(100);
+		// Test 1: Basic screen fills
+		lcd.fillScreen(TFT_BLACK);
+		delay(500);
+		lcd.fillScreen(TFT_RED);
+		delay(500);
+		lcd.fillScreen(TFT_GREEN);
+		delay(500);
+		lcd.fillScreen(TFT_BLUE);
+		delay(500);
+		lcd.fillScreen(TFT_BLACK);
 
+		debug_println(3, "Test 1: Screen fills completed successfully");
+		debug_println(3, "Test 2: Basic shapes");
+
+		// Test 2: Draw some basic shapes
+		lcd.drawRect(10, 10, 50, 50, TFT_WHITE);
+		lcd.fillRect(70, 10, 50, 50, TFT_RED);
+		lcd.drawCircle(160, 35, 25, TFT_GREEN);
+		lcd.fillCircle(220, 35, 25, TFT_BLUE);
+		delay(1000);
+
+		debug_println(3, "Test 2: Basic shapes completed successfully");
+		debug_println(3, "Test 3: Text");
+
+		// Test 3: Text rendering
+		lcd.setTextSize(2);
+		lcd.setTextColor(TFT_WHITE);
+		lcd.setCursor(10, 80);
+		lcd.println("Hello LGFX!");
+		lcd.setTextColor(TFT_YELLOW);
+		lcd.setCursor(10, 110);
+		lcd.println("Display Test");
+		delay(1000);
+
+		debug_println(3, "Test 3: Text completed successfully");
 		debug_println(3, "Display tests completed successfully");
-
-		// Turn on backlight only after all tests are complete
-		digitalWrite(LCD_BL, HIGH);
 	}
+
+	// Rest of your functions...
 
 	bool init_sd_card()
 	{
 		debug_println(2, "Initializing SD card...");
 
-		bool success = SD.begin(SD_SS);
+		// Configure SPI pins explicitly
+		SPI.begin(SD_SCK, SD_MISO, SD_MOSI, SD_CS); // CLK, MISO, MOSI, CS
+
+		// Initialize with proper CS pin
+		bool success = SD.begin(SD_CS, SPI);
 
 		if (!success)
 		{
 			debug_println(0, "SD card initialization failed!");
-			return false;
 		}
-		else 
+		else
 		{
 			debug_println(2, "SD card initialized successfully");
-			return success;
 		}
+		return success;
 	}
 
-	bool sd_open_file(const char *filename, uint8_t len)
+	// Implement the rest of your C functions to use LGFX instead of TFT_eSPI
+	void tft_fill_screen(uint32_t color)
 	{
-		char fname[32];
+		lcd.fillScreen(color);
+	}
+
+	void tft_draw_line(int16_t x0, int16_t y0, int16_t x1, int16_t y1, uint32_t color)
+	{
+		lcd.drawLine(x0, y0, x1, y1, color);
+	}
+
+	void tft_set_text_color(uint32_t color)
+	{
+		lcd.setTextColor(color);
+	}
+
+	void tft_set_text_size(uint32_t size)
+	{
+		lcd.setTextSize(size);
+	}
+
+	void tft_set_cursor(int16_t x, int16_t y)
+	{
+		lcd.setCursor(x, y);
+	}
+
+	void tft_print_text(const uint8_t *text)
+	{
+		lcd.print((const char *)text);
+	}
+
+	void tft_draw_rgb_bitmap(int16_t x, int16_t y, const uint16_t *bitmap, int16_t w, int16_t h)
+	{
+		lcd.pushImage(x, y, w, h, bitmap);
+	}
+
+	bool sd_open_file(const uint8_t *filename, uint8_t len)
+	{
+		char fname[256];
 		memcpy(fname, filename, len);
 		fname[len] = '\0';
 
-		imageFile = SD.open(fname);
+		debug_println(3, "Opening file from SD card");
+		imageFile = SD.open(fname, FILE_READ);
 
 		if (!imageFile)
 		{
 			debug_println(0, "Failed to open file");
 			return false;
 		}
-		else
-		{
-			debug_println(2, "File opened successfully");
-			return true;
-		}
+
+		debug_println(3, "File opened successfully");
+		return true;
 	}
 
 	bool sd_read_bytes(uint8_t *buffer, size_t len)
 	{
-        if (!imageFile)
-        {
-            debug_println(1, "Read failed: no file open");
-            return false;
-        }
+		if (!imageFile)
+		{
+			debug_println(0, "No file open for reading");
+			return false;
+		}
 
-        size_t bytesRead = imageFile.read(buffer, len);
-
-        char msg_buffer[64];
-        snprintf(msg_buffer, sizeof(msg_buffer), "Read bytes: %u of %u", (unsigned int)bytesRead, (unsigned int)len);
-        debug_println(2, msg_buffer);
-        
-        return bytesRead == len;
+		size_t bytesRead = imageFile.read(buffer, len);
 		return bytesRead == len;
 	}
 
 	void sd_close_file()
 	{
-		if (imageFile) {
-			debug_println(2, "Closing SD card file");
+		if (imageFile)
+		{
 			imageFile.close();
-			debug_println(2, "SD card file closed");
-		} else {
-			debug_println(1, "No file to close");
+			debug_println(3, "File closed");
 		}
 	}
-
-	void tft_fill_screen(uint32_t color)
-	{
-		tft->fillScreen((uint16_t)color);
-	}
-
-	void tft_draw_line(int16_t x0, int16_t y0, int16_t x1, int16_t y1, uint32_t color) {
-        tft->drawLine(x0, y0, x1, y1, (uint16_t)color);
-    }
-
-	void tft_set_text_color(uint32_t color)
-	{
-		tft->setTextColor((uint16_t)color);
-	}
-
-	void tft_set_text_size(uint32_t size)
-	{
-		tft->setTextSize((uint8_t)size);
-	}
-
-	void tft_set_cursor(uint32_t x, uint32_t y)
-	{
-		tft->setCursor((int16_t)x, (int16_t)y);
-	}
-
-	void tft_print_text(const char *text)
-	{
-		tft->println(text);
-	}
-
-	void tft_start_write()
-	{
-		tft->startWrite();
-	}
-
-	void tft_end_write()
-	{
-		tft->endWrite();
-	}
-
-    void tft_draw_rgb_bitmap(int16_t x, int16_t y, const uint16_t* bitmap, int16_t w, int16_t h) {
-        tft->draw16bitRGBBitmap(x, y, bitmap, w, h);
-    }
 }

@@ -1,5 +1,5 @@
 [build]
-target = "thumbv7em-none-eabihf"
+target = "xtensa-esp32s3-none-elf"
 
 [target.thumbv7em-none-eabihf]
 rustflags = [
@@ -7,6 +7,18 @@ rustflags = [
     "link-arg=-Tlink.x",
     "-C",
     "target-cpu=cortex-m4",
+    "-C",
+    "opt-level=s",
+    "-C",
+    "link-arg=-mfloat-abi=soft",
+]
+
+[target.xtensa-esp32s3-none-elf]
+rustflags = [
+    "-C",
+    "link-arg=-Tlink.x",
+    "-C",
+    "target-cpu=esp32",
     "-C",
     "opt-level=s",
     "-C",

@@ -9,16 +9,16 @@ use core::cell::RefCell;
 use core::fmt::Write;
 use core::panic::PanicInfo;
 
-use cortex_m::interrupt;
-use cortex_m::interrupt::Mutex;
 use libm::{cosf, sinf};
 use log::{Level, LevelFilter, Metadata, Record};
+use spin::Mutex;
 
 use colors::*;
 
 extern "C" {
-    fn arduino_serial_println(msg: *const u8);
+    fn serial_println(msg: *const u8);
     fn debug_println(level: u8, msg: *const u8);
+    fn setup_serial();
     fn setup_TFT_eSPI();
     fn tft_fill_screen(color: u32);
     fn tft_draw_line(x0: i16, y0: i16, x1: i16, y1: i16, color: u32);
@@ -43,7 +43,7 @@ fn test_runner(_tests: &[&dyn Fn()]) {}
 #[panic_handler]
 fn panic(_info: &PanicInfo) -> ! {
     unsafe {
-        arduino_serial_println(b"[Rust] PANIC occurred!\0".as_ptr());
+        serial_println(b"[Rust] PANIC occurred!\0".as_ptr());
     }
     loop {}
 }
@@ -58,6 +58,10 @@ const CHUNK_SIZE: usize = 1024;
 
 /// Logger implementation for Arduino
 static LOGGER: ArduinoLogger = ArduinoLogger;
+
+/// Screen dimensions
+static SCREEN_X: u16 = 480;
+static SCREEN_Y: u16 = 800;
 
 // Add this helper struct for writing to a byte buffer
 struct BufferWriter<'a> {
@@ -141,6 +145,12 @@ pub fn init_logger() {
             })
         })
         .expect("Failed to initialize logger");
+
+    unsafe {
+        setup_serial();
+    }
+
+    log::info!("Logger initialized");
 }
 
 #[repr(C)]
@@ -173,8 +183,8 @@ impl TFT {
         // Bitcoin orange color (commonly used as #F7931A)
         const BTC_ORANGE: u16 = 0xFD40; // Converted to RGB565 format
 
-        let center_x = 160; // Screen center X (assuming 320x240)
-        let center_y = 120; // Screen center Y
+        let center_x = SCREEN_X / 2; // Screen center X (assuming 320x240)
+        let center_y = SCREEN_Y / 2; // Screen center Y
 
         // Start from center, draw rotating lines
         let mut angle = 0.0f32;
@@ -232,14 +242,14 @@ impl TFT {
         }
 
         // Draw the bitcoin logo slightly larger and centered
-        self.draw_image_from_sd(110, 50, "bitcoin.raw");
+        // self.draw_image_from_sd(110, 50, "bitcoin.raw");
 
         // Display welcome text below the logo
         unsafe {
             tft_set_text_color(BTC_ORANGE as u32);
             tft_set_text_size(2);
             tft_set_cursor(40, 160);
-            tft_print_text(b"Bitcoin Price Tracker\0".as_ptr());
+            tft_print_text(b"Alloy Wallet\0".as_ptr());
         }
     }
 
@@ -384,80 +394,80 @@ impl SDCard {
 }
 
 static TFT_INSTANCE: Mutex<RefCell<Option<TFT>>> = Mutex::new(RefCell::new(None));
-static SD_CARD_INSTANCE: Mutex<RefCell<Option<SDCard>>> = Mutex::new(RefCell::new(None));
+// static SD_CARD_INSTANCE: Mutex<RefCell<Option<SDCard>>> = Mutex::new(RefCell::new(None));
 
 #[no_mangle]
-extern "C" fn arduino_setup() {
+extern "C" fn system_setup() {
     // Initialize logger
     init_logger();
 
     log::info!("Starting Bitcoin Price Tracker...");
 
     // Initialize SD card
-    let sd_card = SDCard::new();
+    // let sd_card = SDCard::new();
     // Initialize TFT display
     let tft = TFT::new();
 
     // Run boot animation
     tft.boot_animation();
 
-    interrupt::free(|cs| {
-        TFT_INSTANCE.borrow(cs).replace(Some(tft));
-        SD_CARD_INSTANCE.borrow(cs).replace(Some(sd_card));
-    });
+    TFT_INSTANCE.lock().replace(Some(tft));
+    // SD_CARD_INSTANCE.lock().replace(Some(sd_card));
 
     log::info!("Initialization complete");
 }
 
 #[no_mangle]
-pub extern "C" fn arduino_loop() {
-    //interrupt::free(|cs| {
-    // if let Some(tft) = TFT_INSTANCE.borrow(cs).borrow().as_ref() {
-    //     static mut INITIALIZED: bool = false;
-    //     unsafe {
-    //         if !INITIALIZED {
-    //             // Start with black
-    //             tft.fill_screen(colors::BLACK);
-    //             for _ in 0..1_000_000 {
-    //                 core::hint::spin_loop();
-    //             }
+pub extern "C" fn system_loop() {
+    let lock = TFT_INSTANCE.lock();
+    let tft_ref = lock.borrow();
 
-    //             // Fill screen with solid red
-    //             tft.fill_screen(colors::RED);
-    //             for _ in 0..1_000_000 {
-    //                 core::hint::spin_loop();
-    //             }
+    // Now check if the Option contains a TFT
+    if let Some(tft) = tft_ref.as_ref() {
+        static mut INITIALIZED: bool = false;
+        unsafe {
+            if !INITIALIZED {
+                // Start with black
+                tft.fill_screen(colors::BLACK);
+                for _ in 0..1_000_000 {
+                    core::hint::spin_loop();
+                }
 
-    //             // Fill screen with solid blue
-    //             tft.fill_screen(colors::BLUE);
-    //             for _ in 0..1_000_000 {
-    //                 core::hint::spin_loop();
-    //             }
+                // Fill screen with solid red
+                tft.fill_screen(colors::RED);
+                for _ in 0..1_000_000 {
+                    core::hint::spin_loop();
+                }
 
-    //             // Fill screen with solid green
-    //             tft.fill_screen(colors::GREEN);
-    //             for _ in 0..1_000_000 {
-    //                 core::hint::spin_loop();
-    //             }
+                // Fill screen with solid blue
+                tft.fill_screen(colors::BLUE);
+                for _ in 0..1_000_000 {
+                    core::hint::spin_loop();
+                }
 
-    //             // Test pattern
-    //             tft.fill_screen(colors::BLACK);
-    //             tft.set_text_color(colors::WHITE);
-    //             tft.set_text_size(2);
-    //             tft.set_cursor(10, 10);
-    //             tft.print_text("TEST 1");
+                // Fill screen with solid green
+                tft.fill_screen(colors::GREEN);
+                for _ in 0..1_000_000 {
+                    core::hint::spin_loop();
+                }
 
-    //             tft.set_text_color(colors::RED);
-    //             tft.set_cursor(10, 40);
-    //             tft.print_text("TEST 2");
+                // Test pattern
+                tft.fill_screen(colors::BLACK);
+                tft.set_text_color(colors::WHITE);
+                tft.set_text_size(2);
+                tft.set_cursor(10, 10);
+                tft.print_text("TEST 1");
 
-    //             tft.set_text_color(colors::GREEN);
-    //             tft.set_cursor(10, 70);
-    //             tft.print_text("TEST 3");
+                tft.set_text_color(colors::RED);
+                tft.set_cursor(10, 40);
+                tft.print_text("TEST 2");
 
-    //             INITIALIZED = true;
-    //         }
-    //     }
-    // }
-    //});
+                tft.set_text_color(colors::GREEN);
+                tft.set_cursor(10, 70);
+                tft.print_text("TEST 3");
+
+                INITIALIZED = true;
+            }
+        }
+    }
 }
