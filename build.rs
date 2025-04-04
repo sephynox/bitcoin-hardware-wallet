@@ -46,6 +46,11 @@ fn convert_bmp(bmp_path: &Path, out_dir: &Path) -> std::io::Result<()> {
 
             // Convert to RGB565
             let color = ((r & 0xF8) << 8) | ((g & 0xFC) << 3) | (b >> 3);
+
+            // Swap bytes for the display if needed
+            #[cfg(feature = "little_endian")]
+            let color = ((color & 0xFF) << 8) | ((color >> 8) & 0xFF);
+
             pixels.push(color);
         }
     }

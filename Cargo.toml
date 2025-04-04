@@ -24,6 +24,10 @@ strip = true
 [profile.test]
 opt-level = "z"
 
+[features]
+default = ["little_endian"]
+little_endian = []
+
 [dependencies.spin]
 version = "0.9.8"
 

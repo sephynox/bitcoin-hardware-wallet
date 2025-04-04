@@ -8,6 +8,7 @@
 #include <lgfx/v1/platforms/esp32s3/Panel_RGB.hpp>
 #include <lgfx/v1/platforms/esp32s3/Bus_RGB.hpp>
 #include <driver/i2c.h>
+#include <esp_task_wdt.h>
 
 // Define pins
 #define TFT_BL 2
@@ -175,6 +176,16 @@ extern "C"
 		delay(100); // Give serial time to initialize
 	}
 
+	void delay_ms(uint32_t ms)
+	{
+		delay(ms);
+	}
+
+	void esp_twdt_reset()
+	{
+		esp_task_wdt_reset();
+	}
+
 	void setup_TFT_eSPI()
 	{
 		debug_println(2, "Starting display initialization with LGFX...");
@@ -215,6 +226,9 @@ extern "C"
 			while (1)
 				delay(100); // Halt
 		}
+
+		// Set rotation to vertical
+		lcd.setRotation(1);
 
 		// Try a very simple test pattern - alternating black and white pixels
 		for (int y = 0; y < lcd.height(); y++)
@@ -262,13 +276,13 @@ extern "C"
 			lcd.drawPixel(i, 10, TFT_WHITE);
 			lcd.drawPixel(i, 11, TFT_RED);
 			lcd.drawPixel(i, 12, TFT_GREEN);
-			delay(250);
+			delay(10);
 		}
 
 		// Test 1: Basic screen fills
 		lcd.fillScreen(TFT_BLACK);
 		delay(500);
-		lcd.fillScreen(TFT_RED);
+		lcd.fillScreen(6);
 		delay(500);
 		lcd.fillScreen(TFT_GREEN);
 		delay(500);
@@ -301,6 +315,8 @@ extern "C"
 
 		debug_println(3, "Test 3: Text completed successfully");
 		debug_println(3, "Display tests completed successfully");
+
+		esp_twdt_reset();
 	}
 
 	// Rest of your functions...
@@ -323,23 +339,40 @@ extern "C"
 		{
 			debug_println(2, "SD card initialized successfully");
 		}
+
+		esp_twdt_reset();
+
 		return success;
+	}
+
+	// Convert color values to the format expected by the display
+	uint16_t convert_color(uint32_t color)
+	{
+		// Extract the 16-bit color value from the 32-bit parameter
+		uint16_t color16 = (uint16_t)color;
+
+// Check if we need to swap bytes for the display
+#if defined(LV_COLOR_16_SWAP) && LV_COLOR_16_SWAP == 1
+		return ((color16 & 0xFF) << 8) | ((color16 >> 8) & 0xFF);
+#else
+		return color16;
+#endif
 	}
 
 	// Implement the rest of your C functions to use LGFX instead of TFT_eSPI
 	void tft_fill_screen(uint32_t color)
 	{
-		lcd.fillScreen(color);
+		lcd.fillScreen(convert_color(color));
 	}
 
 	void tft_draw_line(int16_t x0, int16_t y0, int16_t x1, int16_t y1, uint32_t color)
 	{
-		lcd.drawLine(x0, y0, x1, y1, color);
+		lcd.drawLine(x0, y0, x1, y1, convert_color(color));
 	}
 
 	void tft_set_text_color(uint32_t color)
 	{
-		lcd.setTextColor(color);
+		lcd.setTextColor(convert_color(color));
 	}
 
 	void tft_set_text_size(uint32_t size)
@@ -359,7 +392,26 @@ extern "C"
 
 	void tft_draw_rgb_bitmap(int16_t x, int16_t y, const uint16_t *bitmap, int16_t w, int16_t h)
 	{
+		debug_println(3, "Drawing RGB bitmap");
+
+		// Check if bitmap pointer is valid
+		if (!bitmap)
+		{
+			debug_println(0, "Bitmap pointer is null");
+			return;
+		}
+
+		// Check if dimensions are valid
+		if (w <= 0 || h <= 0)
+		{
+			debug_println(0, "Invalid bitmap dimensions");
+			return;
+		}
+
+		// Draw the bitmap
 		lcd.pushImage(x, y, w, h, bitmap);
+
+		debug_println(3, "Bitmap drawn successfully");
 	}
 
 	bool sd_open_file(const uint8_t *filename, uint8_t len)
@@ -385,12 +437,29 @@ extern "C"
 	{
 		if (!imageFile)
 		{
-			debug_println(0, "No file open for reading");
+			debug_println(0, "No file open");
 			return false;
 		}
 
 		size_t bytesRead = imageFile.read(buffer, len);
-		return bytesRead == len;
+
+		// If this is a header read (typically small), print the dimensions
+		if (len == sizeof(uint16_t) * 2)
+		{
+			uint16_t width = *((uint16_t *)buffer);
+			uint16_t height = *((uint16_t *)(buffer + sizeof(uint16_t)));
+			char msg[64];
+			snprintf(msg, sizeof(msg), "Image dimensions: %dx%d", width, height);
+			debug_println(2, msg);
+		}
+
+		if (bytesRead != len)
+		{
+			debug_println(0, "Failed to read bytes");
+			return false;
+		}
+
+		return true;
 	}
 
 	void sd_close_file()
