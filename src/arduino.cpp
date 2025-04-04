@@ -7,15 +7,16 @@
 #include <LovyanGFX.hpp>
 #include <lgfx/v1/platforms/esp32s3/Panel_RGB.hpp>
 #include <lgfx/v1/platforms/esp32s3/Bus_RGB.hpp>
+#include <TCA9534.h>
 #include <driver/i2c.h>
 #include <esp_task_wdt.h>
 
 // Define pins
 #define TFT_BL 2
-#define SD_MOSI 11
-#define SD_MISO 13
-#define SD_SCK 12
-#define SD_CS 10
+#define SD_MOSI 6
+#define SD_MISO 4
+#define SD_SCK 5
+#define SD_CS 0
 #define I2S_DOUT 17
 #define I2S_BCLK 42
 #define I2S_LRC 18
@@ -31,91 +32,100 @@ class LGFX : public lgfx::LGFX_Device
 public:
 	lgfx::Bus_RGB _bus_instance;
 	lgfx::Panel_RGB _panel_instance;
-	lgfx::Light_PWM _light_instance;
+	// lgfx::Light_PWM _light_instance;
 	lgfx::Touch_GT911 _touch_instance;
 
 	LGFX(void)
 	{
 		{
 			auto cfg = _panel_instance.config();
+
 			cfg.memory_width = screenWidth;
 			cfg.memory_height = screenHeight;
 			cfg.panel_width = screenWidth;
 			cfg.panel_height = screenHeight;
+
 			cfg.offset_x = 0;
 			cfg.offset_y = 0;
+
 			_panel_instance.config(cfg);
+		}
+
+		{
+			auto cfg = _panel_instance.config_detail();
+
+			cfg.use_psram = 1;
+
+			_panel_instance.config_detail(cfg);
 		}
 
 		{
 			auto cfg = _bus_instance.config();
 			cfg.panel = &_panel_instance;
 
-			cfg.pin_d0 = GPIO_NUM_8;  // B0
-			cfg.pin_d1 = GPIO_NUM_3;  // B1
-			cfg.pin_d2 = GPIO_NUM_46; // B2
-			cfg.pin_d3 = GPIO_NUM_9;  // B3
-			cfg.pin_d4 = GPIO_NUM_1;  // B4
+			cfg.pin_d0 = GPIO_NUM_21;  // B0
+			cfg.pin_d1 = GPIO_NUM_47;  // B1
+			cfg.pin_d2 = GPIO_NUM_48;  // B2
+			cfg.pin_d3 = GPIO_NUM_45;  // B3
+			cfg.pin_d4 = GPIO_NUM_38;  // B4
+			cfg.pin_d5 = GPIO_NUM_9;   // G0
+			cfg.pin_d6 = GPIO_NUM_10;  // G1
+			cfg.pin_d7 = GPIO_NUM_11;  // G2
+			cfg.pin_d8 = GPIO_NUM_12;  // G3
+			cfg.pin_d9 = GPIO_NUM_13;  // G4
+			cfg.pin_d10 = GPIO_NUM_14; // G5
+			cfg.pin_d11 = GPIO_NUM_7;  // R0
+			cfg.pin_d12 = GPIO_NUM_17; // R1
+			cfg.pin_d13 = GPIO_NUM_18; // R2
+			cfg.pin_d14 = GPIO_NUM_3;  // R3
+			cfg.pin_d15 = GPIO_NUM_46; // R4
 
-			cfg.pin_d5 = GPIO_NUM_5;  // G0
-			cfg.pin_d6 = GPIO_NUM_6;  // G1
-			cfg.pin_d7 = GPIO_NUM_7;  // G2
-			cfg.pin_d8 = GPIO_NUM_15; // G3
-			cfg.pin_d9 = GPIO_NUM_16; // G4
-			cfg.pin_d10 = GPIO_NUM_4; // G5
-
-			cfg.pin_d11 = GPIO_NUM_45; // R0
-			cfg.pin_d12 = GPIO_NUM_48; // R1
-			cfg.pin_d13 = GPIO_NUM_47; // R2
-			cfg.pin_d14 = GPIO_NUM_21; // R3
-			cfg.pin_d15 = GPIO_NUM_14; // R4
-
-			cfg.pin_henable = GPIO_NUM_40;
+			cfg.pin_henable = GPIO_NUM_42;
 			cfg.pin_vsync = GPIO_NUM_41;
-			cfg.pin_hsync = GPIO_NUM_39;
-			cfg.pin_pclk = GPIO_NUM_0;
-			cfg.freq_write = 12000000;
+			cfg.pin_hsync = GPIO_NUM_40;
+			cfg.pin_pclk = GPIO_NUM_39;
+			cfg.freq_write = 21000000;
 
 			cfg.hsync_polarity = 0;
 			cfg.hsync_front_porch = 8;
 			cfg.hsync_pulse_width = 4;
-			cfg.hsync_back_porch = 43;
-
+			cfg.hsync_back_porch = 8;
 			cfg.vsync_polarity = 0;
 			cfg.vsync_front_porch = 8;
 			cfg.vsync_pulse_width = 4;
-			cfg.vsync_back_porch = 12;
-
-			cfg.pclk_active_neg = 1;
-			cfg.de_idle_high = 0;
-			cfg.pclk_idle_high = 0;
+			cfg.vsync_back_porch = 8;
+			cfg.pclk_idle_high = 1;
 
 			_bus_instance.config(cfg);
-			_panel_instance.setBus(&_bus_instance);
 		}
 
-		{
-			auto cfg = _light_instance.config();
-			cfg.pin_bl = GPIO_NUM_2;
-			_light_instance.config(cfg);
-			_panel_instance.light(&_light_instance);
-		}
+		_panel_instance.setBus(&_bus_instance);
+
+		// {
+		// 	auto cfg = _light_instance.config();
+		// 	cfg.pin_bl = GPIO_NUM_2;
+		// 	_light_instance.config(cfg);
+		// 	_panel_instance.light(&_light_instance);
+		// }
 
 		{
 			auto cfg = _touch_instance.config();
+
 			cfg.x_min = 0;
-			cfg.x_max = 799;
+			cfg.x_max = 800;
 			cfg.y_min = 0;
-			cfg.y_max = 479;
+			cfg.y_max = 480;
 			cfg.pin_int = -1;
-			cfg.pin_rst = -1;
-			cfg.bus_shared = true;
+			cfg.bus_shared = false;
 			cfg.offset_rotation = 0;
-			cfg.i2c_port = I2C_NUM_1;
-			cfg.pin_sda = GPIO_NUM_19;
-			cfg.pin_scl = GPIO_NUM_20;
+
+			cfg.i2c_port = I2C_NUM_0;
+			cfg.pin_sda = GPIO_NUM_15;
+			cfg.pin_scl = GPIO_NUM_16;
+			cfg.pin_rst = -1;
 			cfg.freq = 400000;
-			cfg.i2c_addr = 0x14;
+			cfg.i2c_addr = 0x5D; // 0x5D , 0x14
+
 			_touch_instance.config(cfg);
 			_panel_instance.setTouch(&_touch_instance);
 		}
@@ -127,8 +137,14 @@ public:
 // Create LGFX instance
 LGFX lcd;
 
+// Create TCA9534 instance
+TCA9534 ioex;
+
 // Declare file handle globally
 File imageFile;
+
+// SD
+SPIClass SD_SPI = SPIClass(HSPI);
 
 extern "C"
 {
@@ -189,26 +205,26 @@ extern "C"
 	void setup_TFT_eSPI()
 	{
 		debug_println(2, "Starting display initialization with LGFX...");
-		debug_println(2, "Initializing backlight pin...");
+		// debug_println(2, "Initializing backlight pin...");
 
-		// Initialize backlight pin with proper sequence
-		pinMode(TFT_BL, OUTPUT);
-		digitalWrite(TFT_BL, LOW); // Start with backlight off
+		// // Initialize backlight pin with proper sequence
+		// pinMode(TFT_BL, OUTPUT);
+		// digitalWrite(TFT_BL, LOW); // Start with backlight off
 
-		debug_println(2, "Backlight pin initialized successfully");
-		debug_println(2, "Initializing GPIO pins...");
+		// debug_println(2, "Backlight pin initialized successfully");
+		// debug_println(2, "Initializing GPIO pins...");
 
-		// Initialize IO pins
-		pinMode(38, OUTPUT);
-		digitalWrite(38, LOW);
-		pinMode(17, OUTPUT);
-		digitalWrite(17, LOW);
-		pinMode(18, OUTPUT);
-		digitalWrite(18, LOW);
-		pinMode(42, OUTPUT);
-		digitalWrite(42, LOW);
+		// // Initialize IO pins
+		// pinMode(38, OUTPUT);
+		// digitalWrite(38, LOW);
+		// pinMode(17, OUTPUT);
+		// digitalWrite(17, LOW);
+		// pinMode(18, OUTPUT);
+		// digitalWrite(18, LOW);
+		// pinMode(42, OUTPUT);
+		// digitalWrite(42, LOW);
 
-		debug_println(2, "GPIO pins initialized successfully");
+		// debug_println(2, "GPIO pins initialized successfully");
 		debug_println(2, "Initializing display...");
 
 		// Initialize with more detailed error checking
@@ -226,6 +242,22 @@ extern "C"
 			while (1)
 				delay(100); // Halt
 		}
+
+		lcd.init();
+		lcd.initDMA();
+		lcd.startWrite();
+
+		delay(500);
+
+		Wire.begin(15, 16);
+
+		delay(50);
+
+		ioex.attach(Wire);
+		ioex.setDeviceAddress(0x18);
+		ioex.config(1, TCA9534::Config::OUT);
+		/* Turn on backlight */
+		ioex.output(1, TCA9534::Level::H);
 
 		// Set rotation to vertical
 		lcd.setRotation(1);
@@ -325,24 +357,35 @@ extern "C"
 	{
 		debug_println(2, "Initializing SD card...");
 
-		// Configure SPI pins explicitly
-		SPI.begin(SD_SCK, SD_MISO, SD_MOSI, SD_CS); // CLK, MISO, MOSI, CS
+		// Initialize both SPI instances
+		SPI.begin(SD_SCK, SD_MISO, SD_MOSI, SD_CS);
+		SD_SPI.begin(SD_SCK, SD_MISO, SD_MOSI);
 
-		// Initialize with proper CS pin
-		bool success = SD.begin(SD_CS, SPI);
-
-		if (!success)
+		// Try to mount the SD card with high speed (80MHz)
+		if (!SD.begin(SD_CS, SD_SPI, 80000000))
 		{
-			debug_println(0, "SD card initialization failed!");
-		}
-		else
-		{
-			debug_println(2, "SD card initialized successfully");
+			debug_println(0, "ERROR: SD card mount failed!");
+
+			// Try with lower speed
+			debug_println(1, "Trying with lower speed...");
+			if (!SD.begin(SD_CS, SD_SPI, 4000000))
+			{
+				debug_println(0, "SD card initialization failed at lower speed too!");
+				SD_SPI.end();
+				return false;
+			}
 		}
 
-		esp_twdt_reset();
+		debug_println(2, "Card Mount Succeeded");
 
-		return success;
+		// Get card info
+		uint64_t cardSize = SD.cardSize() / (1024 * 1024);
+		char sizeMsg[64];
+		snprintf(sizeMsg, sizeof(sizeMsg), "SD Size: %lluMB", cardSize);
+		debug_println(2, sizeMsg);
+
+		debug_println(2, "SD Card initialization complete");
+		return true;
 	}
 
 	// Convert color values to the format expected by the display

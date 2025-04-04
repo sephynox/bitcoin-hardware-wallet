@@ -281,9 +281,8 @@ impl TFT {
         }
 
         // Calculate center position for the bitcoin logo
-        // Assuming the bitcoin logo is approximately 260x260 pixels
-        let logo_width = 260;
-        let logo_height = 260;
+        let logo_width = 100;
+        let logo_height = 100;
         let logo_x = (SCREEN_X as u16 - logo_width) / 2;
         let logo_y = (SCREEN_Y as u16 - logo_height) / 3; // Position in upper third
 
