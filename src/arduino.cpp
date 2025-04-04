@@ -1,6 +1,7 @@
 #define LGFX_USE_V1
 
 #include <Arduino.h>
+#include <Wire.h>
 #include <SPI.h>
 #include <SD.h>
 #include <LovyanGFX.hpp>
@@ -109,11 +110,11 @@ public:
 			cfg.pin_rst = -1;
 			cfg.bus_shared = true;
 			cfg.offset_rotation = 0;
-			cfg.i2c_port = I2C_NUM_0;
+			cfg.i2c_port = I2C_NUM_1;
 			cfg.pin_sda = GPIO_NUM_19;
 			cfg.pin_scl = GPIO_NUM_20;
 			cfg.freq = 400000;
-			cfg.i2c_addr = 0x5D;
+			cfg.i2c_addr = 0x14;
 			_touch_instance.config(cfg);
 			_panel_instance.setTouch(&_touch_instance);
 		}
@@ -179,27 +180,24 @@ extern "C"
 		debug_println(2, "Starting display initialization with LGFX...");
 		debug_println(2, "Initializing backlight pin...");
 
-		// Create a completely new instance to avoid any cached configurations
-		static LGFX fresh_lcd;
-
 		// Initialize backlight pin with proper sequence
-		// pinMode(TFT_BL, OUTPUT);
-		// digitalWrite(TFT_BL, LOW); // Start with backlight off
+		pinMode(TFT_BL, OUTPUT);
+		digitalWrite(TFT_BL, LOW); // Start with backlight off
 
 		debug_println(2, "Backlight pin initialized successfully");
-		// debug_println(2, "Initializing IO pins...");
+		debug_println(2, "Initializing GPIO pins...");
 
-		// // Initialize IO pins
-		// pinMode(38, OUTPUT);
-		// digitalWrite(38, LOW);
-		// pinMode(17, OUTPUT);
-		// digitalWrite(17, LOW);
-		// pinMode(18, OUTPUT);
-		// digitalWrite(18, LOW);
-		// pinMode(42, OUTPUT);
-		// digitalWrite(42, LOW);
+		// Initialize IO pins
+		pinMode(38, OUTPUT);
+		digitalWrite(38, LOW);
+		pinMode(17, OUTPUT);
+		digitalWrite(17, LOW);
+		pinMode(18, OUTPUT);
+		digitalWrite(18, LOW);
+		pinMode(42, OUTPUT);
+		digitalWrite(42, LOW);
 
-		// debug_println(2, "IO pins initialized successfully");
+		debug_println(2, "GPIO pins initialized successfully");
 		debug_println(2, "Initializing display...");
 
 		// Initialize with more detailed error checking
