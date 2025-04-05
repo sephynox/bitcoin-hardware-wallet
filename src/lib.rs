@@ -35,6 +35,16 @@ extern "C" {
     fn sd_read_bytes(buffer: *mut u8, len: usize) -> bool;
     fn sd_close_file();
 
+    // Flash LED functions
+    fn init_flash_led();
+    fn flash_led_on();
+    fn flash_led_off();
+    fn flash_led_pulse(duration_ms: u32);
+
+    // Camera functions
+    fn init_camera() -> bool;
+    fn camera_stream_to_display(duration_ms: u32) -> bool;
+
     // Utilities
     fn delay_ms(ms: u32);
     fn esp_twdt_reset();
@@ -162,6 +172,92 @@ pub struct ImageHeader {
     height: u16,
 }
 
+// Flash LED wrapper
+pub struct FlashLED;
+
+impl FlashLED {
+    pub fn new() -> Self {
+        unsafe {
+            init_flash_led();
+        }
+
+        FlashLED
+    }
+
+    pub fn turn_on(&self) {
+        unsafe {
+            flash_led_on();
+        }
+    }
+
+    pub fn turn_off(&self) {
+        unsafe {
+            flash_led_off();
+        }
+    }
+
+    pub fn pulse(&self, duration_ms: u32) {
+        unsafe {
+            flash_led_pulse(duration_ms);
+        }
+    }
+
+    pub fn test_flash(&self) {
+        log::info!("Testing flash LED...");
+        log::debug!("Turning on LED...");
+
+        // Turn on the LED
+        self.turn_on();
+
+        log::debug!("LED turned on");
+
+        // Wait for a moment
+        unsafe {
+            delay_ms(1000);
+        }
+
+        log::debug!("Turning off LED...");
+
+        // Turn off the LED
+        self.turn_off();
+
+        log::debug!("LED turned off");
+        log::debug!("Pulsing LED...");
+
+        // Pulse the LED
+        self.pulse(1000);
+
+        log::debug!("LED pulse complete");
+        log::info!("Flash LED test complete");
+    }
+}
+
+// Camera struct
+pub struct Camera;
+
+impl Camera {
+    pub fn new() -> Self {
+        Camera
+    }
+
+    pub fn initialize(&self) -> bool {
+        unsafe { init_camera() }
+    }
+
+    pub fn test_camera(&self) {
+        log::info!("Testing camera...");
+
+        // Stream camera to display for 5 seconds
+        let success = unsafe { camera_stream_to_display(5000) };
+
+        if success {
+            log::info!("Camera test completed successfully");
+        } else {
+            log::error!("Camera test failed");
+        }
+    }
+}
+
 /// Safe wrapper for TFT functionality
 pub struct TFT;
 
@@ -174,6 +270,7 @@ impl TFT {
 
         TFT
     }
+
     pub fn color_test(&self) {
         unsafe {
             // Fill screen with black
@@ -491,6 +588,8 @@ impl SDCard {
 
 static TFT_INSTANCE: Mutex<RefCell<Option<TFT>>> = Mutex::new(RefCell::new(None));
 static SD_CARD_INSTANCE: Mutex<RefCell<Option<SDCard>>> = Mutex::new(RefCell::new(None));
+static FLASH_LED_INSTANCE: Mutex<RefCell<Option<FlashLED>>> = Mutex::new(RefCell::new(None));
+static CAMERA_INSTANCE: Mutex<RefCell<Option<Camera>>> = Mutex::new(RefCell::new(None));
 
 #[no_mangle]
 extern "C" fn system_setup() {
@@ -503,15 +602,27 @@ extern "C" fn system_setup() {
     let sd_card = SDCard::new();
     // Initialize TFT display
     let tft = TFT::new();
+    // Initialize flash LED
+    let flash_led = FlashLED::new();
+    // Initialize camera
+    let camera = Camera::new();
 
     // Run color test
     tft.color_test();
+
+    // Run flash LED test
+    flash_led.test_flash();
+
+    // Run camera test
+    camera.test_camera();
 
     // Run boot animation
     tft.boot_animation();
 
     TFT_INSTANCE.lock().replace(Some(tft));
     SD_CARD_INSTANCE.lock().replace(Some(sd_card));
+    FLASH_LED_INSTANCE.lock().replace(Some(flash_led));
+    CAMERA_INSTANCE.lock().replace(Some(camera));
 
     log::info!("Initialization complete");
 }
@@ -541,7 +652,7 @@ pub extern "C" fn system_loop() {
                 let y_pos = SCREEN_Y as u16 - 50; // Position near bottom of screen
 
                 tft.set_cursor(x_pos, y_pos);
-                tft.print_text("Hello, world!");
+                tft.print_text("V0.1 ALPHA");
 
                 INITIALIZED = true;
             }
