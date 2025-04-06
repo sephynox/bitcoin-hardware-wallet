@@ -11,5 +11,6 @@ void init_flash_led();
 void flash_led_on();
 void flash_led_off();
 void flash_led_pulse(uint32_t duration_ms);
+void cleanup_flash_led();
 
 #endif // LED_H

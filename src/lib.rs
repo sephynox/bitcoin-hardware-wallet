@@ -66,9 +66,6 @@ pub const DEBUG_MODE: bool = true;
 #[cfg(not(debug_assertions))]
 pub const DEBUG_MODE: bool = false;
 
-/// Chunk size for reading SD card data
-const CHUNK_SIZE: usize = 1024;
-
 /// Logger implementation for Arduino
 static LOGGER: ArduinoLogger = ArduinoLogger;
 
@@ -220,6 +217,11 @@ impl FlashLED {
 
         // Turn off the LED
         self.turn_off();
+
+        // Wait for a moment
+        unsafe {
+            delay_ms(1000);
+        }
 
         log::debug!("LED turned off");
         log::debug!("Pulsing LED...");
@@ -605,7 +607,7 @@ extern "C" fn system_setup() {
     // Initialize flash LED
     let flash_led = FlashLED::new();
     // Initialize camera
-    let camera = Camera::new();
+    // let camera = Camera::new();
 
     // Run color test
     tft.color_test();
@@ -614,7 +616,7 @@ extern "C" fn system_setup() {
     flash_led.test_flash();
 
     // Run camera test
-    camera.test_camera();
+    // camera.test_camera();
 
     // Run boot animation
     tft.boot_animation();
@@ -622,7 +624,7 @@ extern "C" fn system_setup() {
     lcd_INSTANCE.lock().replace(Some(tft));
     SD_CARD_INSTANCE.lock().replace(Some(sd_card));
     FLASH_LED_INSTANCE.lock().replace(Some(flash_led));
-    CAMERA_INSTANCE.lock().replace(Some(camera));
+    // CAMERA_INSTANCE.lock().replace(Some(camera));
 
     log::info!("Initialization complete");
 }
