@@ -42,8 +42,8 @@ extern "C" {
     fn flash_pulse(duration_ms: u32);
 
     // Camera functions
-    fn init_camera() -> bool;
-    fn camera_stream_to_display(duration_ms: u32) -> bool;
+    fn setup_camera() -> bool;
+    fn camera_stream_to_lcd(duration_ms: u32) -> bool;
 
     // Utilities
     fn delay_ms(ms: u32);
@@ -241,14 +241,14 @@ impl Camera {
     }
 
     pub fn initialize(&self) -> bool {
-        unsafe { init_camera() }
+        unsafe { setup_camera() }
     }
 
     pub fn test_camera(&self) {
         log::info!("Testing camera...");
 
         // Stream camera to display for 5 seconds
-        let success = unsafe { camera_stream_to_display(5000) };
+        let success = unsafe { camera_stream_to_lcd(5000) };
 
         if success {
             log::info!("Camera test completed successfully");
