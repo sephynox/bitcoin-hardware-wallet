@@ -397,20 +397,30 @@ bool init_camera()
         pinMode(CAM_MOSI, OUTPUT);
         delay(50);
 
-        // Instead of using begin(), which can cause the duplicate callback issue,
-        // manually configure the SPI pins without registering callbacks
-        CAM_SPI.end(); // Make sure we're starting fresh
-
-        // Use a safer initialization approach
-        CAM_SPI.setClockDivider(SPI_CLOCK_DIV16); // Slower clock for stability
-        CAM_SPI.setBitOrder(MSBFIRST);
-        CAM_SPI.setDataMode(SPI_MODE0);
-
-        // Only call begin with minimal parameters to avoid duplicate callbacks
-        if (!any_spi_initialized)
+        // Check if SPI is already initialized elsewhere
+        if (any_spi_initialized)
         {
-            // Only initialize the bus once
-            CAM_SPI.begin();
+            debug_println(2, "SPI already initialized elsewhere, skipping bus initialization");
+
+            // Just configure the pins and parameters without reinitializing the bus
+            CAM_SPI.setFrequency(1000000); // 1MHz for stability
+            CAM_SPI.setBitOrder(MSBFIRST);
+            CAM_SPI.setDataMode(SPI_MODE0);
+        }
+        else
+        {
+            debug_println(2, "No SPI initialized yet, initializing camera SPI...");
+
+            // Initialize SPI with explicit pin assignments
+            // This is critical for ESP32S3 which doesn't have default pins for HSPI
+            CAM_SPI.begin(CAM_SCK, CAM_MISO, CAM_MOSI, -1); // Don't include CS in begin()
+
+            // Configure SPI parameters
+            CAM_SPI.setFrequency(1000000); // 1MHz for stability
+            CAM_SPI.setBitOrder(MSBFIRST);
+            CAM_SPI.setDataMode(SPI_MODE0);
+
+            // Mark global flag that SPI is initialized
             any_spi_initialized = true;
         }
 

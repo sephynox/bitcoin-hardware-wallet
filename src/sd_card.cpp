@@ -1,7 +1,8 @@
 #include "sd_card.h"
 
 // External function declarations
-extern "C" {
+extern "C"
+{
     void debug_println(uint8_t level, const char *msg);
 }
 
@@ -14,9 +15,37 @@ bool init_sd_card()
 {
     debug_println(2, "Initializing SD card...");
 
-    // Initialize both SPI instances
-    SPI.begin(SD_SCK, SD_MISO, SD_MOSI, SD_CS);
-    SD_SPI.begin(SD_SCK, SD_MISO, SD_MOSI);
+    // Configure SPI pins
+    pinMode(SD_CS, OUTPUT);
+    digitalWrite(SD_CS, HIGH);
+    pinMode(SD_SCK, OUTPUT);
+    pinMode(SD_MISO, INPUT);
+    pinMode(SD_MOSI, OUTPUT);
+    delay(50);
+
+    // Check if any SPI is already initialized
+    extern bool any_spi_initialized; // Reference the global flag from camera.cpp
+
+    if (any_spi_initialized)
+    {
+        debug_println(2, "SPI already initialized elsewhere, skipping bus initialization");
+
+        // Just configure the parameters without reinitializing the bus
+        SD_SPI.setFrequency(40000000); // 40MHz for SD card
+    }
+    else
+    {
+        debug_println(2, "No SPI initialized yet, initializing SD card SPI...");
+
+        // Initialize SPI with explicit pin assignments
+        SD_SPI.begin(SD_SCK, SD_MISO, SD_MOSI, -1); // Don't include CS in begin()
+
+        // Configure SPI parameters
+        SD_SPI.setFrequency(40000000); // 40MHz for SD card
+
+        // Mark that SPI is initialized
+        any_spi_initialized = true;
+    }
 
     // Try to mount the SD card with high speed (80MHz)
     if (!SD.begin(SD_CS, SD_SPI, 80000000))
