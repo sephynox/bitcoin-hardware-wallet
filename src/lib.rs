@@ -615,19 +615,23 @@ impl TouchScreen {
     pub fn test_touch(&self) {
         log::info!("Testing touch screen...");
 
-        // Clear the screen
+        // Clear the screen and display instructions
         unsafe {
-            lcd_fill_screen(0x0000);
-        } // Black
+            // Completely disable touch interrupts before drawing
+            lcd_start_write();
 
-        // Display instructions
-        unsafe {
+            lcd_fill_screen(0x0000); // Black
             lcd_set_text_color(0xFFFF); // White
             lcd_set_text_size(2);
             lcd_set_cursor(50, 50);
             lcd_print_text(b"Touch Test\0".as_ptr());
             lcd_set_cursor(50, 80);
             lcd_print_text(b"Please tap the button below:\0".as_ptr());
+
+            // Re-enable touch after drawing
+            lcd_end_write();
+            // Small delay to ensure the display is stable
+            delay_ms(50);
         }
 
         // Draw a button in the center of the screen
@@ -652,6 +656,11 @@ impl TouchScreen {
         log::debug!("Button position: ({}, {})", button_x, button_y);
 
         // Draw the button
+        unsafe {
+            // Completely disable touch interrupts before drawing
+            lcd_start_write();
+        }
+
         self.draw_button(
             button_x,
             button_y,
@@ -661,6 +670,13 @@ impl TouchScreen {
             0x001F,
             0xFFFF,
         ); // Blue button with white text
+
+        unsafe {
+            // Re-enable touch after drawing
+            lcd_end_write();
+            // Small delay to ensure the display is stable
+            delay_ms(50);
+        }
 
         // Variable to track test state
         let mut test_passed = false;
@@ -685,6 +701,11 @@ impl TouchScreen {
                         touch_y,
                     ) {
                         // Button is pressed, change its color
+                        unsafe {
+                            // Completely disable touch interrupts before drawing
+                            lcd_start_write();
+                        }
+
                         self.draw_button(
                             button_x,
                             button_y,
@@ -694,6 +715,11 @@ impl TouchScreen {
                             0x07E0,
                             0x0000,
                         ); // Green button with black text
+
+                        unsafe {
+                            // Re-enable touch after drawing
+                            lcd_end_write();
+                        }
 
                         // Wait a moment to show the pressed state
                         unsafe {
@@ -714,6 +740,9 @@ impl TouchScreen {
 
         // Display test result
         unsafe {
+            // Completely disable touch interrupts before drawing
+            lcd_start_write();
+
             lcd_fill_screen(0x0000); // Black
             lcd_set_text_color(0xFFFF); // White
             lcd_set_text_size(2);
@@ -730,6 +759,9 @@ impl TouchScreen {
                 lcd_print_text(b"No touch detected within timeout period.\0".as_ptr());
                 log::warn!("Touch test failed - no touch detected");
             }
+
+            // Re-enable touch after drawing
+            lcd_end_write();
         }
 
         // Wait for a moment before returning

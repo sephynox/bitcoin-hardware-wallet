@@ -1,16 +1,8 @@
-#define LGFX_USE_V1
-
 #include <Arduino.h>
 #include <Wire.h>
 #include <SPI.h>
 #include <SD.h>
-#include <LovyanGFX.hpp>
-#include <lgfx/v1/platforms/esp32s3/Panel_RGB.hpp>
-#include <lgfx/v1/platforms/esp32s3/Bus_RGB.hpp>
-#include <TCA9534.h>
-#include <driver/i2c.h>
 #include <esp_task_wdt.h>
-#include <TJpg_Decoder.h>
 #include "stdint.h"
 #include "lcd.h"
 #include "led.h"
@@ -32,6 +24,16 @@ extern "C"
 	void setup_lcd()
 	{
 		driver_setup_lcd();
+	}
+
+	void lcd_start_write()
+	{
+		tft_start_write();
+	}
+
+	void lcd_end_write()
+	{
+		tft_end_write();
 	}
 
 	void lcd_fill_screen(uint32_t color)

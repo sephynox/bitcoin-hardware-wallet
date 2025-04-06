@@ -1,3 +1,4 @@
+#include <TJpg_Decoder.h>
 #include <LovyanGFX.hpp>
 #include <driver/i2c.h>
 #include <esp_task_wdt.h>

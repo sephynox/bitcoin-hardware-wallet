@@ -5,6 +5,7 @@
 #include <lgfx/v1/platforms/esp32s3/Panel_RGB.hpp>
 #include <lgfx/v1/platforms/esp32s3/Bus_RGB.hpp>
 #include <TCA9534.h>
+#include <driver/i2c.h>
 
 // Define pins
 #define TFT_BL 2
@@ -33,6 +34,8 @@ void driver_setup_lcd();
 
 // Utility functions
 uint16_t convert_color(uint32_t color);
+void tft_start_write();
+void tft_end_write();
 void tft_fill_screen(uint32_t color);
 void tft_draw_line(int16_t x0, int16_t y0, int16_t x1, int16_t y1, uint32_t color);
 void tft_set_text_color(uint32_t color);

@@ -1,10 +1,6 @@
 #define LGFX_USE_V1
 
 #include "lcd.h"
-#include <Arduino.h>
-#include <Wire.h>
-#include <esp_task_wdt.h>
-#include <driver/i2c.h>
 
 // Create LGFX instance
 LGFX lcd;
@@ -261,7 +257,16 @@ uint16_t convert_color(uint32_t color)
 #endif
 }
 
-// Implement the rest of your C functions to use LGFX instead of TFT_eSPI
+void tft_start_write()
+{
+    lcd.startWrite();
+}
+
+void tft_end_write()
+{
+    lcd.endWrite();
+}
+
 void tft_fill_screen(uint32_t color)
 {
     lcd.fillScreen(convert_color(color));
