@@ -15,13 +15,11 @@
 #include "stdint.h"
 #include "lcd.h"
 #include "led.h"
+#include "sd_card.h"
 
 // Define pins
 #define TFT_BL 2
-#define SD_MOSI 6
-#define SD_MISO 4
-#define SD_SCK 5
-#define SD_CS 0
+// SD card pins are defined in sd_card.h
 #define I2S_DOUT 17
 #define I2S_BCLK 42
 #define I2S_LRC 18
@@ -62,12 +60,6 @@
 #define SET_IMAGE_QUALITY 0X50
 
 #define READ_IMAGE_LENGTH 255
-
-// Declare file handle globally
-File imageFile;
-
-// SD
-SPIClass SD_SPI = SPIClass(HSPI);
 
 // Camera
 Arducam_Mega myCAM(CAM_CS);
@@ -140,6 +132,26 @@ extern "C"
 	void flash_pulse(uint32_t duration_ms)
 	{
 		flash_led_pulse(duration_ms);
+	}
+
+	void setup_sd_card()
+	{
+		init_sd_card();
+	}
+
+	void sd_card_open_file(const uint8_t *filename, uint8_t len)
+	{
+		sd_open_file(filename, len);
+	}
+
+	bool sd_card_read_bytes(uint8_t *buffer, size_t len)
+	{
+		return sd_read_bytes(buffer, len);
+	}
+
+	void sd_card_close_file()
+	{
+		sd_close_file();
 	}
 
 	void serial_println(const char *msg)
@@ -531,95 +543,7 @@ extern "C"
 		debug_println(2, "JPEG decoder setup complete");
 	}
 
-	// Function to initialize the SD card
-	bool init_sd_card()
-	{
-		debug_println(2, "Initializing SD card...");
-
-		// Initialize both SPI instances
-		SPI.begin(SD_SCK, SD_MISO, SD_MOSI, SD_CS);
-		SD_SPI.begin(SD_SCK, SD_MISO, SD_MOSI);
-
-		// Try to mount the SD card with high speed (80MHz)
-		if (!SD.begin(SD_CS, SD_SPI, 80000000))
-		{
-			debug_println(0, "ERROR: SD card mount failed!");
-			return false;
-		}
-
-		debug_println(2, "Card Mount Succeeded");
-
-		// Get card info
-		uint64_t cardSize = SD.cardSize() / (1024 * 1024);
-
-		char sizeMsg[64];
-
-		snprintf(sizeMsg, sizeof(sizeMsg), "SD Size: %lluMB", cardSize);
-
-		debug_println(2, sizeMsg);
-		debug_println(2, "SD Card initialization complete");
-
-		return true;
-	}
-
-	// Flash LED functions are now in led.cpp
-
-	bool sd_open_file(const uint8_t *filename, uint8_t len)
-	{
-		char fname[256];
-		memcpy(fname, filename, len);
-		fname[len] = '\0';
-
-		debug_println(3, "Opening file from SD card");
-		imageFile = SD.open(fname, FILE_READ);
-
-		if (!imageFile)
-		{
-			debug_println(0, "Failed to open file");
-			return false;
-		}
-
-		debug_println(3, "File opened successfully");
-		return true;
-	}
-
-	bool sd_read_bytes(uint8_t *buffer, size_t len)
-	{
-		if (!imageFile)
-		{
-			debug_println(0, "No file open");
-			return false;
-		}
-
-		size_t bytesRead = imageFile.read(buffer, len);
-
-		// If this is a header read (typically small), print the dimensions
-		if (len == sizeof(uint16_t) * 2)
-		{
-			uint16_t width = *((uint16_t *)buffer);
-			uint16_t height = *((uint16_t *)(buffer + sizeof(uint16_t)));
-			char msg[64];
-			snprintf(msg, sizeof(msg), "Image dimensions: %dx%d", width, height);
-			debug_println(2, msg);
-		}
-
-		if (bytesRead != len)
-		{
-			debug_println(0, "Failed to read bytes");
-			return false;
-		}
-
-		return true;
-	}
-
-	void sd_close_file()
-	{
-		if (imageFile)
-		{
-			imageFile.close();
-			debug_println(3, "File closed");
-		}
-	}
+	// SD card functions are now in sd_card.cpp
 
 	// Flash LED functions are now in led.cpp
 

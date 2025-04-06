@@ -30,10 +30,10 @@ extern "C" {
     fn lcd_draw_rgb_bitmap(x: i16, y: i16, bitmap: *const u16, w: i16, h: i16);
 
     // SD card functions
-    fn init_sd_card() -> bool;
-    fn sd_open_file(filename: *const u8, len: u8) -> bool;
-    fn sd_read_bytes(buffer: *mut u8, len: usize) -> bool;
-    fn sd_close_file();
+    fn setup_sd_card() -> bool;
+    fn sd_card_open_file(filename: *const u8, len: u8) -> bool;
+    fn sd_card_read_bytes(buffer: *mut u8, len: usize) -> bool;
+    fn sd_card_close_file();
 
     // Flash LED functions
     fn setup_flash();
@@ -478,7 +478,7 @@ impl TFT {
             debug_println(2, b"Attempting to open image file\0".as_ptr());
 
             // Open the file and read the header
-            if !sd_open_file(filename_bytes.as_ptr(), filename_bytes.len() as u8) {
+            if !sd_card_open_file(filename_bytes.as_ptr(), filename_bytes.len() as u8) {
                 debug_println(0, b"Failed to open image file\0".as_ptr());
                 return false;
             }
@@ -487,12 +487,12 @@ impl TFT {
             esp_twdt_reset();
 
             // Read image header
-            if !sd_read_bytes(
+            if !sd_card_read_bytes(
                 &mut header as *mut _ as *mut u8,
                 core::mem::size_of::<ImageHeader>(),
             ) {
                 debug_println(0, b"Failed to read image header\0".as_ptr());
-                sd_close_file();
+                sd_card_close_file();
                 return false;
             }
 
@@ -503,7 +503,7 @@ impl TFT {
             if header.width == 0 || header.height == 0 || header.width > 320 || header.height > 240
             {
                 debug_println(0, b"Invalid image dimensions\0".as_ptr());
-                sd_close_file();
+                sd_card_close_file();
                 return false;
             }
 
@@ -517,7 +517,7 @@ impl TFT {
 
             if max_rows_per_chunk == 0 {
                 debug_println(0, b"Image too wide for buffer\0".as_ptr());
-                sd_close_file();
+                sd_card_close_file();
                 return false;
             }
 
@@ -529,7 +529,7 @@ impl TFT {
                 let rows_in_chunk = core::cmp::min(max_rows_per_chunk, rows_remaining);
                 let pixels_in_chunk = rows_in_chunk * pixels_per_row;
 
-                if !sd_read_bytes(
+                if !sd_card_read_bytes(
                     buffer.as_mut_ptr() as *mut u8,
                     pixels_in_chunk * 2, // multiply by 2 because each pixel is 2 bytes
                 ) {
@@ -550,7 +550,7 @@ impl TFT {
                 rows_remaining -= rows_in_chunk;
             }
 
-            sd_close_file();
+            sd_card_close_file();
         }
         true
     }
@@ -562,7 +562,7 @@ impl SDCard {
     /// Creates a new SDCard instance and initializes the SD card
     pub fn new() -> Self {
         unsafe {
-            init_sd_card();
+            setup_sd_card();
         }
 
         SDCard
@@ -570,18 +570,18 @@ impl SDCard {
 
     /// Opens a file on the SD card for reading
     pub fn open_file(&self, filename: &str) -> bool {
-        unsafe { sd_open_file(filename.as_ptr(), filename.len() as u8) }
+        unsafe { sd_card_open_file(filename.as_ptr(), filename.len() as u8) }
     }
 
     /// Reads bytes from the currently opened file into the provided buffer
     pub fn read_bytes(&self, buffer: &mut [u8]) -> bool {
-        unsafe { sd_read_bytes(buffer.as_mut_ptr(), buffer.len()) }
+        unsafe { sd_card_read_bytes(buffer.as_mut_ptr(), buffer.len()) }
     }
 
     /// Closes the currently opened file
     pub fn close_file(&self) {
         unsafe {
-            sd_close_file();
+            sd_card_close_file();
         }
     }
 }
