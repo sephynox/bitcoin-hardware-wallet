@@ -18,16 +18,16 @@ extern "C" {
     fn serial_println(msg: *const u8);
     fn debug_println(level: u8, msg: *const u8);
     fn setup_serial();
-    fn setup_TFT_eSPI();
-    fn tft_fill_screen(color: u32);
-    fn tft_draw_line(x0: i16, y0: i16, x1: i16, y1: i16, color: u32);
-    fn tft_set_text_color(color: u32);
-    fn tft_set_text_size(size: u32);
-    fn tft_set_cursor(x: u32, y: u32);
-    fn tft_print_text(text: *const u8);
-    fn tft_start_write();
-    fn tft_end_write();
-    fn tft_draw_rgb_bitmap(x: i16, y: i16, bitmap: *const u16, w: i16, h: i16);
+    fn setup_lcd();
+    fn lcd_fill_screen(color: u32);
+    fn lcd_draw_line(x0: i16, y0: i16, x1: i16, y1: i16, color: u32);
+    fn lcd_set_text_color(color: u32);
+    fn lcd_set_text_size(size: u32);
+    fn lcd_set_cursor(x: u32, y: u32);
+    fn lcd_print_text(text: *const u8);
+    fn lcd_start_write();
+    fn lcd_end_write();
+    fn lcd_draw_rgb_bitmap(x: i16, y: i16, bitmap: *const u16, w: i16, h: i16);
 
     // SD card functions
     fn init_sd_card() -> bool;
@@ -265,7 +265,7 @@ impl TFT {
     /// Creates a new TFT instance and initializes the display
     pub fn new() -> Self {
         unsafe {
-            setup_TFT_eSPI();
+            setup_lcd();
         }
 
         TFT
@@ -274,7 +274,7 @@ impl TFT {
     pub fn color_test(&self) {
         unsafe {
             // Fill screen with black
-            tft_fill_screen(BLACK as u32);
+            lcd_fill_screen(BLACK as u32);
 
             // Draw color blocks
             let block_width = SCREEN_X as i16 / 3;
@@ -291,7 +291,7 @@ impl TFT {
                 let x = (i * block_width) as i16;
 
                 for j in 0..block_height {
-                    tft_draw_line(x, j, x + block_width - 1, j, color as u32);
+                    lcd_draw_line(x, j, x + block_width - 1, j, color as u32);
                 }
             }
 
@@ -306,7 +306,7 @@ impl TFT {
                 let x = (i * block_width) as i16;
 
                 for j in 0..block_height {
-                    tft_draw_line(
+                    lcd_draw_line(
                         x,
                         block_height + j,
                         x + block_width - 1,
@@ -327,7 +327,7 @@ impl TFT {
                 let x = (i * block_width) as i16;
 
                 for j in 0..block_height {
-                    tft_draw_line(
+                    lcd_draw_line(
                         x,
                         2 * block_height + j,
                         x + block_width - 1,
@@ -338,27 +338,27 @@ impl TFT {
             }
 
             // Add labels
-            tft_set_text_color(WHITE as u32);
-            tft_set_text_size(1);
+            lcd_set_text_color(WHITE as u32);
+            lcd_set_text_size(1);
 
             // Row 1 labels
-            tft_set_cursor(
+            lcd_set_cursor(
                 (block_width / 2 - 10).try_into().unwrap(),
                 (block_height - 10).try_into().unwrap(),
             );
-            tft_print_text(b"RED\0".as_ptr());
+            lcd_print_text(b"RED\0".as_ptr());
 
-            tft_set_cursor(
+            lcd_set_cursor(
                 (block_width + block_width / 2 - 20).try_into().unwrap(),
                 (block_height - 10).try_into().unwrap(),
             );
-            tft_print_text(b"GREEN\0".as_ptr());
+            lcd_print_text(b"GREEN\0".as_ptr());
 
-            tft_set_cursor(
+            lcd_set_cursor(
                 (2 * block_width + block_width / 2 - 15).try_into().unwrap(),
                 (block_height - 10).try_into().unwrap(),
             );
-            tft_print_text(b"BLUE\0".as_ptr());
+            lcd_print_text(b"BLUE\0".as_ptr());
 
             // Wait for a moment
             delay_ms(5000);
@@ -369,7 +369,7 @@ impl TFT {
     pub fn boot_animation(&self) {
         // Clear screen to black
         unsafe {
-            tft_fill_screen(BLACK as u32);
+            lcd_fill_screen(BLACK as u32);
         }
 
         // Reset watchdog timer
@@ -393,16 +393,16 @@ impl TFT {
 
         // Display welcome text below the logo
         unsafe {
-            tft_set_text_color(BTC_ORANGE as u32);
-            tft_set_text_size(3); // Slightly larger text
+            lcd_set_text_color(BTC_ORANGE as u32);
+            lcd_set_text_size(3); // Slightly larger text
 
             // Calculate center position for text (assuming "Alloy Wallet" is about 12 chars)
             let text_width = 12 * 18; // Approximate width based on character count and size
             let text_x = (SCREEN_X as u32 - text_width) / 2;
             let text_y = logo_y as u32 + logo_height as u32 + 40; // Position below logo with some spacing
 
-            tft_set_cursor(text_x, text_y);
-            tft_print_text(b"Alloy Wallet\0".as_ptr());
+            lcd_set_cursor(text_x, text_y);
+            lcd_print_text(b"Alloy Wallet\0".as_ptr());
         }
 
         // Final watchdog reset
@@ -419,28 +419,28 @@ impl TFT {
     /// Fills the entire screen with the specified color
     pub fn fill_screen(&self, color: u16) {
         unsafe {
-            tft_fill_screen(color as u32);
+            lcd_fill_screen(color as u32);
         }
     }
 
     /// Sets the text color for subsequent text operations
     pub fn set_text_color(&self, color: u16) {
         unsafe {
-            tft_set_text_color(color as u32);
+            lcd_set_text_color(color as u32);
         }
     }
 
     /// Sets the text size (scale factor) for subsequent text operations
     pub fn set_text_size(&self, size: u8) {
         unsafe {
-            tft_set_text_size(size as u32);
+            lcd_set_text_size(size as u32);
         }
     }
 
     /// Sets the cursor position for text operations
     pub fn set_cursor(&self, x: u16, y: u16) {
         unsafe {
-            tft_set_cursor(x as u32, y as u32);
+            lcd_set_cursor(x as u32, y as u32);
         }
     }
 
@@ -454,7 +454,7 @@ impl TFT {
         buffer[len] = 0;
 
         unsafe {
-            tft_print_text(buffer.as_ptr());
+            lcd_print_text(buffer.as_ptr());
         }
     }
 
@@ -538,7 +538,7 @@ impl TFT {
                 }
 
                 debug_println(3, b"Drawing bitmap chunk\0".as_ptr());
-                tft_draw_rgb_bitmap(
+                lcd_draw_rgb_bitmap(
                     x as i16,
                     current_y as i16,
                     buffer.as_ptr(),
@@ -586,7 +586,7 @@ impl SDCard {
     }
 }
 
-static TFT_INSTANCE: Mutex<RefCell<Option<TFT>>> = Mutex::new(RefCell::new(None));
+static lcd_INSTANCE: Mutex<RefCell<Option<TFT>>> = Mutex::new(RefCell::new(None));
 static SD_CARD_INSTANCE: Mutex<RefCell<Option<SDCard>>> = Mutex::new(RefCell::new(None));
 static FLASH_LED_INSTANCE: Mutex<RefCell<Option<FlashLED>>> = Mutex::new(RefCell::new(None));
 static CAMERA_INSTANCE: Mutex<RefCell<Option<Camera>>> = Mutex::new(RefCell::new(None));
@@ -619,7 +619,7 @@ extern "C" fn system_setup() {
     // Run boot animation
     tft.boot_animation();
 
-    TFT_INSTANCE.lock().replace(Some(tft));
+    lcd_INSTANCE.lock().replace(Some(tft));
     SD_CARD_INSTANCE.lock().replace(Some(sd_card));
     FLASH_LED_INSTANCE.lock().replace(Some(flash_led));
     CAMERA_INSTANCE.lock().replace(Some(camera));
@@ -634,10 +634,10 @@ pub extern "C" fn system_loop() {
         esp_twdt_reset();
     }
 
-    let lock = TFT_INSTANCE.lock();
-    let tft_ref = lock.borrow();
+    let lock = lcd_INSTANCE.lock();
+    let lcd_ref = lock.borrow();
 
-    if let Some(tft) = tft_ref.as_ref() {
+    if let Some(tft) = lcd_ref.as_ref() {
         static mut INITIALIZED: bool = false;
 
         unsafe {
