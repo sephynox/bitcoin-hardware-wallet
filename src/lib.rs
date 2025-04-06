@@ -36,10 +36,10 @@ extern "C" {
     fn sd_close_file();
 
     // Flash LED functions
-    fn init_flash_led();
-    fn flash_led_on();
-    fn flash_led_off();
-    fn flash_led_pulse(duration_ms: u32);
+    fn setup_flash();
+    fn flash_on();
+    fn flash_off();
+    fn flash_pulse(duration_ms: u32);
 
     // Camera functions
     fn init_camera() -> bool;
@@ -178,7 +178,7 @@ pub struct FlashLED;
 impl FlashLED {
     pub fn new() -> Self {
         unsafe {
-            init_flash_led();
+            setup_flash();
         }
 
         FlashLED
@@ -186,19 +186,19 @@ impl FlashLED {
 
     pub fn turn_on(&self) {
         unsafe {
-            flash_led_on();
+            flash_on();
         }
     }
 
     pub fn turn_off(&self) {
         unsafe {
-            flash_led_off();
+            flash_off();
         }
     }
 
     pub fn pulse(&self, duration_ms: u32) {
         unsafe {
-            flash_led_pulse(duration_ms);
+            flash_pulse(duration_ms);
         }
     }
 

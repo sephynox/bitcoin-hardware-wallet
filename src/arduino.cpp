@@ -14,6 +14,7 @@
 #include <TJpg_Decoder.h>
 #include "stdint.h"
 #include "lcd.h"
+#include "led.h"
 
 // Define pins
 #define TFT_BL 2
@@ -24,7 +25,7 @@
 #define I2S_DOUT 17
 #define I2S_BCLK 42
 #define I2S_LRC 18
-#define FLASH_LED_PIN 44
+// LED pin is defined in led.h
 #define CAM_SCK 19
 #define CAM_MISO 20
 #define CAM_MOSI 16
@@ -119,6 +120,26 @@ extern "C"
 	void lcd_draw_rgb_bitmap(int16_t x, int16_t y, const uint16_t *bitmap, int16_t w, int16_t h)
 	{
 		tft_draw_rgb_bitmap(x, y, bitmap, w, h);
+	}
+
+	void setup_flash()
+	{
+		init_flash_led();
+	}
+
+	void flash_on()
+	{
+		flash_led_on();
+	}
+
+	void flash_off()
+	{
+		flash_led_off();
+	}
+
+	void flash_pulse(uint32_t duration_ms)
+	{
+		flash_led_pulse(duration_ms);
 	}
 
 	void serial_println(const char *msg)
@@ -541,17 +562,7 @@ extern "C"
 		return true;
 	}
 
-	// Function to initialize the flash LED
-	void init_flash_led()
-	{
-		// Configure the pin as output
-		pinMode(FLASH_LED_PIN, OUTPUT);
-
-		// Initialize with LED off
-		digitalWrite(FLASH_LED_PIN, LOW);
-
-		debug_println(2, "Flash LED initialized");
-	}
+	// Flash LED functions are now in led.cpp
 
 	bool sd_open_file(const uint8_t *filename, uint8_t len)
 	{
@@ -610,25 +621,7 @@ extern "C"
 		}
 	}
 
-	// Function to turn the flash LED on
-	void flash_led_on()
-	{
-		digitalWrite(FLASH_LED_PIN, HIGH);
-	}
-
-	// Function to turn the flash LED off
-	void flash_led_off()
-	{
-		digitalWrite(FLASH_LED_PIN, LOW);
-	}
-
-	// Function to pulse the flash LED
-	void flash_led_pulse(uint32_t duration_ms)
-	{
-		flash_led_on();
-		delay(duration_ms);
-		flash_led_off();
-	}
+	// Flash LED functions are now in led.cpp
 
 	// Initialize camera with callback
 	//=============================================================================
