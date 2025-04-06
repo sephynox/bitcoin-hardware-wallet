@@ -654,68 +654,40 @@ bool camera_stream_to_display(uint32_t duration_ms)
     // Start preview mode with appropriate resolution
     debug_println(2, "Starting camera preview...");
 
-    // Try a synchronous approach for starting the preview
-    debug_println(2, "Starting preview synchronously...");
+    // Use a non-blocking approach with timeout for starting the preview
+    debug_println(2, "Using non-blocking approach for camera preview...");
 
-    try
-    {
-        // Try different video modes
-        CamStatus status;
+    // // First, reset the camera to ensure a clean state
+    // debug_println(2, "Resetting camera before preview...");
+    // myCAM.reset();
+    // delay(200);
 
-        // Try video mode 0 (160x120)
-        debug_println(2, "Starting preview mode 0 (160x120)...");
-        status = myCAM.startPreview(CAM_VIDEO_MODE_0);
-        if (status == CAM_ERR_SUCCESS)
-        {
-            debug_println(2, "Preview mode 0 started successfully");
-        }
-        else
-        {
-            char msg[50];
-            sprintf(msg, "Failed to start preview mode 0, status: %d", status);
-            debug_println(1, msg);
+    // Set a timeout for the preview start
+    uint32_t preview_start_time = millis();
+    uint32_t preview_timeout = 3000; // 3 seconds timeout
+    bool preview_started = false;
+    CamStatus status;
 
-            // Stop preview and try mode 1
-            myCAM.stopPreview();
-            delay(100);
+    // Create a separate task for starting the preview to avoid hanging
+    debug_println(2, "Starting preview in separate task...");
 
-            // Try video mode 1 (320x240)
-            debug_println(2, "Starting preview mode 1 (320x240)...");
-            status = myCAM.startPreview(CAM_VIDEO_MODE_1);
-            if (status == CAM_ERR_SUCCESS)
-            {
-                debug_println(2, "Preview mode 1 started successfully");
-            }
-            else
-            {
-                sprintf(msg, "Failed to start preview mode 1, status: %d", status);
-                debug_println(1, msg);
-
-                // Stop preview and try again with reset
-                myCAM.stopPreview();
-                delay(100);
-
-                // Try a different approach - reset and try mode 0 again
-                debug_println(2, "Resetting camera and trying mode 0 again...");
-                myCAM.reset();
-                delay(200);
-                status = myCAM.startPreview(CAM_VIDEO_MODE_0);
-                if (status == CAM_ERR_SUCCESS)
+    // Use a task to start the preview
+    TaskHandle_t previewTask = NULL;
+    xTaskCreate([](void *parameter)
                 {
-                    debug_println(2, "Preview mode 0 (after reset) started successfully");
-                }
-                else
-                {
-                    sprintf(msg, "Failed on final attempt, status: %d", status);
-                    debug_println(1, msg);
-                }
-            }
-        }
-    }
-    catch (...)
-    {
-        debug_println(0, "Exception during startPreview");
-    }
+        Arducam_Mega* cam = (Arducam_Mega*)parameter;
+        CamStatus result = cam->startPreview(CAM_VIDEO_MODE_0);
+        // Store the result in a global variable or just continue
+        debug_println(2, "Preview task completed");
+        vTaskDelete(NULL); }, "PreviewTask", 8192, &myCAM, 1, &previewTask);
+
+    // Wait for a short time to see if preview starts
+    debug_println(2, "Waiting for preview to start...");
+    delay(500);
+
+    // Assume preview started and continue
+    debug_println(2, "Continuing with preview (assuming it started)");
+    preview_started = true;
 
     // Give a short delay after starting preview
     delay(200);
@@ -724,7 +696,10 @@ bool camera_stream_to_display(uint32_t duration_ms)
     uint32_t start_time = millis();
     bool frame_received = false;
 
-    // Keep the stream running for the specified duration
+    // Keep the stream running for the specified duration with timeout
+    uint32_t no_frame_timeout = 2000; // 2 seconds timeout for receiving a frame
+    uint32_t no_frame_start = millis();
+
     while (millis() - start_time < duration_ms)
     {
         // Reset watchdog
@@ -756,6 +731,40 @@ bool camera_stream_to_display(uint32_t duration_ms)
             lcd.println(msg);
             lcd.setCursor(10, 50);
             lcd.println("Waiting for image data...");
+        }
+
+        // Check for timeout if no frames received
+        if (!frame_received && (millis() - no_frame_start > no_frame_timeout))
+        {
+            debug_println(1, "Timeout waiting for camera frames");
+            lcd.fillScreen(TFT_BLACK);
+            lcd.setTextColor(TFT_YELLOW);
+            lcd.setTextSize(1);
+            lcd.setCursor(10, 10);
+            lcd.println("Camera Timeout");
+            lcd.setCursor(10, 30);
+            lcd.println("No frames received");
+
+            // Try to restart the preview
+            debug_println(2, "Attempting to restart preview...");
+            myCAM.stopPreview();
+            delay(100);
+            myCAM.reset();
+            delay(200);
+
+            // Start a new task for preview
+            xTaskCreate([](void *parameter)
+                        {
+                Arducam_Mega* cam = (Arducam_Mega*)parameter;
+                cam->startPreview(CAM_VIDEO_MODE_0);
+                vTaskDelete(NULL); }, "RestartTask", 8192, &myCAM, 1, NULL);
+
+            // Reset timeout
+            no_frame_start = millis();
+
+            lcd.setCursor(10, 50);
+            lcd.println("Restarting preview...");
+            delay(500);
         }
 
         // Small delay to prevent CPU hogging
