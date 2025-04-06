@@ -10,7 +10,6 @@
 #include <TCA9534.h>
 #include <driver/i2c.h>
 #include <esp_task_wdt.h>
-#include "Arducam_Mega.h"
 #include <TJpg_Decoder.h>
 #include "stdint.h"
 #include "lcd.h"

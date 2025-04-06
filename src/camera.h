@@ -7,10 +7,10 @@
 #include <TJpg_Decoder.h>
 
 // Define pins
-#define CAM_SCK 19
-#define CAM_MISO 20
-#define CAM_MOSI 16
-#define CAM_CS 15
+#define CAM_MOSI 6
+#define CAM_MISO 4
+#define CAM_SCK 5
+#define CAM_CS 20
 
 // Camera command constants
 #define RESET_CAMERA 0XFF
@@ -48,6 +48,7 @@ void test_camera_pins();
 bool test_camera_detailed();
 bool test_camera();
 void stop_camera_stream();
+bool capture_and_save_image(const char *filename);
 
 // Callback functions
 uint8_t process_image_data(uint8_t *imagebuf, uint8_t length);
