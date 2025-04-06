@@ -67,35 +67,24 @@ bool touch_has_signal()
     int x = 0, y = 0;
     bool touched = false;
 
-    // Use a try-catch block to handle any potential issues
-    try
-    {
-        // Disable interrupts during touch reading to prevent display corruption
-        noInterrupts();
-        touched = lcd.getTouch(&x, &y);
-        interrupts();
+    // Disable interrupts during touch reading to prevent display corruption
+    noInterrupts();
+    touched = lcd.getTouch(&x, &y);
+    interrupts();
 
-        if (touched && x >= 0 && y >= 0 && x < lcd.width() && y < lcd.height())
-        {
-            // Update last touch coordinates only if they're within screen bounds
-            touch_last_x = x;
-            touch_last_y = y;
-            // Update touch state
-            was_touched = true;
-            last_touch_time = millis();
-        }
-        else if (touched)
-        {
-            // Touch detected but coordinates are out of bounds
-            debug_println(2, "Touch signal detected but coordinates are out of bounds");
-            touched = false;
-        }
-    }
-    catch (...)
+    if (touched && x >= 0 && y >= 0 && x < lcd.width() && y < lcd.height())
     {
-        // If any exception occurs, restore interrupts and report error
-        interrupts();
-        debug_println(1, "Exception occurred during touch signal detection");
+        // Update last touch coordinates only if they're within screen bounds
+        touch_last_x = x;
+        touch_last_y = y;
+        // Update touch state
+        was_touched = true;
+        last_touch_time = millis();
+    }
+    else if (touched)
+    {
+        // Touch detected but coordinates are out of bounds
+        debug_println(2, "Touch signal detected but coordinates are out of bounds");
         touched = false;
     }
 
@@ -110,42 +99,32 @@ bool touch_touched()
     int x, y;
     bool touched = false;
 
-    // Use a try-catch block to handle any potential issues
-    try
+    // Disable interrupts during touch reading to prevent display corruption
+    noInterrupts();
+    touched = lcd.getTouch(&x, &y);
+    interrupts();
+
+    if (touched && x >= 0 && y >= 0 && x < lcd.width() && y < lcd.height())
     {
-        // Disable interrupts during touch reading to prevent display corruption
-        noInterrupts();
-        touched = lcd.getTouch(&x, &y);
-        interrupts();
+        // Update last touch coordinates only if they're within screen bounds
+        touch_last_x = x;
+        touch_last_y = y;
+        // Update touch state
+        was_touched = true;
+        last_touch_time = millis();
 
-        if (touched && x >= 0 && y >= 0 && x < lcd.width() && y < lcd.height())
-        {
-            // Update last touch coordinates only if they're within screen bounds
-            touch_last_x = x;
-            touch_last_y = y;
-            // Update touch state
-            was_touched = true;
-            last_touch_time = millis();
+        // Debug touch coordinates (at level 3 which is DEBUG)
+        char msg[100];
+        sprintf(msg, "Valid touch at X: %d, Y: %d", x, y);
+        debug_println(3, msg);
 
-            // Debug touch coordinates (at level 3 which is DEBUG)
-            char msg[100];
-            sprintf(msg, "Valid touch at X: %d, Y: %d", x, y);
-            debug_println(3, msg);
-
-            return true;
-        }
-        else if (touched)
-        {
-            // Touch detected but coordinates are out of bounds
-            debug_println(2, "Touch detected but coordinates are out of bounds");
-            return false;
-        }
+        return true;
     }
-    catch (...)
+    else if (touched)
     {
-        // If any exception occurs, restore interrupts and report error
-        interrupts();
-        debug_println(1, "Exception occurred during touch detection");
+        // Touch detected but coordinates are out of bounds
+        debug_println(2, "Touch detected but coordinates are out of bounds");
+        return false;
     }
 
     return false;
@@ -158,43 +137,33 @@ bool touch_released()
     int x = 0, y = 0;
     bool currently_touched = false;
 
-    // Use a try-catch block to handle any potential issues
-    try
+    // Disable interrupts during touch reading to prevent display corruption
+    noInterrupts();
+    currently_touched = lcd.getTouch(&x, &y);
+    interrupts();
+
+    // Only consider valid touch coordinates
+    if (currently_touched && (x < 0 || y < 0 || x >= lcd.width() || y >= lcd.height()))
     {
-        // Disable interrupts during touch reading to prevent display corruption
-        noInterrupts();
-        currently_touched = lcd.getTouch(&x, &y);
-        interrupts();
-
-        // Only consider valid touch coordinates
-        if (currently_touched && (x < 0 || y < 0 || x >= lcd.width() || y >= lcd.height()))
-        {
-            currently_touched = false;
-        }
-
-        if (was_touched && !currently_touched)
-        {
-            // Touch was released
-            was_touched = false;
-            debug_println(3, "Touch released detected");
-            return true;
-        }
-
-        if (currently_touched)
-        {
-            // Update last touch coordinates
-            touch_last_x = x;
-            touch_last_y = y;
-            // Update touch state
-            was_touched = true;
-            last_touch_time = millis();
-        }
+        currently_touched = false;
     }
-    catch (...)
+
+    if (was_touched && !currently_touched)
     {
-        // If any exception occurs, restore interrupts and report error
-        interrupts();
-        debug_println(1, "Exception occurred during touch release detection");
+        // Touch was released
+        was_touched = false;
+        debug_println(3, "Touch released detected");
+        return true;
+    }
+
+    if (currently_touched)
+    {
+        // Update last touch coordinates
+        touch_last_x = x;
+        touch_last_y = y;
+        // Update touch state
+        was_touched = true;
+        last_touch_time = millis();
     }
 
     return false;
@@ -253,47 +222,37 @@ bool touch_get_point(int *x, int *y)
     bool touched = false;
     int temp_x = 0, temp_y = 0;
 
-    // Use a try-catch block to handle any potential issues
-    try
+    // Disable interrupts during touch reading to prevent display corruption
+    noInterrupts();
+    touched = lcd.getTouch(&temp_x, &temp_y);
+    interrupts();
+
+    if (touched && temp_x >= 0 && temp_y >= 0 && temp_x < lcd.width() && temp_y < lcd.height())
     {
-        // Disable interrupts during touch reading to prevent display corruption
-        noInterrupts();
-        touched = lcd.getTouch(&temp_x, &temp_y);
-        interrupts();
+        // Update output parameters only if coordinates are valid
+        *x = temp_x;
+        *y = temp_y;
 
-        if (touched && temp_x >= 0 && temp_y >= 0 && temp_x < lcd.width() && temp_y < lcd.height())
-        {
-            // Update output parameters only if coordinates are valid
-            *x = temp_x;
-            *y = temp_y;
+        // Update last touch coordinates
+        touch_last_x = temp_x;
+        touch_last_y = temp_y;
 
-            // Update last touch coordinates
-            touch_last_x = temp_x;
-            touch_last_y = temp_y;
+        // Update touch state
+        was_touched = true;
+        last_touch_time = millis();
 
-            // Update touch state
-            was_touched = true;
-            last_touch_time = millis();
+        // Debug touch coordinates (at level 3 which is DEBUG)
+        char msg[100];
+        sprintf(msg, "Valid touch at X: %d, Y: %d", temp_x, temp_y);
+        debug_println(3, msg);
 
-            // Debug touch coordinates (at level 3 which is DEBUG)
-            char msg[100];
-            sprintf(msg, "Valid touch at X: %d, Y: %d", temp_x, temp_y);
-            debug_println(3, msg);
-
-            return true;
-        }
-        else if (touched)
-        {
-            // Touch detected but coordinates are out of bounds
-            debug_println(2, "Touch detected but coordinates are out of bounds");
-            return false;
-        }
+        return true;
     }
-    catch (...)
+    else if (touched)
     {
-        // If any exception occurs, restore interrupts and report error
-        interrupts();
-        debug_println(1, "Exception occurred during touch point detection");
+        // Touch detected but coordinates are out of bounds
+        debug_println(2, "Touch detected but coordinates are out of bounds");
+        return false;
     }
 
     return false;
@@ -307,46 +266,36 @@ int touch_get_points(int *x_array, int *y_array, int max_points)
     int x = 0, y = 0;
     bool touched = false;
 
-    // Use a try-catch block to handle any potential issues
-    try
+    // Disable interrupts during touch reading to prevent display corruption
+    noInterrupts();
+    touched = lcd.getTouch(&x, &y);
+    interrupts();
+
+    if (touched && x >= 0 && y >= 0 && x < lcd.width() && y < lcd.height())
     {
-        // Disable interrupts during touch reading to prevent display corruption
-        noInterrupts();
-        touched = lcd.getTouch(&x, &y);
-        interrupts();
+        // Update last touch coordinates
+        touch_last_x = x;
+        touch_last_y = y;
 
-        if (touched && x >= 0 && y >= 0 && x < lcd.width() && y < lcd.height())
-        {
-            // Update last touch coordinates
-            touch_last_x = x;
-            touch_last_y = y;
+        // Update touch state
+        was_touched = true;
+        last_touch_time = millis();
 
-            // Update touch state
-            was_touched = true;
-            last_touch_time = millis();
+        // Store touch point in arrays
+        x_array[0] = x;
+        y_array[0] = y;
 
-            // Store touch point in arrays
-            x_array[0] = x;
-            y_array[0] = y;
+        // Debug touch coordinates (at level 3 which is DEBUG)
+        char msg[100];
+        sprintf(msg, "Valid touch point at X: %d, Y: %d", x, y);
+        debug_println(3, msg);
 
-            // Debug touch coordinates (at level 3 which is DEBUG)
-            char msg[100];
-            sprintf(msg, "Valid touch point at X: %d, Y: %d", x, y);
-            debug_println(3, msg);
-
-            return 1;
-        }
-        else if (touched)
-        {
-            // Touch detected but coordinates are out of bounds
-            debug_println(2, "Touch point detected but coordinates are out of bounds");
-        }
+        return 1;
     }
-    catch (...)
+    else if (touched)
     {
-        // If any exception occurs, restore interrupts and report error
-        interrupts();
-        debug_println(1, "Exception occurred during touch points detection");
+        // Touch detected but coordinates are out of bounds
+        debug_println(2, "Touch point detected but coordinates are out of bounds");
     }
 
     return 0;
