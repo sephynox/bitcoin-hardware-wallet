@@ -16,6 +16,7 @@
 #include "led.h"
 #include "sd_card.h"
 #include "camera.h"
+#include "touch.h"
 
 // Define pins
 #define TFT_BL 2
@@ -170,5 +171,43 @@ extern "C"
 	void esp_twdt_reset()
 	{
 		esp_task_wdt_reset();
+	}
+
+	// Touch screen functions
+	void setup_touch()
+	{
+		touch_init();
+	}
+
+	bool touch_screen_has_signal()
+	{
+		return touch_has_signal();
+	}
+
+	bool touch_screen_touched(int *x, int *y)
+	{
+		return touch_get_point(x, y);
+	}
+
+	bool touch_screen_released()
+	{
+		return touch_released();
+	}
+
+	// Get the last touch coordinates
+	int touch_screen_get_x()
+	{
+		return touch_get_last_x();
+	}
+
+	int touch_screen_get_y()
+	{
+		return touch_get_last_y();
+	}
+
+	// Get multiple touch points (for multi-touch support)
+	int touch_screen_get_points(int *x_array, int *y_array, int max_points)
+	{
+		return touch_get_points(x_array, y_array, max_points);
 	}
 }

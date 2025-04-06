@@ -315,3 +315,15 @@ void tft_draw_rgb_bitmap(int16_t x, int16_t y, const uint16_t *bitmap, int16_t w
 
     debug_println(3, "Bitmap drawn successfully");
 }
+
+// Function to get the screen width
+extern "C" uint32_t lcd_get_width()
+{
+    return lcd.width();
+}
+
+// Function to get the screen height
+extern "C" uint32_t lcd_get_height()
+{
+    return lcd.height();
+}

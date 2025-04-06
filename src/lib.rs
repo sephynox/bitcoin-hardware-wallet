@@ -18,6 +18,10 @@ extern "C" {
     fn serial_println(msg: *const u8);
     fn debug_println(level: u8, msg: *const u8);
     fn setup_serial();
+    fn millis() -> u32;
+    fn delay_ms(ms: u32);
+
+    // LCD functions
     fn setup_lcd();
     fn lcd_fill_screen(color: u32);
     fn lcd_draw_line(x0: i16, y0: i16, x1: i16, y1: i16, color: u32);
@@ -28,6 +32,24 @@ extern "C" {
     fn lcd_start_write();
     fn lcd_end_write();
     fn lcd_draw_rgb_bitmap(x: i16, y: i16, bitmap: *const u16, w: i16, h: i16);
+    fn lcd_get_width() -> u32;
+    fn lcd_get_height() -> u32;
+
+    // Touch screen functions
+    fn setup_touch();
+    fn touch_screen_has_signal() -> bool;
+    fn touch_screen_touched(x: *mut i32, y: *mut i32) -> bool;
+    fn touch_screen_released() -> bool;
+    fn touch_draw_button(
+        x: i32,
+        y: i32,
+        w: i32,
+        h: i32,
+        label: *const i8,
+        color: u32,
+        text_color: u32,
+    ) -> bool;
+    fn touch_is_button_pressed(x: i32, y: i32, w: i32, h: i32, touch_x: i32, touch_y: i32) -> bool;
 
     // SD card functions
     fn setup_sd_card() -> bool;
@@ -46,7 +68,6 @@ extern "C" {
     fn camera_stream_to_lcd(duration_ms: u32) -> bool;
 
     // Utilities
-    fn delay_ms(ms: u32);
     fn esp_twdt_reset();
 }
 
@@ -558,6 +579,195 @@ impl TFT {
     }
 }
 
+pub struct TouchScreen;
+
+impl TouchScreen {
+    /// Creates a new TouchScreen instance and initializes the touch screen
+    pub fn new() -> Self {
+        unsafe {
+            setup_touch();
+        }
+
+        TouchScreen
+    }
+
+    /// Checks if the touch screen has a signal
+    pub fn has_signal(&self) -> bool {
+        unsafe { touch_screen_has_signal() }
+    }
+
+    /// Checks if the touch screen is touched and returns the coordinates
+    pub fn touched(&self) -> Option<(i32, i32)> {
+        let mut x = 0;
+        let mut y = 0;
+        if unsafe { touch_screen_touched(&mut x, &mut y) } {
+            Some((x, y))
+        } else {
+            None
+        }
+    }
+
+    /// Checks if the touch screen is released
+    pub fn released(&self) -> bool {
+        unsafe { touch_screen_released() }
+    }
+
+    pub fn test_touch(&self) {
+        log::info!("Testing touch screen...");
+
+        // Clear the screen
+        unsafe {
+            lcd_fill_screen(0x0000);
+        } // Black
+
+        // Display instructions
+        unsafe {
+            lcd_set_text_color(0xFFFF); // White
+            lcd_set_text_size(2);
+            lcd_set_cursor(50, 50);
+            lcd_print_text(b"Touch Test\0".as_ptr());
+            lcd_set_cursor(50, 80);
+            lcd_print_text(b"Please tap the button below:\0".as_ptr());
+        }
+
+        // Draw a button in the center of the screen
+        let button_width = 200;
+        let button_height = 80;
+
+        // Get the actual screen dimensions
+        let screen_width;
+        let screen_height;
+        unsafe {
+            // Call the LCD functions to get the screen dimensions
+            screen_width = lcd_get_width();
+            screen_height = lcd_get_height();
+        }
+
+        // Calculate button position to center it on the screen
+        let button_x = (screen_width as i32 - button_width) / 2;
+        let button_y = (screen_height as i32 - button_height) / 2;
+
+        // Log the screen dimensions and button position for debugging
+        log::debug!("Screen dimensions: {}x{}", screen_width, screen_height);
+        log::debug!("Button position: ({}, {})", button_x, button_y);
+
+        // Draw the button
+        self.draw_button(
+            button_x,
+            button_y,
+            button_width,
+            button_height,
+            "Tap Me!",
+            0x001F,
+            0xFFFF,
+        ); // Blue button with white text
+
+        // Variable to track test state
+        let mut test_passed = false;
+        let start_time = unsafe { millis() };
+        let timeout = 30000; // 30 seconds timeout
+
+        // Main test loop
+        while !test_passed && unsafe { millis() } - start_time < timeout {
+            // Check for touch
+            if self.has_signal() {
+                if let Some((touch_x, touch_y)) = self.touched() {
+                    // Debug touch coordinates
+                    log::debug!("Touch detected at X: {}, Y: {}", touch_x, touch_y);
+
+                    // Check if button is pressed
+                    if self.is_button_pressed(
+                        button_x,
+                        button_y,
+                        button_width,
+                        button_height,
+                        touch_x,
+                        touch_y,
+                    ) {
+                        // Button is pressed, change its color
+                        self.draw_button(
+                            button_x,
+                            button_y,
+                            button_width,
+                            button_height,
+                            "Pressed!",
+                            0x07E0,
+                            0x0000,
+                        ); // Green button with black text
+
+                        // Wait a moment to show the pressed state
+                        unsafe {
+                            delay_ms(500);
+                        }
+
+                        // Test passed
+                        test_passed = true;
+                    }
+                }
+            }
+
+            // Small delay to prevent CPU hogging
+            unsafe {
+                delay_ms(10);
+            }
+        }
+
+        // Display test result
+        unsafe {
+            lcd_fill_screen(0x0000); // Black
+            lcd_set_text_color(0xFFFF); // White
+            lcd_set_text_size(2);
+            lcd_set_cursor(50, 50);
+
+            if test_passed {
+                lcd_print_text(b"Touch Test PASSED!\0".as_ptr());
+                lcd_set_cursor(50, 80);
+                lcd_print_text(b"Touch screen is working correctly.\0".as_ptr());
+                log::info!("Touch test passed successfully");
+            } else {
+                lcd_print_text(b"Touch Test FAILED!\0".as_ptr());
+                lcd_set_cursor(50, 80);
+                lcd_print_text(b"No touch detected within timeout period.\0".as_ptr());
+                log::warn!("Touch test failed - no touch detected");
+            }
+        }
+
+        // Wait for a moment before returning
+        unsafe {
+            delay_ms(3000);
+        }
+    }
+
+    // Helper function to draw a button
+    fn draw_button(
+        &self,
+        x: i32,
+        y: i32,
+        w: i32,
+        h: i32,
+        label: &str,
+        color: u32,
+        text_color: u32,
+    ) {
+        unsafe {
+            touch_draw_button(x, y, w, h, label.as_ptr() as *const i8, color, text_color);
+        }
+    }
+
+    // Helper function to check if a button is pressed
+    fn is_button_pressed(
+        &self,
+        x: i32,
+        y: i32,
+        w: i32,
+        h: i32,
+        touch_x: i32,
+        touch_y: i32,
+    ) -> bool {
+        unsafe { touch_is_button_pressed(x, y, w, h, touch_x, touch_y) }
+    }
+}
+
 pub struct SDCard;
 
 impl SDCard {
@@ -588,7 +798,8 @@ impl SDCard {
     }
 }
 
-static lcd_INSTANCE: Mutex<RefCell<Option<TFT>>> = Mutex::new(RefCell::new(None));
+static LCD_INSTANCE: Mutex<RefCell<Option<TFT>>> = Mutex::new(RefCell::new(None));
+static TOUCH_INSTANCE: Mutex<RefCell<Option<TouchScreen>>> = Mutex::new(RefCell::new(None));
 static SD_CARD_INSTANCE: Mutex<RefCell<Option<SDCard>>> = Mutex::new(RefCell::new(None));
 static FLASH_LED_INSTANCE: Mutex<RefCell<Option<FlashLED>>> = Mutex::new(RefCell::new(None));
 static CAMERA_INSTANCE: Mutex<RefCell<Option<Camera>>> = Mutex::new(RefCell::new(None));
@@ -604,6 +815,8 @@ extern "C" fn system_setup() {
     let sd_card = SDCard::new();
     // Initialize TFT display
     let tft = TFT::new();
+    // Initialize touch screen
+    let touch_screen = TouchScreen::new();
     // Initialize flash LED
     let flash_led = FlashLED::new();
     // Initialize camera
@@ -618,10 +831,14 @@ extern "C" fn system_setup() {
     // Run camera test
     // camera.test_camera();
 
+    // Run touch screen test
+    touch_screen.test_touch();
+
     // Run boot animation
     tft.boot_animation();
 
-    lcd_INSTANCE.lock().replace(Some(tft));
+    LCD_INSTANCE.lock().replace(Some(tft));
+    TOUCH_INSTANCE.lock().replace(Some(touch_screen));
     SD_CARD_INSTANCE.lock().replace(Some(sd_card));
     FLASH_LED_INSTANCE.lock().replace(Some(flash_led));
     // CAMERA_INSTANCE.lock().replace(Some(camera));
@@ -636,7 +853,7 @@ pub extern "C" fn system_loop() {
         esp_twdt_reset();
     }
 
-    let lock = lcd_INSTANCE.lock();
+    let lock = LCD_INSTANCE.lock();
     let lcd_ref = lock.borrow();
 
     if let Some(tft) = lcd_ref.as_ref() {
