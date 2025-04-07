@@ -8,15 +8,6 @@ extern "C" {
 	fn touch_screen_has_signal() -> bool;
 	fn touch_screen_touched(x: *mut i32, y: *mut i32) -> bool;
 	fn touch_screen_released() -> bool;
-	fn touch_draw_button(
-		x: i32,
-		y: i32,
-		w: i32,
-		h: i32,
-		label: *const i8,
-		color: u32,
-		text_color: u32,
-	) -> bool;
 	fn touch_is_button_pressed(
 		x: i32,
 		y: i32,
@@ -29,6 +20,15 @@ extern "C" {
 	fn touch_screen_get_y() -> i32;
 
 	// LCD functions needed for touch test
+	fn lcd_draw_button(
+		x: i32,
+		y: i32,
+		w: i32,
+		h: i32,
+		label: *const i8,
+		color: u32,
+		text_color: u32,
+	) -> bool;
 	fn lcd_fill_screen(color: u32);
 	fn lcd_set_text_color(color: u32);
 	fn lcd_set_text_size(size: u32);
@@ -161,11 +161,20 @@ impl TouchScreen {
 		// Variables to track test state
 		let mut test_passed = false;
 		let mut test_completed = false;
-		let timeout_ms = 30000; // timeout
+		let timeout_ms = 30000; // 30 second timeout
 		let start_time = unsafe { crate::millis() };
+
+		// Log the start of the test loop
+		log::debug!("Starting touch test loop with {} ms timeout", timeout_ms);
 
 		// Main test loop
 		while !test_completed {
+			unsafe {
+				// Small delay to prevent CPU hogging
+				delay_ms(10);
+				esp_twdt_reset();
+			}
+
 			// Check for timeout
 			if unsafe { crate::millis() - start_time > timeout_ms } {
 				test_completed = true;
@@ -174,9 +183,23 @@ impl TouchScreen {
 
 			// Check for touch
 			if self.has_signal() {
+				log::debug!("Touch signal detected");
+
 				// The touched() method now includes debounce logic
 				if let Some((touch_x, touch_y)) = self.touched() {
+					log::debug!(
+						"Touch coordinates: ({}, {})",
+						touch_x,
+						touch_y
+					);
 					// Check if button is pressed
+					log::debug!(
+						"Checking if button at ({}, {}, {}, {}) is pressed",
+						button_x,
+						button_y,
+						button_width,
+						button_height
+					);
 					let button_pressed = self.is_button_pressed(
 						button_x,
 						button_y,
@@ -185,12 +208,17 @@ impl TouchScreen {
 						touch_x,
 						touch_y,
 					);
+					log::debug!("Button pressed: {}", button_pressed);
 
 					if button_pressed {
-						// Button is pressed, change its color
-						// Only log to debug, not to serial directly
+						// Button is pressed, log first before any drawing
 						log::debug!("Test button pressed!");
 
+						// Set flags first before drawing anything
+						test_passed = true;
+						test_completed = true;
+
+						// Now draw the pressed state
 						TFT::draw_transaction(|| {
 							unsafe {
 								// Clear the screen first
@@ -202,7 +230,7 @@ impl TouchScreen {
 								lcd_set_cursor(50, 50);
 								lcd_print_text(b"Button Pressed!\0".as_ptr());
 								lcd_set_cursor(50, 80);
-								lcd_print_text(b"Processing...\0".as_ptr());
+								lcd_print_text(b"Touch confirmed!\0".as_ptr());
 							}
 						});
 
@@ -210,10 +238,6 @@ impl TouchScreen {
 						unsafe {
 							delay_ms(1000);
 						}
-
-						// Test passed and completed
-						test_passed = true;
-						test_completed = true;
 					}
 				}
 			}
@@ -222,6 +246,8 @@ impl TouchScreen {
 		// Display test result
 		// Capture the test result for use in the closure
 		let result = test_passed;
+
+		log::debug!("Touch test completed. Result: {}", result);
 
 		TFT::draw_transaction(|| {
 			unsafe {
@@ -263,15 +289,25 @@ impl TouchScreen {
 		color: u32,
 		text_color: u32,
 	) {
+		// Create a null-terminated C string from the Rust string
+		let mut c_label = [0u8; 64]; // Buffer large enough for button labels
+		let bytes = label.as_bytes();
+		let len = bytes.len().min(c_label.len() - 1); // Leave room for null terminator
+
+		// Copy the string and ensure null termination
+		c_label[..len].copy_from_slice(&bytes[..len]);
+		c_label[len] = 0; // Null terminator
+
+		log::debug!("Drawing button with label: {}", label);
+
 		unsafe {
-			// The touch_draw_button function now handles all LCD state management
-			// so we don't need to do anything special here
-			touch_draw_button(
+			// The lcd_draw_button function now handles all LCD state management
+			lcd_draw_button(
 				x,
 				y,
 				w,
 				h,
-				label.as_ptr() as *const i8,
+				c_label.as_ptr() as *const i8,
 				color,
 				text_color,
 			);
