@@ -1,7 +1,4 @@
-use crate::colors::*;
-
-// Import the ImageHeader struct from the parent module
-use crate::ImageHeader;
+use crate::utils::colors::*;
 
 // Screen dimensions
 pub static SCREEN_X: u16 = 480;
@@ -33,6 +30,12 @@ extern "C" {
 	fn debug_println(level: u8, msg: *const u8);
 	fn delay_ms(ms: u32);
 	fn esp_twdt_reset();
+}
+
+#[repr(C)]
+pub struct ImageHeader {
+	width: u16,
+	height: u16,
 }
 
 /// Safe wrapper for TFT functionality
