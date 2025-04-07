@@ -22,45 +22,6 @@ extern "C" {
 	fn delay_ms(ms: u32);
 	fn disable_watchdog_timer();
 
-	// LCD functions
-	fn setup_lcd();
-	fn lcd_fill_screen(color: u32);
-	fn lcd_draw_line(x0: i16, y0: i16, x1: i16, y1: i16, color: u32);
-	fn lcd_set_text_color(color: u32);
-	fn lcd_set_text_size(size: u32);
-	fn lcd_set_cursor(x: u32, y: u32);
-	fn lcd_print_text(text: *const u8);
-	fn lcd_start_write();
-	fn lcd_end_write();
-	fn lcd_begin_transaction();
-	fn lcd_end_transaction();
-	fn lcd_draw_rgb_bitmap(x: i16, y: i16, bitmap: *const u16, w: i16, h: i16);
-	fn lcd_get_width() -> u32;
-	fn lcd_get_height() -> u32;
-
-	// Touch screen functions
-	fn setup_touch();
-	fn touch_screen_has_signal() -> bool;
-	fn touch_screen_touched(x: *mut i32, y: *mut i32) -> bool;
-	fn touch_screen_released() -> bool;
-	fn touch_draw_button(
-		x: i32,
-		y: i32,
-		w: i32,
-		h: i32,
-		label: *const i8,
-		color: u32,
-		text_color: u32,
-	) -> bool;
-	fn touch_is_button_pressed(
-		x: i32,
-		y: i32,
-		w: i32,
-		h: i32,
-		touch_x: i32,
-		touch_y: i32,
-	) -> bool;
-
 	// SD card functions
 	fn setup_sd_card() -> bool;
 	fn sd_card_open_file(filename: *const u8, len: u8) -> bool;

@@ -349,6 +349,28 @@ void draw_transaction(void (*callback)())
     lcd.endTransaction();
 }
 
+// Draw a button on the screen
+extern "C" bool lcd_draw_button(int x, int y, int w, int h, const char *label, unsigned long color, unsigned long text_color)
+{
+    // Draw button background
+    lcd.fillRoundRect(x, y, w, h, 10, color);
+    // Draw button border
+    lcd.drawRoundRect(x, y, w, h, 10, TFT_WHITE);
+
+    // Calculate text position for centering
+    int textWidth = strlen(label) * 12; // Approximate width based on font size
+    int textX = x + (w - textWidth) / 2;
+    int textY = y + (h - 16) / 2; // Assuming 16 is the height of the text
+
+    // Draw button label with explicit settings
+    lcd.setTextColor(text_color);
+    lcd.setTextSize(2);
+    lcd.setCursor(textX, textY);
+    lcd.print(label);
+
+    return true;
+}
+
 // Function to get the screen width
 extern "C" uint32_t lcd_get_width()
 {

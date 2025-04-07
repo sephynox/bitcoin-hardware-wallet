@@ -19,7 +19,6 @@ bool touch_released();
 // Additional touch functions for Rust integration
 extern "C"
 {
-  bool touch_draw_button(int x, int y, int w, int h, const char *label, unsigned long color, unsigned long text_color);
   bool touch_is_button_pressed(int x, int y, int w, int h, int touch_x, int touch_y);
   int touch_get_last_x();
   int touch_get_last_y();
