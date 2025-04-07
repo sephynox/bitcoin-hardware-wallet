@@ -1,0 +1,353 @@
+use crate::colors::*;
+
+// Import the ImageHeader struct from the parent module
+use crate::ImageHeader;
+
+// Screen dimensions
+pub static SCREEN_X: u16 = 480;
+pub static SCREEN_Y: u16 = 800;
+
+extern "C" {
+    // LCD functions
+    fn setup_lcd();
+    fn lcd_fill_screen(color: u32);
+    fn lcd_draw_line(x0: i16, y0: i16, x1: i16, y1: i16, color: u32);
+    fn lcd_set_text_color(color: u32);
+    fn lcd_set_text_size(size: u32);
+    fn lcd_set_cursor(x: u32, y: u32);
+    fn lcd_print_text(text: *const u8);
+    fn lcd_start_write();
+    fn lcd_end_write();
+    fn lcd_begin_transaction();
+    fn lcd_end_transaction();
+    fn lcd_draw_rgb_bitmap(x: i16, y: i16, bitmap: *const u16, w: i16, h: i16);
+    fn lcd_get_width() -> u32;
+    fn lcd_get_height() -> u32;
+
+    // SD card functions needed for draw_image_from_sd
+    fn sd_card_open_file(filename: *const u8, len: u8) -> bool;
+    fn sd_card_read_bytes(buffer: *mut u8, len: usize) -> bool;
+    fn sd_card_close_file();
+
+    // Utilities
+    fn debug_println(level: u8, msg: *const u8);
+    fn delay_ms(ms: u32);
+    fn esp_twdt_reset();
+}
+
+/// Safe wrapper for TFT functionality
+pub struct TFT;
+
+impl TFT {
+    /// Creates a new TFT instance and initializes the display
+    pub fn new() -> Self {
+        unsafe {
+            setup_lcd();
+        }
+
+        TFT
+    }
+
+    pub fn color_test(&self) {
+        unsafe {
+            // Fill screen with black
+            lcd_fill_screen(BLACK as u32);
+
+            // Draw color blocks
+            let block_width = SCREEN_X as i16 / 3;
+            let block_height = 50;
+
+            // Row 1: Basic colors
+            for i in 0..3 {
+                let color = match i {
+                    0 => RED,
+                    1 => GREEN,
+                    _ => BLUE,
+                };
+
+                let x = (i * block_width) as i16;
+
+                for j in 0..block_height {
+                    lcd_draw_line(x, j, x + block_width - 1, j, color as u32);
+                }
+            }
+
+            // Row 2: More colors
+            for i in 0..3 {
+                let color = match i {
+                    0 => YELLOW,
+                    1 => CYAN,
+                    _ => MAGENTA,
+                };
+
+                let x = (i * block_width) as i16;
+
+                for j in 0..block_height {
+                    lcd_draw_line(
+                        x,
+                        block_height + j,
+                        x + block_width - 1,
+                        block_height + j,
+                        color as u32,
+                    );
+                }
+            }
+
+            // Row 3: Black, White, BTC_ORANGE
+            for i in 0..3 {
+                let color = match i {
+                    0 => BLACK,
+                    1 => WHITE,
+                    _ => BTC_ORANGE,
+                };
+
+                let x = (i * block_width) as i16;
+
+                for j in 0..block_height {
+                    lcd_draw_line(
+                        x,
+                        2 * block_height + j,
+                        x + block_width - 1,
+                        2 * block_height + j,
+                        color as u32,
+                    );
+                }
+            }
+
+            // Add labels
+            lcd_set_text_color(WHITE as u32);
+            lcd_set_text_size(1);
+
+            // Row 1 labels
+            lcd_set_cursor(
+                (block_width / 2 - 10).try_into().unwrap(),
+                (block_height - 10).try_into().unwrap(),
+            );
+            lcd_print_text(b"RED\0".as_ptr());
+
+            lcd_set_cursor(
+                (block_width + block_width / 2 - 20).try_into().unwrap(),
+                (block_height - 10).try_into().unwrap(),
+            );
+            lcd_print_text(b"GREEN\0".as_ptr());
+
+            lcd_set_cursor(
+                (2 * block_width + block_width / 2 - 15).try_into().unwrap(),
+                (block_height - 10).try_into().unwrap(),
+            );
+            lcd_print_text(b"BLUE\0".as_ptr());
+
+            // Wait for a moment
+            delay_ms(5000);
+        }
+    }
+
+    /// Runs a simplified boot animation on the TFT display
+    pub fn boot_animation(&self) {
+        // Clear screen to black
+        unsafe {
+            lcd_fill_screen(BLACK as u32);
+        }
+
+        // Reset watchdog timer
+        unsafe {
+            esp_twdt_reset();
+        }
+
+        // Calculate center position for the bitcoin logo
+        let logo_width = 100;
+        let logo_height = 100;
+        let logo_x = (SCREEN_X as u16 - logo_width) / 2;
+        let logo_y = (SCREEN_Y as u16 - logo_height) / 3; // Position in upper third
+
+        // Draw the bitcoin logo centered
+        self.draw_image_from_sd(logo_x, logo_y, "/bitcoin.raw");
+
+        // Reset watchdog timer again
+        unsafe {
+            esp_twdt_reset();
+        }
+
+        // Display welcome text below the logo
+        unsafe {
+            lcd_set_text_color(BTC_ORANGE as u32);
+            lcd_set_text_size(3); // Slightly larger text
+
+            // Calculate center position for text (assuming "Alloy Wallet" is about 12 chars)
+            let text_width = 12 * 18; // Approximate width based on character count and size
+            let text_x = (SCREEN_X as u32 - text_width) / 2;
+            let text_y = logo_y as u32 + logo_height as u32 + 40; // Position below logo with some spacing
+
+            lcd_set_cursor(text_x, text_y);
+            lcd_print_text(b"Alloy Wallet\0".as_ptr());
+        }
+
+        // Final watchdog reset
+        unsafe {
+            esp_twdt_reset();
+        }
+
+        // Small delay to ensure text is visible
+        unsafe {
+            delay_ms(100);
+        }
+    }
+
+    /// Fills the entire screen with the specified color
+    pub fn fill_screen(&self, color: u16) {
+        unsafe {
+            lcd_fill_screen(color as u32);
+        }
+    }
+
+    /// Sets the text color for subsequent text operations
+    pub fn set_text_color(&self, color: u16) {
+        unsafe {
+            lcd_set_text_color(color as u32);
+        }
+    }
+
+    /// Sets the text size (scale factor) for subsequent text operations
+    pub fn set_text_size(&self, size: u8) {
+        unsafe {
+            lcd_set_text_size(size as u32);
+        }
+    }
+
+    /// Sets the cursor position for text operations
+    pub fn set_cursor(&self, x: u16, y: u16) {
+        unsafe {
+            lcd_set_cursor(x as u32, y as u32);
+        }
+    }
+
+    /// Prints text at the current cursor position
+    pub fn print_text(&self, text: &str) {
+        let mut buffer = [0u8; 64];
+        let bytes = text.as_bytes();
+        let len = bytes.len().min(buffer.len() - 1);
+
+        buffer[..len].copy_from_slice(&bytes[..len]);
+        buffer[len] = 0;
+
+        unsafe {
+            lcd_print_text(buffer.as_ptr());
+        }
+    }
+
+    /// Draws an image from SD card at the specified coordinates
+    pub fn draw_image_from_sd(&self, x: u16, y: u16, filename: &str) -> bool {
+        // Use a smaller buffer size to prevent stack overflow
+        const SAFE_CHUNK_SIZE: usize = 512;
+
+        let mut header = ImageHeader {
+            width: 0,
+            height: 0,
+        };
+        // Allocate buffer on heap to avoid stack overflow
+        let mut buffer = [0u16; SAFE_CHUNK_SIZE];
+
+        // Ensure the filename starts with a slash
+        let filename_bytes = filename.as_bytes();
+
+        unsafe {
+            // Log the file opening attempt
+            debug_println(2, b"Attempting to open image file\0".as_ptr());
+
+            // Open the file and read the header
+            if !sd_card_open_file(filename_bytes.as_ptr(), filename_bytes.len() as u8) {
+                debug_println(0, b"Failed to open image file\0".as_ptr());
+                return false;
+            }
+
+            // Reset watchdog before reading header
+            esp_twdt_reset();
+
+            // Read image header
+            if !sd_card_read_bytes(
+                &mut header as *mut _ as *mut u8,
+                core::mem::size_of::<ImageHeader>(),
+            ) {
+                debug_println(0, b"Failed to read image header\0".as_ptr());
+                sd_card_close_file();
+                return false;
+            }
+
+            // Reset watchdog after reading header
+            esp_twdt_reset();
+
+            // Verify header dimensions are reasonable
+            if header.width == 0 || header.height == 0 || header.width > 320 || header.height > 240
+            {
+                debug_println(0, b"Invalid image dimensions\0".as_ptr());
+                sd_card_close_file();
+                return false;
+            }
+
+            let pixels_per_row = header.width as usize;
+            let total_rows = header.height as usize;
+            let mut current_y = y;
+            let mut rows_remaining = total_rows;
+
+            // Calculate max rows we can fit in our buffer
+            let max_rows_per_chunk = SAFE_CHUNK_SIZE / pixels_per_row;
+
+            if max_rows_per_chunk == 0 {
+                debug_println(0, b"Image too wide for buffer\0".as_ptr());
+                sd_card_close_file();
+                return false;
+            }
+
+            while rows_remaining > 0 {
+                // Reset watchdog in each iteration
+                esp_twdt_reset();
+
+                // Read complete rows only
+                let rows_in_chunk = core::cmp::min(max_rows_per_chunk, rows_remaining);
+                let pixels_in_chunk = rows_in_chunk * pixels_per_row;
+
+                if !sd_card_read_bytes(
+                    buffer.as_mut_ptr() as *mut u8,
+                    pixels_in_chunk * 2, // multiply by 2 because each pixel is 2 bytes
+                ) {
+                    debug_println(0, b"Failed to read image data\0".as_ptr());
+                    break;
+                }
+
+                debug_println(3, b"Drawing bitmap chunk\0".as_ptr());
+                lcd_draw_rgb_bitmap(
+                    x as i16,
+                    current_y as i16,
+                    buffer.as_ptr(),
+                    header.width as i16,
+                    rows_in_chunk as i16,
+                );
+
+                current_y += rows_in_chunk as u16;
+                rows_remaining -= rows_in_chunk;
+            }
+
+            sd_card_close_file();
+        }
+        true
+    }
+
+    /// Execute a drawing operation with proper LCD state management
+    /// Uses the LGFX beginTransaction and endTransaction methods
+    pub fn draw_transaction<F>(callback: F)
+    where
+        F: FnOnce(),
+    {
+        // Execute the callback directly
+        unsafe {
+            // Start a transaction using beginTransaction
+            lcd_begin_transaction();
+
+            // Execute the drawing code
+            callback();
+
+            // End the transaction using endTransaction
+            lcd_end_transaction();
+        }
+    }
+}
