@@ -137,7 +137,6 @@ void driver_setup_lcd()
 
     lcd.init();
     lcd.initDMA();
-    lcd.startWrite();
 
     delay(500);
 
@@ -177,7 +176,11 @@ void driver_setup_lcd()
     debug_println(3, "Display rotation set");
     debug_println(3, "Clearing screen...");
 
+    lcd.beginTransaction();
+
     lcd.fillScreen(TFT_BLACK);
+
+    lcd.endTransaction();
 
     delay(100); // Short delay before turning on backlight
 
@@ -194,6 +197,8 @@ void driver_setup_lcd()
     // Add diagnostic code before drawing shapes
     debug_println(3, "Testing basic pixel operations...");
 
+    lcd.beginTransaction();
+
     // Try the most basic operation - setting individual pixels
     for (int i = 0; i < 100; i++)
     {
@@ -202,6 +207,9 @@ void driver_setup_lcd()
         lcd.drawPixel(i, 12, TFT_GREEN);
         delay(10);
     }
+
+    lcd.endTransaction();
+    lcd.beginTransaction();
 
     // Test 1: Basic screen fills
     lcd.fillScreen(TFT_BLACK);
@@ -214,18 +222,27 @@ void driver_setup_lcd()
     delay(500);
     lcd.fillScreen(TFT_BLACK);
 
+    lcd.endTransaction();
+
     debug_println(3, "Test 1: Screen fills completed successfully");
     debug_println(3, "Test 2: Basic shapes");
+
+    lcd.beginTransaction();
 
     // Test 2: Draw some basic shapes
     lcd.drawRect(10, 10, 50, 50, TFT_WHITE);
     lcd.fillRect(70, 10, 50, 50, TFT_RED);
     lcd.drawCircle(160, 35, 25, TFT_GREEN);
     lcd.fillCircle(220, 35, 25, TFT_BLUE);
+
+    lcd.endTransaction();
+
     delay(1000);
 
     debug_println(3, "Test 2: Basic shapes completed successfully");
     debug_println(3, "Test 3: Text");
+
+    lcd.beginTransaction();
 
     // Test 3: Text rendering
     lcd.setTextSize(2);
@@ -235,6 +252,9 @@ void driver_setup_lcd()
     lcd.setTextColor(TFT_YELLOW);
     lcd.setCursor(10, 110);
     lcd.println("Display Test");
+
+    lcd.endTransaction();
+
     delay(1000);
 
     debug_println(3, "Test 3: Text completed successfully");

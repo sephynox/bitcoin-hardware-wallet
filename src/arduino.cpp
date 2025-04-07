@@ -152,6 +152,7 @@ extern "C"
 			break;
 		}
 
+		// Always print to Serial
 		Serial.print("[");
 		Serial.print(level_str);
 		Serial.print("] ");
@@ -175,6 +176,34 @@ extern "C"
 		esp_task_wdt_reset();
 	}
 
+	void esp_twdt_delete(void *handle)
+	{
+		esp_task_wdt_delete((TaskHandle_t)handle);
+	}
+
+	void disable_watchdog_timer()
+	{
+		// Disable the watchdog timer for the current task
+		esp_task_wdt_delete(NULL);
+
+		// Disable the watchdog timer for all tasks
+		esp_task_wdt_deinit();
+
+		// Disable the watchdog timer for the idle tasks
+		TaskHandle_t idle_0 = xTaskGetIdleTaskHandleForCPU(0);
+		TaskHandle_t idle_1 = xTaskGetIdleTaskHandleForCPU(1);
+
+		if (idle_0 != NULL)
+		{
+			esp_task_wdt_delete(idle_0);
+		}
+
+		if (idle_1 != NULL)
+		{
+			esp_task_wdt_delete(idle_1);
+		}
+	}
+
 	// Touch screen functions
 	void setup_touch()
 	{
@@ -196,7 +225,6 @@ extern "C"
 		return touch_released();
 	}
 
-	// Get the last touch coordinates
 	int touch_screen_get_x()
 	{
 		return touch_get_last_x();

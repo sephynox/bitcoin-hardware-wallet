@@ -6,6 +6,7 @@
 mod colors;
 
 use core::cell::RefCell;
+use core::ffi::c_void;
 use core::fmt::Write;
 use core::panic::PanicInfo;
 
@@ -20,6 +21,7 @@ extern "C" {
     fn setup_serial();
     fn millis() -> u32;
     fn delay_ms(ms: u32);
+    fn disable_watchdog_timer();
 
     // LCD functions
     fn setup_lcd();
@@ -69,6 +71,7 @@ extern "C" {
 
     // Utilities
     fn esp_twdt_reset();
+    fn esp_twdt_delete(handle: *mut c_void);
 }
 
 #[cfg(test)]
@@ -597,11 +600,36 @@ impl TouchScreen {
     }
 
     /// Checks if the touch screen is touched and returns the coordinates
+    /// Includes debounce logic to ensure touch is stable
     pub fn touched(&self) -> Option<(i32, i32)> {
-        let mut x = 0;
-        let mut y = 0;
-        if unsafe { touch_screen_touched(&mut x, &mut y) } {
-            Some((x, y))
+        // First check for touch
+        let mut initial_x = 0;
+        let mut initial_y = 0;
+        let initial_touch = unsafe { touch_screen_touched(&mut initial_x, &mut initial_y) };
+
+        // If no initial touch, return None immediately
+        if !initial_touch {
+            return None;
+        }
+
+        // Add debounce delay
+        unsafe {
+            delay_ms(50);
+        }
+
+        // Check for touch again after debounce
+        let mut second_x = 0;
+        let mut second_y = 0;
+        let second_touch = unsafe { touch_screen_touched(&mut second_x, &mut second_y) };
+
+        // If no second touch, return None
+        if !second_touch {
+            return None;
+        }
+
+        // Ensure the second touch is close to the first one (within 10 pixels)
+        if (second_x - initial_x).abs() < 10 && (second_y - initial_y).abs() < 10 {
+            Some((second_x, second_y))
         } else {
             None
         }
@@ -613,23 +641,71 @@ impl TouchScreen {
     }
 
     pub fn test_touch(&self) {
+        // Disable the watchdog timer
+        unsafe {
+            disable_watchdog_timer();
+
+            // Also disable the watchdog timer for the current task
+            esp_twdt_reset();
+            esp_twdt_delete(0 as *mut c_void);
+        }
+
+        // Now safe to log since we've disabled debug output to LCD
         log::info!("Testing touch screen...");
 
-        // Clear the screen and display instructions
+        unsafe {
+            esp_twdt_reset();
+        }
+
+        // First, clear the entire screen to black
         unsafe {
             // Completely disable touch interrupts before drawing
             lcd_start_write();
 
-            lcd_fill_screen(0x0000); // Black
+            // Clear the screen to black
+            lcd_fill_screen(0x0000);
+
+            // Re-enable touch after drawing
+            lcd_end_write();
+            // Small delay to ensure the display is stable
+            delay_ms(50);
+            esp_twdt_reset();
+        }
+
+        // Now draw the instructions
+        unsafe {
+            lcd_start_write();
+
+            // Set text properties
             lcd_set_text_color(0xFFFF); // White
             lcd_set_text_size(2);
+
+            // Draw instructions
             lcd_set_cursor(50, 50);
             lcd_print_text(b"Touch Test\0".as_ptr());
             lcd_set_cursor(50, 80);
             lcd_print_text(b"Please tap the button below:\0".as_ptr());
 
-            // Re-enable touch after drawing
             lcd_end_write();
+            delay_ms(50);
+            esp_twdt_reset();
+        }
+
+        // Reset the LCD state completely
+        unsafe {
+            // End any ongoing LCD operations
+            lcd_end_write();
+
+            // Clear the screen again to ensure a clean state
+            lcd_start_write();
+            lcd_fill_screen(0x0000);
+            lcd_end_write();
+
+            // Reset text settings to default values
+            lcd_set_text_color(0xFFFF); // White
+            lcd_set_text_size(1);
+            lcd_set_cursor(0, 0);
+
             // Small delay to ensure the display is stable
             delay_ms(50);
         }
@@ -659,6 +735,26 @@ impl TouchScreen {
         unsafe {
             // Completely disable touch interrupts before drawing
             lcd_start_write();
+
+            // Clear the entire screen again
+            lcd_fill_screen(0x0000);
+
+            // Redraw the instructions
+            lcd_set_text_color(0xFFFF); // White
+            lcd_set_text_size(2);
+            lcd_set_cursor(50, 50);
+            lcd_print_text(b"Touch Test\0".as_ptr());
+            lcd_set_cursor(50, 80);
+            lcd_print_text(b"Please tap the button below:\0".as_ptr());
+
+            // Re-enable touch after clearing
+            lcd_end_write();
+            delay_ms(20);
+        }
+
+        // Now draw the button
+        unsafe {
+            lcd_start_write();
         }
 
         self.draw_button(
@@ -676,65 +772,63 @@ impl TouchScreen {
             lcd_end_write();
             // Small delay to ensure the display is stable
             delay_ms(50);
+            esp_twdt_reset();
         }
 
-        // Variable to track test state
+        // Variables to track test state
         let mut test_passed = false;
-        let start_time = unsafe { millis() };
-        let timeout = 30000; // 30 seconds timeout
+        let mut test_completed = false;
 
         // Main test loop
-        while !test_passed && unsafe { millis() } - start_time < timeout {
+        while !test_completed {
             // Check for touch
             if self.has_signal() {
+                // The touched() method now includes debounce logic
                 if let Some((touch_x, touch_y)) = self.touched() {
-                    // Debug touch coordinates
-                    log::debug!("Touch detected at X: {}, Y: {}", touch_x, touch_y);
-
                     // Check if button is pressed
-                    if self.is_button_pressed(
+                    let button_pressed = self.is_button_pressed(
                         button_x,
                         button_y,
                         button_width,
                         button_height,
                         touch_x,
                         touch_y,
-                    ) {
+                    );
+
+                    log::debug!("RUST Button pressed: {}", button_pressed);
+
+                    if button_pressed {
                         // Button is pressed, change its color
                         unsafe {
-                            // Completely disable touch interrupts before drawing
                             lcd_start_write();
-                        }
 
-                        self.draw_button(
-                            button_x,
-                            button_y,
-                            button_width,
-                            button_height,
-                            "Pressed!",
-                            0x07E0,
-                            0x0000,
-                        ); // Green button with black text
+                            // Clear the screen first
+                            lcd_fill_screen(0x0000);
 
-                        unsafe {
+                            // Draw a message indicating the button was pressed
+                            lcd_set_text_color(0xFFFF); // White
+                            lcd_set_text_size(2);
+                            lcd_set_cursor(50, 50);
+                            lcd_print_text(b"Button Pressed!\0".as_ptr());
+                            lcd_set_cursor(50, 80);
+                            lcd_print_text(b"Processing...\0".as_ptr());
+
                             // Re-enable touch after drawing
                             lcd_end_write();
+
+                            // Wait a moment to show the pressed state, resetting watchdog timer
+                            for _ in 0..2 {
+                                delay_ms(100);
+                            }
                         }
 
-                        // Wait a moment to show the pressed state
-                        unsafe {
-                            delay_ms(500);
-                        }
+                        // No need for another delay, we already have one above
 
-                        // Test passed
+                        // Test passed and completed
                         test_passed = true;
+                        test_completed = true;
                     }
                 }
-            }
-
-            // Small delay to prevent CPU hogging
-            unsafe {
-                delay_ms(10);
             }
         }
 
@@ -752,21 +846,21 @@ impl TouchScreen {
                 lcd_print_text(b"Touch Test PASSED!\0".as_ptr());
                 lcd_set_cursor(50, 80);
                 lcd_print_text(b"Touch screen is working correctly.\0".as_ptr());
-                log::info!("Touch test passed successfully");
             } else {
                 lcd_print_text(b"Touch Test FAILED!\0".as_ptr());
                 lcd_set_cursor(50, 80);
                 lcd_print_text(b"No touch detected within timeout period.\0".as_ptr());
-                log::warn!("Touch test failed - no touch detected");
             }
 
             // Re-enable touch after drawing
             lcd_end_write();
         }
 
-        // Wait for a moment before returning
+        // Wait for a moment before returning, resetting watchdog timer
         unsafe {
-            delay_ms(3000);
+            for _ in 0..10 {
+                delay_ms(100);
+            }
         }
     }
 
@@ -782,7 +876,14 @@ impl TouchScreen {
         text_color: u32,
     ) {
         unsafe {
+            // The touch_draw_button function now handles all LCD state management
+            // so we don't need to do anything special here
             touch_draw_button(x, y, w, h, label.as_ptr() as *const i8, color, text_color);
+
+            // After drawing, ensure the LCD is in a clean state for subsequent operations
+            lcd_set_text_color(0xFFFF); // White
+            lcd_set_text_size(1);
+            lcd_set_cursor(0, 0);
         }
     }
 
@@ -838,10 +939,16 @@ static CAMERA_INSTANCE: Mutex<RefCell<Option<Camera>>> = Mutex::new(RefCell::new
 
 #[no_mangle]
 extern "C" fn system_setup() {
+    // Disable the watchdog timer
+    unsafe {
+        disable_watchdog_timer();
+    }
+
     // Initialize logger
     init_logger();
 
-    log::info!("Starting Bitcoin Price Tracker...");
+    // Now safe to log since we've disabled debug output to LCD
+    log::info!("Starting Alloy Wallet...");
 
     // Initialize SD card
     let sd_card = SDCard::new();
@@ -875,6 +982,7 @@ extern "C" fn system_setup() {
     FLASH_LED_INSTANCE.lock().replace(Some(flash_led));
     // CAMERA_INSTANCE.lock().replace(Some(camera));
 
+    // Now safe to log since we've disabled debug output to LCD
     log::info!("Initialization complete");
 }
 

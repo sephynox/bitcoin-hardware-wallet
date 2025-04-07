@@ -28,7 +28,7 @@ static uint32_t last_touch_time = 0;
 // Initialize touch screen
 void touch_init()
 {
-    debug_println(2, "Initializing touch screen using LGFX...");
+    debug_println(2, "Initializing touch screen...");
 
     // Reset touch state
     touch_last_x = 0;
@@ -55,7 +55,7 @@ void touch_init()
     // Finally, wait a moment to ensure the touch controller is ready
     delay(100);
 
-    debug_println(2, "Touch screen initialized and calibrated");
+    debug_println(2, "Touch screen initialized successfully");
 }
 
 // Static variables to track touch state are declared above
@@ -84,7 +84,6 @@ bool touch_has_signal()
     else if (touched)
     {
         // Touch detected but coordinates are out of bounds
-        debug_println(2, "Touch signal detected but coordinates are out of bounds");
         touched = false;
     }
 
@@ -104,7 +103,8 @@ bool touch_touched()
     touched = lcd.getTouch(&x, &y);
     interrupts();
 
-    if (touched && x >= 0 && y >= 0 && x < lcd.width() && y < lcd.height())
+    // Only consider touches that are well within the screen bounds
+    if (touched && x >= 10 && y >= 10 && x < lcd.width() - 10 && y < lcd.height() - 10)
     {
         // Update last touch coordinates only if they're within screen bounds
         touch_last_x = x;
@@ -113,17 +113,13 @@ bool touch_touched()
         was_touched = true;
         last_touch_time = millis();
 
-        // Debug touch coordinates (at level 3 which is DEBUG)
-        char msg[100];
-        sprintf(msg, "Valid touch at X: %d, Y: %d", x, y);
-        debug_println(3, msg);
+        // No debug output to avoid text appearing on screen
 
         return true;
     }
     else if (touched)
     {
         // Touch detected but coordinates are out of bounds
-        debug_println(2, "Touch detected but coordinates are out of bounds");
         return false;
     }
 
@@ -152,7 +148,6 @@ bool touch_released()
     {
         // Touch was released
         was_touched = false;
-        debug_println(3, "Touch released detected");
         return true;
     }
 
@@ -172,9 +167,10 @@ bool touch_released()
 // Draw a button on the screen
 extern "C" bool touch_draw_button(int x, int y, int w, int h, const char *label, unsigned long color, unsigned long text_color)
 {
+    lcd.beginTransaction();
+
     // Draw button background
     lcd.fillRoundRect(x, y, w, h, 10, color);
-
     // Draw button border
     lcd.drawRoundRect(x, y, w, h, 10, TFT_WHITE);
 
@@ -183,16 +179,17 @@ extern "C" bool touch_draw_button(int x, int y, int w, int h, const char *label,
     int textX = x + (w - textWidth) / 2;
     int textY = y + (h - 16) / 2; // Assuming 16 is the height of the text
 
-    // Draw button label
+    // Draw button label with explicit settings
     lcd.setTextColor(text_color);
     lcd.setTextSize(2);
     lcd.setCursor(textX, textY);
     lcd.print(label);
 
-    // Log button drawing for debugging (at level 3 which is DEBUG)
-    char msg[100];
-    sprintf(msg, "Drew button at X: %d, Y: %d, W: %d, H: %d, Label: %s", x, y, w, h, label);
-    debug_println(3, msg);
+    lcd.setTextColor(TFT_WHITE);
+    lcd.setTextSize(1);
+    lcd.setCursor(0, 0);
+
+    lcd.endTransaction();
 
     return true;
 }
@@ -200,7 +197,11 @@ extern "C" bool touch_draw_button(int x, int y, int w, int h, const char *label,
 // Check if a button is pressed
 extern "C" bool touch_is_button_pressed(int x, int y, int w, int h, int touch_x, int touch_y)
 {
-    return (touch_x >= x && touch_x <= x + w && touch_y >= y && touch_y <= y + h);
+    // Check if touch coordinates are within button bounds
+    // Add a small margin to make it more strict
+    bool is_pressed = (touch_x >= x + 5 && touch_x <= x + w - 5 && touch_y >= y + 5 && touch_y <= y + h - 5);
+
+    return is_pressed;
 }
 
 // Get last touch X coordinate
@@ -227,7 +228,8 @@ bool touch_get_point(int *x, int *y)
     touched = lcd.getTouch(&temp_x, &temp_y);
     interrupts();
 
-    if (touched && temp_x >= 0 && temp_y >= 0 && temp_x < lcd.width() && temp_y < lcd.height())
+    // Only consider touches that are well within the screen bounds
+    if (touched && temp_x >= 10 && temp_y >= 10 && temp_x < lcd.width() - 10 && temp_y < lcd.height() - 10)
     {
         // Update output parameters only if coordinates are valid
         *x = temp_x;
@@ -241,17 +243,13 @@ bool touch_get_point(int *x, int *y)
         was_touched = true;
         last_touch_time = millis();
 
-        // Debug touch coordinates (at level 3 which is DEBUG)
-        char msg[100];
-        sprintf(msg, "Valid touch at X: %d, Y: %d", temp_x, temp_y);
-        debug_println(3, msg);
+        // No debug output to avoid text appearing on screen
 
         return true;
     }
     else if (touched)
     {
         // Touch detected but coordinates are out of bounds
-        debug_println(2, "Touch detected but coordinates are out of bounds");
         return false;
     }
 
@@ -271,7 +269,8 @@ int touch_get_points(int *x_array, int *y_array, int max_points)
     touched = lcd.getTouch(&x, &y);
     interrupts();
 
-    if (touched && x >= 0 && y >= 0 && x < lcd.width() && y < lcd.height())
+    // Only consider touches that are well within the screen bounds
+    if (touched && x >= 10 && y >= 10 && x < lcd.width() - 10 && y < lcd.height() - 10)
     {
         // Update last touch coordinates
         touch_last_x = x;
@@ -285,17 +284,9 @@ int touch_get_points(int *x_array, int *y_array, int max_points)
         x_array[0] = x;
         y_array[0] = y;
 
-        // Debug touch coordinates (at level 3 which is DEBUG)
-        char msg[100];
-        sprintf(msg, "Valid touch point at X: %d, Y: %d", x, y);
-        debug_println(3, msg);
+        // No debug output to avoid text appearing on screen
 
         return 1;
-    }
-    else if (touched)
-    {
-        // Touch detected but coordinates are out of bounds
-        debug_println(2, "Touch point detected but coordinates are out of bounds");
     }
 
     return 0;
