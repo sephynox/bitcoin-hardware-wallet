@@ -1,4 +1,5 @@
 .pio
 CMakeFiles/
+.embuild/
 .vscode/
 /target/

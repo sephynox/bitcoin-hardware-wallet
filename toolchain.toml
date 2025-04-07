@@ -1,9 +1,3 @@
 [toolchain]
-channel = "esp" # "nightly-2023-08-08" | "esp"
-targets = [
-    "avr-unknown-gnu-atmega328",
-    "thumbv7em-none-eabihf",
-    "thumbv7em-none-eabi",
-    "xtensa-esp32s3-none-elf",
-]
+channel = "esp"           # "nightly" | "esp
 components = ["rust-src"]

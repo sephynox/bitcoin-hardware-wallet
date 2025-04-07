@@ -1,15 +1,12 @@
-#![no_std]
 #![cfg_attr(test, no_main)]
-#![feature(custom_test_frameworks)]
-#![test_runner(crate::test_runner)]
 
 mod colors;
 mod drivers;
+mod utils;
 
-use core::cell::RefCell;
-use core::ffi::c_void;
-use core::fmt::Write;
-use core::panic::PanicInfo;
+use std::cell::RefCell;
+use std::ffi::c_void;
+use std::fmt::Write;
 
 use log::{Level, LevelFilter, Metadata, Record};
 use spin::Mutex;
@@ -43,16 +40,16 @@ extern "C" {
 	fn esp_twdt_delete(handle: *mut c_void);
 }
 
-#[cfg(test)]
-fn test_runner(_tests: &[&dyn Fn()]) {}
+// #[cfg(test)]
+// fn test_runner(_tests: &[&dyn Fn()]) {}
 
-#[panic_handler]
-fn panic(_info: &PanicInfo) -> ! {
-	unsafe {
-		serial_println(b"[Rust] PANIC occurred!\0".as_ptr());
-	}
-	loop {}
-}
+// #[panic_handler]
+// fn panic(_info: &PanicInfo) -> ! {
+// 	unsafe {
+// 		serial_println(b"[Rust] PANIC occurred!\0".as_ptr());
+// 	}
+// 	loop {}
+// }
 
 #[cfg(debug_assertions)]
 pub const DEBUG_MODE: bool = true;
@@ -136,6 +133,8 @@ impl log::Log for ArduinoLogger {
 }
 
 pub fn init_logger() {
+	// esp_idf_svc::log::EspLogger::initialize_default();
+
 	log::set_logger(&LOGGER)
 		.map(|()| {
 			log::set_max_level(if DEBUG_MODE {
@@ -299,6 +298,9 @@ extern "C" fn system_setup() {
 		disable_watchdog_timer();
 	}
 
+	// Link patches for ESP-IDF
+	esp_idf_svc::sys::link_patches();
+
 	// Initialize logger
 	init_logger();
 
@@ -313,7 +315,7 @@ extern "C" fn system_setup() {
 	let touch_screen = drivers::touch::TouchScreen::new();
 	// Initialize flash LED
 	let flash_led = FlashLED::new();
-	// Initialize camera
+	// TODO Initialize camera
 	// let camera = Camera::new();
 
 	// Run color test

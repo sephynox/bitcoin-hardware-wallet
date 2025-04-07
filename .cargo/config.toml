@@ -1,19 +1,7 @@
 [build]
-target = "xtensa-esp32s3-none-elf"
+target = "xtensa-esp32s3-espidf"
 
-[target.thumbv7em-none-eabihf]
-rustflags = [
-    "-C",
-    "link-arg=-Tlink.x",
-    "-C",
-    "target-cpu=cortex-m4",
-    "-C",
-    "opt-level=s",
-    "-C",
-    "link-arg=-mfloat-abi=soft",
-]
-
-[target.xtensa-esp32s3-none-elf]
+[target.xtensa-esp32s3-espidf]
 rustflags = [
     "-C",
     "link-arg=-Tlink.x",
@@ -23,11 +11,18 @@ rustflags = [
     "opt-level=s",
     "-C",
     "link-arg=-mfloat-abi=soft",
+    "--cfg",
+    "espidf_time64",
 ]
 
 [unstable]
-build-std = ["core"]
+build-std = ["std", "panic_abort"]
+#build-std = ["core"]
 build-std-features = ["panic_immediate_abort"]
+
+[env]
+MCU = "esp32s3"
+ESP_IDF_VERSION = "v5.3.2"
 
 [profile.dev]
 codegen-units = 1

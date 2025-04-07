@@ -1,12 +1,12 @@
 [package]
-name = "bitcoin-price-tracker"
+name = "alloy-wallet"
 edition = "2021"
 version = "0.1.0"
 build = "build.rs"
 
 [lib]
 path = "src/lib.rs"
-name = "bitcoin_price_tracker"
+name = "alloy_wallet"
 crate-type = ["staticlib"]
 
 [profile.dev]
@@ -28,12 +28,21 @@ opt-level = "z"
 default = ["little_endian"]
 little_endian = []
 
+experimental = ["esp-idf-svc/experimental"]
+
 [dependencies.spin]
-version = "0.9.8"
+version = "0.10.0"
 
 [dependencies.libm]
 version = "0.2.11"
 
 [dependencies.log]
-version = "0.4.26"
+version = "0.4.27"
 default-features = false
+
+[dependencies.esp-idf-svc]
+version = "0.51.0"
+features = ["critical-section", "embassy-time-driver", "embassy-sync"]
+
+[build-dependencies.embuild]
+version = "0.33"

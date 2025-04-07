@@ -1,4 +1,4 @@
-use core::ffi::c_void;
+use std::ffi::c_void;
 
 use crate::drivers::lcd::TFT;
 
@@ -289,14 +289,8 @@ impl TouchScreen {
 		color: u32,
 		text_color: u32,
 	) {
-		// Create a null-terminated C string from the Rust string
-		let mut c_label = [0u8; 64]; // Buffer large enough for button labels
-		let bytes = label.as_bytes();
-		let len = bytes.len().min(c_label.len() - 1); // Leave room for null terminator
-
-		// Copy the string and ensure null termination
-		c_label[..len].copy_from_slice(&bytes[..len]);
-		c_label[len] = 0; // Null terminator
+		// Use the utility function to create a null-terminated C string
+		let c_label = crate::utils::string::to_c_string_64(label);
 
 		log::debug!("Drawing button with label: {}", label);
 
