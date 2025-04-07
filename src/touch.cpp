@@ -167,8 +167,6 @@ bool touch_released()
 // Draw a button on the screen
 extern "C" bool touch_draw_button(int x, int y, int w, int h, const char *label, unsigned long color, unsigned long text_color)
 {
-    lcd.beginTransaction();
-
     // Draw button background
     lcd.fillRoundRect(x, y, w, h, 10, color);
     // Draw button border
@@ -188,8 +186,6 @@ extern "C" bool touch_draw_button(int x, int y, int w, int h, const char *label,
     lcd.setTextColor(TFT_WHITE);
     lcd.setTextSize(1);
     lcd.setCursor(0, 0);
-
-    lcd.endTransaction();
 
     return true;
 }
