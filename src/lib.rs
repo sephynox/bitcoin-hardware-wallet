@@ -33,6 +33,8 @@ extern "C" {
     fn lcd_print_text(text: *const u8);
     fn lcd_start_write();
     fn lcd_end_write();
+    fn lcd_begin_transaction();
+    fn lcd_end_transaction();
     fn lcd_draw_rgb_bitmap(x: i16, y: i16, bitmap: *const u16, w: i16, h: i16);
     fn lcd_get_width() -> u32;
     fn lcd_get_height() -> u32;
@@ -580,6 +582,25 @@ impl TFT {
         }
         true
     }
+
+    /// Execute a drawing operation with proper LCD state management
+    /// Uses the LGFX beginTransaction and endTransaction methods
+    pub fn draw_transaction<F>(callback: F)
+    where
+        F: FnOnce(),
+    {
+        // Execute the callback directly
+        unsafe {
+            // Start a transaction using beginTransaction
+            lcd_begin_transaction();
+
+            // Execute the drawing code
+            callback();
+
+            // End the transaction using endTransaction
+            lcd_end_transaction();
+        }
+    }
 }
 
 pub struct TouchScreen;
@@ -795,28 +816,31 @@ impl TouchScreen {
                         touch_y,
                     );
 
-                    log::debug!("RUST Button pressed: {}", button_pressed);
-
                     if button_pressed {
-                        // Button is pressed, change its color
                         unsafe {
-                            lcd_start_write();
+                            flash_on();
+                        }
+                        // Button is pressed, change its color
+                        // Only log to debug, not to serial directly
+                        log::debug!("Test button pressed!");
 
-                            // Clear the screen first
-                            lcd_fill_screen(0x0000);
+                        TFT::draw_transaction(|| {
+                            unsafe {
+                                // Clear the screen first
+                                lcd_fill_screen(0x0000);
 
-                            // Draw a message indicating the button was pressed
-                            lcd_set_text_color(0xFFFF); // White
-                            lcd_set_text_size(2);
-                            lcd_set_cursor(50, 50);
-                            lcd_print_text(b"Button Pressed!\0".as_ptr());
-                            lcd_set_cursor(50, 80);
-                            lcd_print_text(b"Processing...\0".as_ptr());
+                                // Draw a message indicating the button was pressed
+                                lcd_set_text_color(0xFFFF); // White
+                                lcd_set_text_size(2);
+                                lcd_set_cursor(50, 50);
+                                lcd_print_text(b"Button Pressed!\0".as_ptr());
+                                lcd_set_cursor(50, 80);
+                                lcd_print_text(b"Processing...\0".as_ptr());
+                            }
+                        });
 
-                            // Re-enable touch after drawing
-                            lcd_end_write();
-
-                            // Wait a moment to show the pressed state, resetting watchdog timer
+                        // Wait a moment to show the pressed state
+                        unsafe {
                             for _ in 0..2 {
                                 delay_ms(100);
                             }
@@ -833,28 +857,27 @@ impl TouchScreen {
         }
 
         // Display test result
-        unsafe {
-            // Completely disable touch interrupts before drawing
-            lcd_start_write();
+        // Capture the test result for use in the closure
+        let result = test_passed;
 
-            lcd_fill_screen(0x0000); // Black
-            lcd_set_text_color(0xFFFF); // White
-            lcd_set_text_size(2);
-            lcd_set_cursor(50, 50);
+        TFT::draw_transaction(move || {
+            unsafe {
+                lcd_fill_screen(0x0000); // Black
+                lcd_set_text_color(0xFFFF); // White
+                lcd_set_text_size(2);
+                lcd_set_cursor(50, 50);
 
-            if test_passed {
-                lcd_print_text(b"Touch Test PASSED!\0".as_ptr());
-                lcd_set_cursor(50, 80);
-                lcd_print_text(b"Touch screen is working correctly.\0".as_ptr());
-            } else {
-                lcd_print_text(b"Touch Test FAILED!\0".as_ptr());
-                lcd_set_cursor(50, 80);
-                lcd_print_text(b"No touch detected within timeout period.\0".as_ptr());
+                if result {
+                    lcd_print_text(b"Touch Test PASSED!\0".as_ptr());
+                    lcd_set_cursor(50, 80);
+                    lcd_print_text(b"Touch screen is working correctly.\0".as_ptr());
+                } else {
+                    lcd_print_text(b"Touch Test FAILED!\0".as_ptr());
+                    lcd_set_cursor(50, 80);
+                    lcd_print_text(b"No touch detected within timeout period.\0".as_ptr());
+                }
             }
-
-            // Re-enable touch after drawing
-            lcd_end_write();
-        }
+        });
 
         // Wait for a moment before returning, resetting watchdog timer
         unsafe {
@@ -931,6 +954,7 @@ impl SDCard {
     }
 }
 
+// Global static instances
 static LCD_INSTANCE: Mutex<RefCell<Option<TFT>>> = Mutex::new(RefCell::new(None));
 static TOUCH_INSTANCE: Mutex<RefCell<Option<TouchScreen>>> = Mutex::new(RefCell::new(None));
 static SD_CARD_INSTANCE: Mutex<RefCell<Option<SDCard>>> = Mutex::new(RefCell::new(None));

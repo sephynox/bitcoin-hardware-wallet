@@ -44,4 +44,7 @@ void tft_set_cursor(int16_t x, int16_t y);
 void tft_print_text(const uint8_t *text);
 void tft_draw_rgb_bitmap(int16_t x, int16_t y, const uint16_t *bitmap, int16_t w, int16_t h);
 
+// Draw transaction function
+void draw_transaction(void (*callback)());
+
 #endif // LCD_H

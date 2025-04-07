@@ -341,6 +341,14 @@ void tft_draw_rgb_bitmap(int16_t x, int16_t y, const uint16_t *bitmap, int16_t w
     debug_println(3, "Bitmap drawn successfully");
 }
 
+// Draw transaction function that takes a callback function
+void draw_transaction(void (*callback)())
+{
+    lcd.beginTransaction();
+    callback();
+    lcd.endTransaction();
+}
+
 // Function to get the screen width
 extern "C" uint32_t lcd_get_width()
 {
@@ -351,4 +359,16 @@ extern "C" uint32_t lcd_get_width()
 extern "C" uint32_t lcd_get_height()
 {
     return lcd.height();
+}
+
+// Function to begin a transaction
+extern "C" void lcd_begin_transaction()
+{
+    lcd.beginTransaction();
+}
+
+// Function to end a transaction
+extern "C" void lcd_end_transaction()
+{
+    lcd.endTransaction();
 }
