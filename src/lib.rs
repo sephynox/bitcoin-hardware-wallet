@@ -4,12 +4,11 @@ mod colors;
 mod drivers;
 mod utils;
 
-use std::cell::RefCell;
 use std::ffi::c_void;
 use std::fmt::Write;
+use std::sync::{LazyLock, Mutex};
 
 use log::{Level, LevelFilter, Metadata, Record};
-use spin::Mutex;
 
 extern "C" {
 	fn serial_println(msg: *const u8);
@@ -25,11 +24,7 @@ extern "C" {
 	fn sd_card_read_bytes(buffer: *mut u8, len: usize) -> bool;
 	fn sd_card_close_file();
 
-	// Flash LED functions
-	fn setup_flash();
-	fn flash_on();
-	fn flash_off();
-	fn flash_pulse(duration_ms: u32);
+	// Flash LED functions are now in drivers/flash.rs
 
 	// Camera functions
 	fn setup_camera() -> bool;
@@ -57,7 +52,7 @@ pub const DEBUG_MODE: bool = true;
 pub const DEBUG_MODE: bool = false;
 
 /// Logger implementation for Arduino
-static LOGGER: ArduinoLogger = ArduinoLogger;
+static LOGGER: EmbeddedLogger = EmbeddedLogger;
 
 // Add this helper struct for writing to a byte buffer
 struct BufferWriter<'a> {
@@ -86,10 +81,10 @@ impl<'a> core::fmt::Write for BufferWriter<'a> {
 	}
 }
 
-/// Logger implementation for Arduino
-struct ArduinoLogger;
+/// Logger implementation
+struct EmbeddedLogger;
 
-impl log::Log for ArduinoLogger {
+impl log::Log for EmbeddedLogger {
 	/// Check if a log message with the specified metadata would be logged
 	fn enabled(&self, metadata: &Metadata) -> bool {
 		if DEBUG_MODE {
@@ -158,71 +153,6 @@ pub struct ImageHeader {
 	height: u16,
 }
 
-// Flash LED wrapper
-pub struct FlashLED;
-
-impl FlashLED {
-	pub fn new() -> Self {
-		unsafe {
-			setup_flash();
-		}
-
-		FlashLED
-	}
-
-	pub fn turn_on(&self) {
-		unsafe {
-			flash_on();
-		}
-	}
-
-	pub fn turn_off(&self) {
-		unsafe {
-			flash_off();
-		}
-	}
-
-	pub fn pulse(&self, duration_ms: u32) {
-		unsafe {
-			flash_pulse(duration_ms);
-		}
-	}
-
-	pub fn test_flash(&self) {
-		log::info!("Testing flash LED...");
-		log::debug!("Turning on LED...");
-
-		// Turn on the LED
-		self.turn_on();
-
-		log::debug!("LED turned on");
-
-		// Wait for a moment
-		unsafe {
-			delay_ms(1000);
-		}
-
-		log::debug!("Turning off LED...");
-
-		// Turn off the LED
-		self.turn_off();
-
-		// Wait for a moment
-		unsafe {
-			delay_ms(1000);
-		}
-
-		log::debug!("LED turned off");
-		log::debug!("Pulsing LED...");
-
-		// Pulse the LED
-		self.pulse(1000);
-
-		log::debug!("LED pulse complete");
-		log::info!("Flash LED test complete");
-	}
-}
-
 // Camera struct
 pub struct Camera;
 
@@ -279,17 +209,17 @@ impl SDCard {
 	}
 }
 
-// Global static instances
-static LCD_INSTANCE: Mutex<RefCell<Option<drivers::lcd::TFT>>> =
-	Mutex::new(RefCell::new(None));
-static TOUCH_INSTANCE: Mutex<RefCell<Option<drivers::touch::TouchScreen>>> =
-	Mutex::new(RefCell::new(None));
-static SD_CARD_INSTANCE: Mutex<RefCell<Option<SDCard>>> =
-	Mutex::new(RefCell::new(None));
-static FLASH_LED_INSTANCE: Mutex<RefCell<Option<FlashLED>>> =
-	Mutex::new(RefCell::new(None));
-static CAMERA_INSTANCE: Mutex<RefCell<Option<Camera>>> =
-	Mutex::new(RefCell::new(None));
+// Global static instances using LazyLock for thread-safe initialization
+static LCD_INSTANCE: LazyLock<Mutex<Option<drivers::lcd::TFT>>> =
+	LazyLock::new(|| Mutex::new(None));
+static TOUCH_INSTANCE: LazyLock<Mutex<Option<drivers::touch::TouchScreen>>> =
+	LazyLock::new(|| Mutex::new(None));
+static SD_CARD_INSTANCE: LazyLock<Mutex<Option<SDCard>>> =
+	LazyLock::new(|| Mutex::new(None));
+static FLASH_LED_INSTANCE: LazyLock<Mutex<Option<drivers::flash::FlashLED>>> =
+	LazyLock::new(|| Mutex::new(None));
+static CAMERA_INSTANCE: LazyLock<Mutex<Option<Camera>>> =
+	LazyLock::new(|| Mutex::new(None));
 
 #[no_mangle]
 extern "C" fn system_setup() {
@@ -314,7 +244,7 @@ extern "C" fn system_setup() {
 	// Initialize touch screen
 	let touch_screen = drivers::touch::TouchScreen::new();
 	// Initialize flash LED
-	let flash_led = FlashLED::new();
+	let flash_led = drivers::flash::FlashLED::new();
 	// TODO Initialize camera
 	// let camera = Camera::new();
 
@@ -333,11 +263,11 @@ extern "C" fn system_setup() {
 	// Run boot animation
 	tft.boot_animation();
 
-	LCD_INSTANCE.lock().replace(Some(tft));
-	TOUCH_INSTANCE.lock().replace(Some(touch_screen));
-	SD_CARD_INSTANCE.lock().replace(Some(sd_card));
-	FLASH_LED_INSTANCE.lock().replace(Some(flash_led));
-	// CAMERA_INSTANCE.lock().replace(Some(camera));
+	*LCD_INSTANCE.lock().expect("Failed to lock LCD") = Some(tft);
+	*TOUCH_INSTANCE.lock().expect("Failed to lock Touch") = Some(touch_screen);
+	*SD_CARD_INSTANCE.lock().expect("Failed to lock SD") = Some(sd_card);
+	*FLASH_LED_INSTANCE.lock().expect("Failed to lock Flash") = Some(flash_led);
+	// *CAMERA_INSTANCE.lock().expect("Failed to lock camera instance") = Some(camera);
 
 	// Now safe to log since we've disabled debug output to LCD
 	log::info!("Initialization complete");
@@ -350,10 +280,9 @@ pub extern "C" fn system_loop() {
 		esp_twdt_reset();
 	}
 
-	let lock = LCD_INSTANCE.lock();
-	let lcd_ref = lock.borrow();
+	let lock = LCD_INSTANCE.lock().expect("Failed to lock LCD instance");
 
-	if let Some(tft) = lcd_ref.as_ref() {
+	if let Some(tft) = lock.as_ref() {
 		static mut INITIALIZED: bool = false;
 
 		unsafe {
