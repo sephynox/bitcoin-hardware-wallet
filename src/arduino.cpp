@@ -111,6 +111,11 @@ extern "C"
 		sd_close_file();
 	}
 
+	uint64_t sd_card_get_size()
+	{
+		return sd_get_size();
+	}
+
 	void setup_camera()
 	{
 		init_camera();

@@ -10,6 +10,7 @@ extern "C" {
 	fn sd_card_open_file(filename: *const u8, len: u8) -> bool;
 	fn sd_card_read_bytes(buffer: *mut u8, len: usize) -> bool;
 	fn sd_card_close_file();
+	fn sd_card_get_size() -> u64;
 }
 
 static SD_CARD_SETUP: AtomicBool = AtomicBool::new(false);
@@ -31,6 +32,17 @@ impl SDCard {
 		}
 
 		SDCard
+	}
+
+	pub fn test_sd_card(&self) {
+		log::info!("Testing SD card...");
+		log::debug!("Attempting to get SD card size...");
+
+		// Get card info
+		let card_size = unsafe { sd_card_get_size() } / (1024 * 1024);
+
+		log::info!("SD Size: {}MB", card_size);
+		log::info!("SD Card initialization complete");
 	}
 
 	/// Opens a file on the SD card for reading

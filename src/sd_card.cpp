@@ -125,3 +125,8 @@ void sd_close_file()
         debug_println(3, "File closed");
     }
 }
+
+uint64_t sd_get_size()
+{
+    return SD.cardSize() / (1024 * 1024);
+}

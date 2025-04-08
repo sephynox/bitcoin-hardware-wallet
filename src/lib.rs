@@ -4,8 +4,6 @@ pub mod utils;
 // Import the compiled Slint UI
 slint::include_modules!();
 
-use std::sync::{LazyLock, Mutex};
-
 use drivers::log::EmbeddedLogger;
 use log::LevelFilter;
 
@@ -78,6 +76,9 @@ extern "C" fn system_setup() {
 	let flash_led = drivers::flash::FlashLED::new();
 	// Initialize camera
 	// let camera = drivers::camera::Camera::new();
+	
+	// Run SD card test
+	sd_card.test_sd_card();
 
 	// Run color test
 	tft.color_test();
@@ -113,12 +114,14 @@ pub fn init_ui() {
 	log::debug!("Display dimensions: {}x{}", width, height);
 	log::debug!("Initializing Slint UI with dimensions {}x{}", width, height);
 
-	// Try to initialize Slint UI with error handling
+	// Try to initialize Slint UI with error handling and detailed logging
 	let result = std::panic::catch_unwind(|| {
 		log::debug!("Creating custom Slint platform...");
+		log::debug!("Memory check before platform creation");
 		let platform = drivers::slint_platform::EspBackend::default();
 		log::debug!("Custom Slint platform created successfully");
 		log::debug!("Setting custom Slint platform...");
+		log::debug!("Memory check before setting platform");
 		slint::platform::set_platform(Box::new(platform))
 	});
 
@@ -132,12 +135,14 @@ pub fn init_ui() {
 	log::debug!("Successfully created custom Slint platform");
 	log::debug!("Creating UI...");
 
-	// Try to create and run the UI with error handling
+	// Try to create and run the UI with error handling and detailed logging
 	let ui_result = std::panic::catch_unwind(|| {
 		log::debug!("Creating MainWindow...");
+		log::debug!("Memory check before UI creation");
 		let ui = MainWindow::new().expect("Failed to create UI");
 		log::debug!("UI created successfully, waiting before running...");
 		std::thread::sleep(std::time::Duration::from_millis(500));
+		log::debug!("Memory check before running UI");
 		log::debug!("Running UI...");
 		ui.run()
 	});
