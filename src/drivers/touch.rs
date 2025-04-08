@@ -38,7 +38,6 @@ extern "C" {
 	// Utilities
 	fn delay_ms(ms: u32);
 	fn disable_watchdog_timer();
-	fn esp_twdt_reset();
 	fn esp_twdt_delete(handle: *mut c_void);
 }
 
@@ -116,7 +115,6 @@ impl TouchScreen {
 			disable_watchdog_timer();
 
 			// Also disable the watchdog timer for the current task
-			esp_twdt_reset();
 			esp_twdt_delete(0 as *mut c_void);
 		}
 
@@ -172,7 +170,6 @@ impl TouchScreen {
 			unsafe {
 				// Small delay to prevent CPU hogging
 				delay_ms(10);
-				esp_twdt_reset();
 			}
 
 			// Check for timeout

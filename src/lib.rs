@@ -1,7 +1,6 @@
 mod drivers;
 pub mod utils;
 
-use std::ffi::c_void;
 use std::sync::{LazyLock, Mutex};
 
 use drivers::log::EmbeddedLogger;
@@ -20,7 +19,6 @@ extern "C" {
 
 	// Utilities
 	fn esp_twdt_reset();
-	fn esp_twdt_delete(handle: *mut c_void);
 }
 
 #[cfg(debug_assertions)]
@@ -115,39 +113,17 @@ extern "C" fn system_setup() {
 }
 
 #[no_mangle]
-pub extern "C" fn system_loop() {
+pub extern "C" fn system_loop() -> i32 {
 	// Reset the watchdog timer at the start of each loop
 	unsafe {
 		esp_twdt_reset();
 	}
 
-	let lock = LCD_INSTANCE.lock().expect("Failed to lock LCD instance");
-
-	if let Some(tft) = lock.as_ref() {
-		static mut INITIALIZED: bool = false;
-
-		unsafe {
-			if !INITIALIZED {
-				// Center the text at the bottom of the screen
-				tft.set_text_color(crate::utils::colors::WHITE);
-				tft.set_text_size(2);
-
-				// Calculate center position for text (assuming "Hello, world!" is about 13 chars)
-				let text_width = 13 * 12; // Approximate width based on character count and size
-				let x_pos = (drivers::lcd::SCREEN_X as u16 - text_width) / 2;
-				let y_pos = drivers::lcd::SCREEN_Y as u16 - 50; // Position near bottom of screen
-
-				tft.set_cursor(x_pos, y_pos);
-				tft.print_text("V0.1 ALPHA");
-
-				INITIALIZED = true;
-			}
-
-			// Add a small delay that yields to the scheduler
-			delay_ms(10);
-
-			// Reset watchdog again before exiting
-			esp_twdt_reset();
-		}
+	unsafe {
+		log::debug!("Running system loop");
+		delay_ms(1000);
 	}
+
+	// Return 0 for success
+	0
 }

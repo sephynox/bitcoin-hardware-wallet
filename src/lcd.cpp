@@ -259,8 +259,6 @@ void driver_setup_lcd()
 
     debug_println(3, "Test 3: Text completed successfully");
     debug_println(3, "Display tests completed successfully");
-
-    esp_twdt_reset();
 }
 
 // Convert color values to the format expected by the display

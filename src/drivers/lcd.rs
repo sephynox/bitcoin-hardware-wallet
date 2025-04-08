@@ -1,9 +1,5 @@
 use crate::utils::colors::*;
 
-// Screen dimensions
-pub static SCREEN_X: u16 = 480;
-pub static SCREEN_Y: u16 = 800;
-
 extern "C" {
 	// LCD functions
 	fn setup_lcd();
@@ -13,8 +9,6 @@ extern "C" {
 	fn lcd_set_text_size(size: u32);
 	fn lcd_set_cursor(x: u32, y: u32);
 	fn lcd_print_text(text: *const u8);
-	fn lcd_start_write();
-	fn lcd_end_write();
 	fn lcd_begin_transaction();
 	fn lcd_end_transaction();
 	fn lcd_draw_rgb_bitmap(x: i16, y: i16, bitmap: *const u16, w: i16, h: i16);
@@ -29,7 +23,6 @@ extern "C" {
 	// Utilities
 	fn debug_println(level: u8, msg: *const u8);
 	fn delay_ms(ms: u32);
-	fn esp_twdt_reset();
 }
 
 #[repr(C)]
@@ -57,7 +50,7 @@ impl TFT {
 			lcd_fill_screen(BLACK as u32);
 
 			// Draw color blocks
-			let block_width = SCREEN_X as i16 / 3;
+			let block_width = lcd_get_width() as i16 / 3;
 			let block_height = 50;
 
 			// Row 1: Basic colors
@@ -147,29 +140,22 @@ impl TFT {
 
 	/// Runs a simplified boot animation on the TFT display
 	pub fn boot_animation(&self) {
+		let screen_x = unsafe { lcd_get_width() };
+		let screen_y = unsafe { lcd_get_height() };
+
 		// Clear screen to black
 		unsafe {
 			lcd_fill_screen(BLACK as u32);
 		}
 
-		// Reset watchdog timer
-		unsafe {
-			esp_twdt_reset();
-		}
-
 		// Calculate center position for the bitcoin logo
 		let logo_width = 100;
 		let logo_height = 100;
-		let logo_x = (SCREEN_X as u16 - logo_width) / 2;
-		let logo_y = (SCREEN_Y as u16 - logo_height) / 3; // Position in upper third
+		let logo_x = (screen_x as u16 - logo_width) / 2;
+		let logo_y = (screen_y as u16 - logo_height) / 3; // Position in upper third
 
 		// Draw the bitcoin logo centered
 		self.draw_image_from_sd(logo_x, logo_y, "/bitcoin.raw");
-
-		// Reset watchdog timer again
-		unsafe {
-			esp_twdt_reset();
-		}
 
 		// Display welcome text below the logo
 		unsafe {
@@ -178,16 +164,23 @@ impl TFT {
 
 			// Calculate center position for text (assuming "Alloy Wallet" is about 12 chars)
 			let text_width = 12 * 18; // Approximate width based on character count and size
-			let text_x = (SCREEN_X as u32 - text_width) / 2;
+			let text_x = (screen_x as u32 - text_width) / 2;
 			let text_y = logo_y as u32 + logo_height as u32 + 40; // Position below logo with some spacing
 
 			lcd_set_cursor(text_x, text_y);
 			lcd_print_text(b"Alloy Wallet\0".as_ptr());
-		}
 
-		// Final watchdog reset
-		unsafe {
-			esp_twdt_reset();
+			// Center the text at the bottom of the screen
+			lcd_set_text_color(WHITE as u32);
+			lcd_set_text_size(2);
+
+			// Calculate center position for text (assuming "Hello, world!" is about 13 chars)
+			let text_width = 13 * 12; // Approximate width based on character count and size
+			let x_pos = ((screen_x - text_width) / 2) as u32;
+			let y_pos = (screen_y - 50) as u32; // Position near bottom of screen
+
+			lcd_set_cursor(x_pos, y_pos);
+			lcd_print_text(b"V0.1 ALPHA\0".as_ptr());
 		}
 
 		// Small delay to ensure text is visible
@@ -266,9 +259,6 @@ impl TFT {
 				return false;
 			}
 
-			// Reset watchdog before reading header
-			esp_twdt_reset();
-
 			// Read image header
 			if !sd_card_read_bytes(
 				&mut header as *mut _ as *mut u8,
@@ -278,9 +268,6 @@ impl TFT {
 				sd_card_close_file();
 				return false;
 			}
-
-			// Reset watchdog after reading header
-			esp_twdt_reset();
 
 			// Verify header dimensions are reasonable
 			if header.width == 0
@@ -308,9 +295,6 @@ impl TFT {
 			}
 
 			while rows_remaining > 0 {
-				// Reset watchdog in each iteration
-				esp_twdt_reset();
-
 				// Read complete rows only
 				let rows_in_chunk =
 					core::cmp::min(max_rows_per_chunk, rows_remaining);
