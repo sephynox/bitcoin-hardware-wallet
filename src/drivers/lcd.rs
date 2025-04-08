@@ -283,12 +283,109 @@ impl TFT {
 		}
 	}
 
+	/// Draws a line from (x0,y0) to (x1,y1)
+	pub fn draw_line(&self, x0: i16, y0: i16, x1: i16, y1: i16, color: u16) {
+		unsafe {
+			lcd_draw_line(x0, y0, x1, y1, color as u32);
+		}
+	}
+
 	/// Draws a pixel at the specified coordinates
 	pub fn draw_pixel(&self, x: i16, y: i16, color: u16) {
 		unsafe {
 			// Draw a single pixel using a line of length 1
 			lcd_draw_line(x, y, x, y, color as u32);
 		}
+	}
+
+	/// Run a display test to verify the LCD is working correctly
+	pub fn test_display(&self) {
+		log::info!("Starting display test...");
+
+		// Use a transaction for all drawing operations
+		Self::draw_transaction(|| {
+			// Test 1: Basic pixel operations
+			log::debug!("Test 1: Basic pixel operations");
+			for i in 0..100 {
+				self.draw_pixel(i, 10, WHITE);
+				self.draw_pixel(i, 11, RED);
+				self.draw_pixel(i, 12, GREEN);
+				unsafe { delay_ms(10); }
+			}
+
+			// Test 2: Screen fills
+			log::debug!("Test 2: Screen fills");
+			self.fill_screen(BLACK);
+			unsafe { delay_ms(500); }
+			self.fill_screen(NAVY);
+			unsafe { delay_ms(500); }
+			self.fill_screen(GREEN);
+			unsafe { delay_ms(500); }
+			self.fill_screen(BLUE);
+			unsafe { delay_ms(500); }
+			self.fill_screen(BLACK);
+
+			// Test 3: Basic shapes
+			log::debug!("Test 3: Basic shapes");
+			self.draw_rect(10, 10, 50, 50, WHITE);
+			self.fill_rect(70, 10, 50, 50, RED);
+			self.draw_circle(160, 35, 25, GREEN);
+			self.fill_circle(220, 35, 25, BLUE);
+			unsafe { delay_ms(1000); }
+
+			// Test 4: Text rendering
+			log::debug!("Test 4: Text rendering");
+			self.set_text_size(2);
+			self.set_text_color(WHITE);
+			self.set_cursor(10, 80);
+			self.print_text("Hello TFT!");
+			self.set_text_color(YELLOW);
+			self.set_cursor(10, 110);
+			self.print_text("Display Test");
+			unsafe { delay_ms(1000); }
+
+			// Test 5: Lines and rectangles
+			log::debug!("Test 5: Lines and rectangles");
+			self.fill_screen(BLACK);
+			for i in 0..10 {
+				let color = match i % 5 {
+					0 => RED,
+					1 => GREEN,
+					2 => BLUE,
+					3 => YELLOW,
+					_ => MAGENTA,
+				};
+				self.draw_line(0, i * 20, 240, i * 20 + 10, color);
+				self.draw_rect(10 + i * 20, 150, 30, 30, color);
+			}
+			unsafe { delay_ms(1000); }
+
+			// Test 6: Circles
+			log::debug!("Test 6: Circles");
+			self.fill_screen(BLACK);
+			for i in 0..5 {
+				let color = match i {
+					0 => RED,
+					1 => GREEN,
+					2 => BLUE,
+					3 => YELLOW,
+					_ => MAGENTA,
+				};
+				self.draw_circle(120, 120, 20 + i * 15, color);
+				self.fill_circle(240, 120, 10 + i * 10, color);
+			}
+			unsafe { delay_ms(1000); }
+
+			// Final screen
+			self.fill_screen(BLACK);
+			self.set_text_size(3);
+			self.set_text_color(GREEN);
+			self.set_cursor(50, 100);
+			self.print_text("Test Complete");
+			unsafe { delay_ms(1000); }
+		});
+
+		log::info!("Display test completed successfully");
 	}
 
 	/// Draws a circle outline

@@ -26,7 +26,7 @@ pub const DEBUG_MODE: bool = true;
 #[cfg(not(debug_assertions))]
 pub const DEBUG_MODE: bool = false;
 
-pub const RUN_DIAGNOSTICS: bool = false;
+pub const RUN_DIAGNOSTICS: bool = true;
 
 /// Logger implementation for Arduino
 static LOGGER: EmbeddedLogger = EmbeddedLogger;
@@ -82,8 +82,8 @@ extern "C" fn system_setup() {
 		// Run SD card test
 		sd_card.test_sd_card();
 
-		// Run color test
-		tft.color_test();
+		// Run display test
+		tft.test_display();
 
 		// Run flash LED test
 		flash_led.test_flash();

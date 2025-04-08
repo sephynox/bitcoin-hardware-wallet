@@ -153,112 +153,7 @@ void driver_setup_lcd()
     // Set rotation to vertical
     lcd.setRotation(1);
 
-    // Try a very simple test pattern - alternating black and white pixels
-    for (int y = 0; y < lcd.height(); y++)
-    {
-        for (int x = 0; x < lcd.width(); x++)
-        {
-            lcd.drawPixel(x, y, (x + y) % 2 ? TFT_BLACK : TFT_WHITE);
-        }
-    }
-
-    // Turn on backlight after drawing
-    digitalWrite(TFT_BL, HIGH);
-
-    delay(1000);
-
-    debug_println(3, "Display initialized successfully");
-    debug_println(3, "Setting display rotation..");
-
-    // Set rotation to vertical
-    // lcd.setRotation(0);
-
-    debug_println(3, "Display rotation set");
-    debug_println(3, "Clearing screen...");
-
-    lcd.beginTransaction();
-
-    lcd.fillScreen(TFT_BLACK);
-
-    lcd.endTransaction();
-
-    delay(100); // Short delay before turning on backlight
-
-    debug_println(3, "Screen cleared successfully");
-    debug_println(3, "Turning on backlight...");
-
-    // Turn on backlight AFTER display is initialized
-    digitalWrite(TFT_BL, HIGH);
-
-    debug_println(2, "Display initialized successfully");
-    debug_println(3, "Starting display tests...");
-    debug_println(3, "Test 1: Screen fills");
-
-    // Add diagnostic code before drawing shapes
-    debug_println(3, "Testing basic pixel operations...");
-
-    lcd.beginTransaction();
-
-    // Try the most basic operation - setting individual pixels
-    for (int i = 0; i < 100; i++)
-    {
-        lcd.drawPixel(i, 10, TFT_WHITE);
-        lcd.drawPixel(i, 11, TFT_RED);
-        lcd.drawPixel(i, 12, TFT_GREEN);
-        delay(10);
-    }
-
-    lcd.endTransaction();
-    lcd.beginTransaction();
-
-    // Test 1: Basic screen fills
-    lcd.fillScreen(TFT_BLACK);
-    delay(500);
-    lcd.fillScreen(6);
-    delay(500);
-    lcd.fillScreen(TFT_GREEN);
-    delay(500);
-    lcd.fillScreen(TFT_BLUE);
-    delay(500);
-    lcd.fillScreen(TFT_BLACK);
-
-    lcd.endTransaction();
-
-    debug_println(3, "Test 1: Screen fills completed successfully");
-    debug_println(3, "Test 2: Basic shapes");
-
-    lcd.beginTransaction();
-
-    // Test 2: Draw some basic shapes
-    lcd.drawRect(10, 10, 50, 50, TFT_WHITE);
-    lcd.fillRect(70, 10, 50, 50, TFT_RED);
-    lcd.drawCircle(160, 35, 25, TFT_GREEN);
-    lcd.fillCircle(220, 35, 25, TFT_BLUE);
-
-    lcd.endTransaction();
-
-    delay(1000);
-
-    debug_println(3, "Test 2: Basic shapes completed successfully");
-    debug_println(3, "Test 3: Text");
-
-    lcd.beginTransaction();
-
-    // Test 3: Text rendering
-    lcd.setTextSize(2);
-    lcd.setTextColor(TFT_WHITE);
-    lcd.setCursor(10, 80);
-    lcd.println("Hello LGFX!");
-    lcd.setTextColor(TFT_YELLOW);
-    lcd.setCursor(10, 110);
-    lcd.println("Display Test");
-
-    lcd.endTransaction();
-
-    delay(1000);
-
-    debug_println(3, "Test 3: Text completed successfully");
-    debug_println(3, "Display tests completed successfully");
+    debug_println(2, "Display initialization complete");
 }
 
 // Convert color values to the format expected by the display
@@ -317,20 +212,16 @@ void tft_print_text(const uint8_t *text)
 
 void tft_draw_rect(int16_t x, int16_t y, int16_t w, int16_t h, uint32_t color)
 {
-    debug_println(3, "Drawing rectangle outline");
     lcd.drawRect(x, y, w, h, convert_color(color));
 }
 
 void tft_fill_rect(int16_t x, int16_t y, int16_t w, int16_t h, uint32_t color)
 {
-    debug_println(3, "Filling rectangle");
     lcd.fillRect(x, y, w, h, convert_color(color));
 }
 
 void tft_draw_rgb_bitmap(int16_t x, int16_t y, const uint16_t *bitmap, int16_t w, int16_t h)
 {
-    debug_println(3, "Drawing RGB bitmap");
-
     // Check if bitmap pointer is valid
     if (!bitmap)
     {
@@ -347,8 +238,6 @@ void tft_draw_rgb_bitmap(int16_t x, int16_t y, const uint16_t *bitmap, int16_t w
 
     // Draw the bitmap
     lcd.pushImage(x, y, w, h, bitmap);
-
-    debug_println(3, "Bitmap drawn successfully");
 }
 
 // Draw transaction function that takes a callback function
@@ -420,14 +309,12 @@ extern "C" void lcd_fill_rect(int16_t x, int16_t y, int16_t w, int16_t h, uint32
 // Function to draw a circle outline
 void tft_draw_circle(int16_t x, int16_t y, int16_t r, uint32_t color)
 {
-    debug_println(3, "Drawing circle outline");
     lcd.drawCircle(x, y, r, convert_color(color));
 }
 
 // Function to fill a circle with a color
 void tft_fill_circle(int16_t x, int16_t y, int16_t r, uint32_t color)
 {
-    debug_println(3, "Filling circle");
     lcd.fillCircle(x, y, r, convert_color(color));
 }
 

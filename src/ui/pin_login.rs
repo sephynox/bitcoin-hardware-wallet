@@ -6,14 +6,13 @@ use crate::drivers::lcd::TFT;
 use crate::drivers::touch::TouchScreen;
 
 /// Button dimensions and positions
-const BUTTON_WIDTH: i16 = 80;
-const BUTTON_HEIGHT: i16 = 80;
+const BUTTON_RADIUS: i16 = 40;
 const BUTTON_SPACING: i16 = 20;
-const BUTTON_START_X: i16 = 70;
-const BUTTON_START_Y: i16 = 200;
+const BUTTON_START_X: i16 = 120; // Adjusted for better horizontal centering
+const BUTTON_START_Y: i16 = 250; // More space between PIN input and buttons
 
 /// PIN display dimensions
-const PIN_DISPLAY_X: i16 = 100;
+const PIN_DISPLAY_X: i16 = 100; // Centered for 480px width display
 const PIN_DISPLAY_Y: i16 = 120;
 const PIN_DISPLAY_WIDTH: i16 = 280;
 const PIN_DISPLAY_HEIGHT: i16 = 50;
@@ -32,8 +31,7 @@ const COLOR_TITLE: u16 = 0xFFFF;           // White
 /// Maximum PIN length
 const MAX_PIN_LENGTH: usize = 6;
 
-/// Timeout in milliseconds
-const TIMEOUT_MS: u32 = 60000; // 1 minute
+// No timeout for PIN login
 
 /// PIN Login Screen
 pub struct PinLoginScreen {
@@ -58,52 +56,52 @@ impl PinLoginScreen {
 
     /// Run the PIN login screen
     pub fn run(&mut self) -> Option<String> {
-        log::debug!("Starting PIN login screen");
+        // Minimal logging to prevent screen corruption
+        log::info!("Starting PIN login screen");
 
         // Draw the initial UI
         self.draw_ui();
 
-        log::debug!("Initial UI drawn, entering main loop");
+        // No debug logging during the main loop to prevent screen corruption
 
-        // Track the start time for timeout
-        let mut elapsed_ms = 0;
+        // Variables to track UI update state
+        let mut need_to_update_button = false;
+        let mut need_to_update_pin = false;
+        let mut button_to_update: Option<u8> = None;
+        let mut button_pressed_state = false;
 
         // Main loop
         loop {
-            // Check for timeout
-            if elapsed_ms > TIMEOUT_MS {
-                log::debug!("PIN login timed out");
-                return None;
-            }
-            // Check for touch events
+
+            // First phase: Check for touch events without updating the display
             let mut x: i32 = 0;
             let mut y: i32 = 0;
 
             let touched = self.touch.touched(&mut x, &mut y);
 
-            if touched {
-                log::debug!("Touch detected at ({}, {})", x, y);
-            }
-
-            // Handle button press/release
+            // Handle button press/release logic (without display updates)
             if touched && !self.last_button_state {
                 // Button press
                 if let Some(digit) = self.get_button_at(x as i16, y as i16) {
                     self.button_pressed = Some(digit);
-                    self.draw_button(digit, true);
 
-                    // Handle digit press
+                    // Schedule button update
+                    need_to_update_button = true;
+                    button_to_update = Some(digit);
+                    button_pressed_state = true;
+
+                    // Handle digit press logic (without display updates)
                     if digit < 10 {
                         // Number button
                         if self.pin.len() < MAX_PIN_LENGTH {
                             self.pin.push((b'0' + digit) as char);
-                            self.draw_pin();
+                            need_to_update_pin = true;
                         }
                     } else if digit == 10 {
                         // Delete button
                         if !self.pin.is_empty() {
                             self.pin.pop();
-                            self.draw_pin();
+                            need_to_update_pin = true;
                         }
                     } else if digit == 11 {
                         // Enter button
@@ -117,7 +115,10 @@ impl PinLoginScreen {
             } else if !touched && self.last_button_state {
                 // Button release
                 if let Some(digit) = self.button_pressed {
-                    self.draw_button(digit, false);
+                    // Schedule button update
+                    need_to_update_button = true;
+                    button_to_update = Some(digit);
+                    button_pressed_state = false;
                     self.button_pressed = None;
                 }
             }
@@ -125,59 +126,68 @@ impl PinLoginScreen {
             // Update last button state
             self.last_button_state = touched;
 
+            // Second phase: Update the display if needed
+            // Use a single transaction for all updates to minimize screen corruption
+            if need_to_update_button || need_to_update_pin {
+                // Use LCD transaction to ensure proper synchronization
+                crate::drivers::lcd::TFT::draw_transaction(|| {
+                    // Update button if needed
+                    if need_to_update_button && button_to_update.is_some() {
+                        self.draw_button(button_to_update.unwrap(), button_pressed_state);
+                        need_to_update_button = false;
+                    }
+
+                    // Update PIN display if needed
+                    if need_to_update_pin {
+                        self.draw_pin();
+                        need_to_update_pin = false;
+                    }
+                });
+            }
+
             // Small delay to prevent CPU hogging
             unsafe { crate::delay_ms(10) };
-
-            // Increment elapsed time
-            elapsed_ms += 10;
         }
     }
 
     /// Draw the UI
     fn draw_ui(&mut self) {
-        log::debug!("Drawing PIN login UI");
+        // Minimal logging to prevent screen corruption
 
-        // Clear the screen
-        self.lcd.fill_screen(COLOR_BACKGROUND);
+        // Use LCD transaction to ensure proper synchronization
+        crate::drivers::lcd::TFT::draw_transaction(|| {
+            // Clear the screen
+            self.lcd.fill_screen(COLOR_BACKGROUND);
 
-        // Draw the title
-        self.lcd.set_text_color(COLOR_TITLE);
-        self.lcd.set_text_size(3);
-        self.lcd.set_cursor(120, 50);
-        self.lcd.print_text("Enter PIN");
+            // Draw the title
+            self.lcd.set_text_color(COLOR_TITLE);
+            self.lcd.set_text_size(3);
+            self.lcd.set_cursor(170, 50); // Centered title
+            self.lcd.print_text("Enter PIN");
 
-        log::debug!("Title drawn");
+            // Draw the PIN display area
+            self.lcd.fill_rect(
+                PIN_DISPLAY_X,
+                PIN_DISPLAY_Y,
+                PIN_DISPLAY_WIDTH,
+                PIN_DISPLAY_HEIGHT,
+                COLOR_PIN_DISPLAY,
+            );
 
-        // Draw the PIN display area
-        self.lcd.fill_rect(
-            PIN_DISPLAY_X,
-            PIN_DISPLAY_Y,
-            PIN_DISPLAY_WIDTH,
-            PIN_DISPLAY_HEIGHT,
-            COLOR_PIN_DISPLAY,
-        );
+            // Draw the PIN dots (empty)
+            self.draw_pin();
 
-        log::debug!("PIN display area drawn");
+            // Draw the number buttons (0-9)
+            for digit in 0..10 {
+                self.draw_button(digit, false);
+            }
 
-        // Draw the PIN dots (empty)
-        self.draw_pin();
+            // Draw the delete button (10)
+            self.draw_button(10, false);
 
-        log::debug!("PIN dots drawn");
-
-        // Draw the number buttons (0-9)
-        for digit in 0..10 {
-            self.draw_button(digit, false);
-        }
-
-        log::debug!("Number buttons drawn");
-
-        // Draw the delete button (10)
-        self.draw_button(10, false);
-
-        // Draw the enter button (11)
-        self.draw_button(11, false);
-
-        log::debug!("All buttons drawn");
+            // Draw the enter button (11)
+            self.draw_button(11, false);
+        });
     }
 
     /// Draw a button
@@ -185,18 +195,19 @@ impl PinLoginScreen {
         let (x, y) = self.get_button_position(digit);
         let color = if pressed { COLOR_BUTTON_PRESSED } else { COLOR_BUTTON };
 
-        // Draw the button background
-        self.lcd.fill_rect(x, y, BUTTON_WIDTH, BUTTON_HEIGHT, color);
+        // Draw the button background (circle)
+        self.lcd.fill_circle(x, y, BUTTON_RADIUS, color);
 
-        // Draw the button border
-        self.lcd.draw_rect(x, y, BUTTON_WIDTH, BUTTON_HEIGHT, COLOR_BUTTON_TEXT);
+        // Draw the button border (circle outline)
+        self.lcd.draw_circle(x, y, BUTTON_RADIUS, COLOR_BUTTON_TEXT);
 
         // Draw the button text
         self.lcd.set_text_color(COLOR_BUTTON_TEXT);
         self.lcd.set_text_size(3);
 
-        let text_x = x + BUTTON_WIDTH / 2 - 10;
-        let text_y = y + BUTTON_HEIGHT / 2 - 10;
+        // Center text in the circle
+        let text_x = x - 8; // Adjust for text width
+        let text_y = y - 12; // Adjust for text height
 
         // Convert i16 to u16 for set_cursor
         let text_x_u16 = text_x as u16;
@@ -211,7 +222,7 @@ impl PinLoginScreen {
             10 => {
                 // Delete button
                 // Ensure we don't underflow when converting to u16
-                let del_x = if text_x >= 10 { text_x - 10 } else { 0 };
+                let del_x = if text_x >= 15 { text_x - 15 } else { 0 };
                 self.lcd.set_cursor(del_x as u16, text_y_u16);
                 self.lcd.print_text("DEL");
             }
@@ -258,11 +269,15 @@ impl PinLoginScreen {
 
     /// Get the position of a button
     fn get_button_position(&self, digit: u8) -> (i16, i16) {
+        // Calculate the diameter plus spacing for grid alignment
+        let grid_unit = BUTTON_RADIUS * 2 + BUTTON_SPACING;
+
         match digit {
             0 => {
                 // The 0 button is in the middle of the bottom row
-                let x = BUTTON_START_X + BUTTON_WIDTH + BUTTON_SPACING;
-                let y = BUTTON_START_Y + 3 * (BUTTON_HEIGHT + BUTTON_SPACING);
+                // Align with the grid of the 1-9 buttons
+                let x = BUTTON_START_X + grid_unit;
+                let y = BUTTON_START_Y + 3 * grid_unit;
                 (x, y)
             }
             1..=9 => {
@@ -270,21 +285,21 @@ impl PinLoginScreen {
                 let row = (digit - 1) / 3;
                 let col = (digit - 1) % 3;
 
-                let x = BUTTON_START_X + col as i16 * (BUTTON_WIDTH + BUTTON_SPACING);
-                let y = BUTTON_START_Y + row as i16 * (BUTTON_HEIGHT + BUTTON_SPACING);
+                let x = BUTTON_START_X + col as i16 * grid_unit;
+                let y = BUTTON_START_Y + row as i16 * grid_unit;
 
                 (x, y)
             }
             10 => {
                 // Delete button (left of 0)
                 let x = BUTTON_START_X;
-                let y = BUTTON_START_Y + 3 * (BUTTON_HEIGHT + BUTTON_SPACING);
+                let y = BUTTON_START_Y + 3 * grid_unit;
                 (x, y)
             }
             11 => {
                 // Enter button (right of 0)
-                let x = BUTTON_START_X + 2 * (BUTTON_WIDTH + BUTTON_SPACING);
-                let y = BUTTON_START_Y + 3 * (BUTTON_HEIGHT + BUTTON_SPACING);
+                let x = BUTTON_START_X + 2 * grid_unit;
+                let y = BUTTON_START_Y + 3 * grid_unit;
                 (x, y)
             }
             _ => (0, 0),
@@ -297,9 +312,13 @@ impl PinLoginScreen {
         for digit in 0..=11 {
             let (x, y) = self.get_button_position(digit);
 
-            // Check if the touch is within the button
-            if touch_x >= x && touch_x < x + BUTTON_WIDTH &&
-               touch_y >= y && touch_y < y + BUTTON_HEIGHT {
+            // Calculate distance from touch point to button center
+            let dx = touch_x - x;
+            let dy = touch_y - y;
+            let distance_squared = dx * dx + dy * dy;
+
+            // Check if the touch is within the button radius
+            if distance_squared <= BUTTON_RADIUS * BUTTON_RADIUS {
                 return Some(digit);
             }
         }
