@@ -1,4 +1,5 @@
 use std::ffi::c_void;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use crate::drivers::lcd::TFT;
 
@@ -41,6 +42,8 @@ extern "C" {
 	fn esp_twdt_delete(handle: *mut c_void);
 }
 
+static TOUCH_SETUP: AtomicBool = AtomicBool::new(false);
+
 /// Safe wrapper for TouchScreen functionality
 #[derive(Clone)]
 pub struct TouchScreen;
@@ -48,8 +51,14 @@ pub struct TouchScreen;
 impl TouchScreen {
 	/// Creates a new TouchScreen instance and initializes the touch screen
 	pub fn new() -> Self {
-		unsafe {
-			setup_touch();
+		// Only initialize once
+		if !TOUCH_SETUP.load(Ordering::Relaxed) {
+			unsafe {
+				setup_touch();
+			}
+
+			// Set touch setup flag
+			TOUCH_SETUP.store(true, Ordering::Relaxed);
 		}
 
 		TouchScreen

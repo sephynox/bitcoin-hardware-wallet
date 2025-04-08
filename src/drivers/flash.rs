@@ -1,84 +1,94 @@
-/// Flash LED driver module
-/// 
-/// This module provides a safe Rust interface to the flash LED hardware.
+use std::sync::atomic::{AtomicBool, Ordering};
+
+// Flash LED driver module
+//
+// This module provides a safe Rust interface to the flash LED hardware.
 
 extern "C" {
-    // Flash LED functions
-    fn setup_flash();
-    fn flash_on();
-    fn flash_off();
-    fn flash_pulse(duration_ms: u32);
-    
-    // Utilities
-    fn delay_ms(ms: u32);
+	// Flash LED functions
+	fn setup_flash();
+	fn flash_on();
+	fn flash_off();
+	fn flash_pulse(duration_ms: u32);
+
+	// Utilities
+	fn delay_ms(ms: u32);
 }
+
+static FLASH_SETUP: AtomicBool = AtomicBool::new(false);
 
 /// Safe wrapper for Flash LED functionality
 pub struct FlashLED;
 
 impl FlashLED {
-    /// Creates a new FlashLED instance and initializes the flash LED
-    pub fn new() -> Self {
-        unsafe {
-            setup_flash();
-        }
+	/// Creates a new FlashLED instance and initializes the flash LED
+	pub fn new() -> Self {
+		// Only initialize once
+		if !FLASH_SETUP.load(Ordering::Relaxed) {
+			unsafe {
+				setup_flash();
+			}
 
-        FlashLED
-    }
+			// Set flash setup flag
+			FLASH_SETUP.store(true, Ordering::Relaxed);
+		}
 
-    /// Turns on the flash LED
-    pub fn turn_on(&self) {
-        unsafe {
-            flash_on();
-        }
-    }
+		FlashLED
+	}
 
-    /// Turns off the flash LED
-    pub fn turn_off(&self) {
-        unsafe {
-            flash_off();
-        }
-    }
+	/// Turns on the flash LED
+	pub fn turn_on(&self) {
+		unsafe {
+			flash_on();
+		}
+	}
 
-    /// Pulses the flash LED for the specified duration
-    pub fn pulse(&self, duration_ms: u32) {
-        unsafe {
-            flash_pulse(duration_ms);
-        }
-    }
+	/// Turns off the flash LED
+	pub fn turn_off(&self) {
+		unsafe {
+			flash_off();
+		}
+	}
 
-    /// Runs a test of the flash LED functionality
-    pub fn test_flash(&self) {
-        log::info!("Testing flash LED...");
-        log::debug!("Turning on LED...");
+	/// Pulses the flash LED for the specified duration
+	pub fn pulse(&self, duration_ms: u32) {
+		unsafe {
+			flash_pulse(duration_ms);
+		}
+	}
 
-        // Turn on the LED
-        self.turn_on();
+	/// Runs a test of the flash LED functionality
+	pub fn test_flash(&self) {
+		log::info!("Testing flash LED...");
+		log::debug!("Turning on LED...");
 
-        log::debug!("LED turned on");
+		// Turn on the LED
+		self.turn_on();
 
-        // Wait for a moment
-        unsafe {
-            delay_ms(1000);
-        }
+		log::debug!("LED turned on");
 
-        log::debug!("Turning off LED...");
+		// Wait for a moment
+		unsafe {
+			delay_ms(1000);
+		}
 
-        // Turn off the LED
-        self.turn_off();
+		log::debug!("Turning off LED...");
 
-        // Wait for a moment
-        unsafe {
-            delay_ms(1000);
-        }
+		// Turn off the LED
+		self.turn_off();
 
-        log::debug!("LED turned off");
-        log::debug!("Pulsing LED...");
+		// Wait for a moment
+		unsafe {
+			delay_ms(1000);
+		}
 
-        // Pulse the LED
-        self.pulse(1000);
+		log::debug!("LED turned off");
+		log::debug!("Pulsing LED...");
 
-        log::debug!("LED pulse complete");
-        log::info!("Flash LED test complete");
-    }
+		// Pulse the LED
+		self.pulse(1000);
+
+		log::debug!("LED pulse complete");
+		log::info!("Flash LED test complete");
+	}
 }

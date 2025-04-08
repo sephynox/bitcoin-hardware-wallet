@@ -52,18 +52,6 @@ pub fn init_logger() {
 	log::info!("Logger initialized");
 }
 
-// Global static instances using LazyLock for thread-safe initialization
-static LCD_INSTANCE: LazyLock<Mutex<Option<drivers::lcd::TFT>>> =
-	LazyLock::new(|| Mutex::new(None));
-static TOUCH_INSTANCE: LazyLock<Mutex<Option<drivers::touch::TouchScreen>>> =
-	LazyLock::new(|| Mutex::new(None));
-static SD_CARD_INSTANCE: LazyLock<Mutex<Option<drivers::sd_card::SDCard>>> =
-	LazyLock::new(|| Mutex::new(None));
-static FLASH_LED_INSTANCE: LazyLock<Mutex<Option<drivers::flash::FlashLED>>> =
-	LazyLock::new(|| Mutex::new(None));
-static CAMERA_INSTANCE: LazyLock<Mutex<Option<drivers::camera::Camera>>> =
-	LazyLock::new(|| Mutex::new(None));
-
 #[no_mangle]
 extern "C" fn system_setup() {
 	// Disable the watchdog timer
@@ -106,12 +94,6 @@ extern "C" fn system_setup() {
 	// Run boot animation
 	tft.boot_animation();
 
-	*LCD_INSTANCE.lock().expect("Failed to lock LCD") = Some(tft);
-	*TOUCH_INSTANCE.lock().expect("Failed to lock Touch") = Some(touch_screen);
-	*SD_CARD_INSTANCE.lock().expect("Failed to lock SD") = Some(sd_card);
-	*FLASH_LED_INSTANCE.lock().expect("Failed to lock Flash") = Some(flash_led);
-	// *CAMERA_INSTANCE.lock().expect("Failed to lock camera instance") = Some(camera);
-
 	log::info!("Initialization complete");
 
 	// Initialize and show the Slint UI
@@ -121,22 +103,9 @@ extern "C" fn system_setup() {
 // Initialize and show the Slint UI
 pub fn init_ui() {
 	log::debug!("Starting init_ui()");
-	log::debug!("Acquiring LCD lock...");
-
-	// Get the LCD instance
-	let lcd_guard = LCD_INSTANCE.lock().expect("Failed to lock LCD");
-	let lcd = lcd_guard.as_ref().expect("LCD not initialized");
-
-	log::debug!("LCD lock acquired successfully");
-	log::debug!("Acquiring touch screen lock...");
-
-	// Get the touch screen instance
-	let touch_guard = TOUCH_INSTANCE.lock().expect("Failed to lock Touch");
-	let touch = touch_guard.as_ref().expect("Touch not initialized");
-
-	log::debug!("Touch screen lock acquired successfully");
 	log::debug!("Getting display dimensions...");
 
+	let lcd = drivers::lcd::TFT::new();
 	// Get the display dimensions
 	let width = lcd.get_width();
 	let height = lcd.get_height();
@@ -147,7 +116,7 @@ pub fn init_ui() {
 	// Try to initialize Slint UI with error handling
 	let result = std::panic::catch_unwind(|| {
 		log::debug!("Creating custom Slint platform...");
-		let platform = drivers::slint_platform::EspPlatform::new(lcd, touch);
+		let platform = drivers::slint_platform::EspBackend::default();
 		log::debug!("Custom Slint platform created successfully");
 		log::debug!("Setting custom Slint platform...");
 		slint::platform::set_platform(Box::new(platform))
@@ -178,60 +147,9 @@ pub fn init_ui() {
 		Ok(Ok(_)) => log::debug!("UI ran successfully"),
 		Ok(Err(e)) => {
 			log::error!("Failed to run UI: {:?}", e);
-
-			// Fall back to direct LCD drawing
-			drivers::lcd::TFT::draw_transaction(|| {
-				// Clear the screen
-				lcd.fill_screen(0x0000); // Black
-
-				// Draw a title
-				lcd.set_text_color(0xFFFF); // White
-				lcd.set_text_size(2);
-				lcd.set_cursor(20, 10);
-				lcd.print_text("Bitcoin Price Tracker");
-
-				// Draw an error message
-				lcd.set_text_color(0xF800); // Red
-				lcd.set_text_size(1);
-				lcd.set_cursor(10, 40);
-				lcd.print_text("Failed to run Slint UI");
-
-				// Draw the error details
-				lcd.set_text_color(0xFFFF); // White
-				lcd.set_cursor(10, 60);
-				lcd.print_text(&format!("Error: {:?}", e));
-			});
 		}
 		Err(_) => {
 			log::error!("Panic during UI creation or running");
-
-			// Fall back to direct LCD drawing
-			drivers::lcd::TFT::draw_transaction(|| {
-				// Clear the screen
-				lcd.fill_screen(0x0000); // Black
-
-				// Draw a title
-				lcd.set_text_color(0xFFFF); // White
-				lcd.set_text_size(2);
-				lcd.set_cursor(20, 10);
-				lcd.print_text("Bitcoin Price Tracker");
-
-				// Draw an error message
-				lcd.set_text_color(0xF800); // Red
-				lcd.set_text_size(1);
-				lcd.set_cursor(10, 40);
-				lcd.print_text("Panic during UI creation or running");
-
-				// Draw the price display box
-				lcd.draw_rect(20, 60, width as i16 - 40, 60, 0x1111); // Dark gray
-				lcd.fill_rect(20, 60, width as i16 - 40, 60, 0x1111); // Dark gray
-
-				// Draw the price
-				lcd.set_text_color(0xF800); // Bitcoin orange (approximation)
-				lcd.set_text_size(3);
-				lcd.set_cursor(50, 80);
-				lcd.print_text("$45,123.45");
-			});
 		}
 	}
 }

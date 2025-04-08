@@ -1,3 +1,5 @@
+use std::sync::atomic::{AtomicBool, Ordering};
+
 use crate::utils::colors::*;
 
 extern "C" {
@@ -31,6 +33,8 @@ pub struct ImageHeader {
 	height: u16,
 }
 
+static TFT_SETUP: AtomicBool = AtomicBool::new(false);
+
 /// Safe wrapper for TFT functionality
 #[derive(Clone)]
 pub struct TFT;
@@ -38,8 +42,14 @@ pub struct TFT;
 impl TFT {
 	/// Creates a new TFT instance and initializes the display
 	pub fn new() -> Self {
-		unsafe {
-			setup_lcd();
+		// Only initialize once
+		if !TFT_SETUP.load(Ordering::Relaxed) {
+			unsafe {
+				setup_lcd();
+			}
+
+			// Set TFT setup flag
+			TFT_SETUP.store(true, Ordering::Relaxed);
 		}
 
 		TFT
