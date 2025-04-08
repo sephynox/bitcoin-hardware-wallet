@@ -128,5 +128,5 @@ void sd_close_file()
 
 uint64_t sd_get_size()
 {
-    return SD.cardSize() / (1024 * 1024);
+    return SD.cardSize();
 }

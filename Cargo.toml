@@ -1,16 +1,16 @@
 [package]
-name = "alloy-wallet"
+name = "bitcoin-hardware-wallet"
 edition = "2021"
 version = "0.1.0"
 build = "build.rs"
 
 [lib]
 path = "src/lib.rs"
-name = "alloy_wallet"
+name = "bitcoin_hardware_wallet"
 crate-type = ["staticlib", "rlib"]
 
 [[bin]]
-name = "alloy-wallet-host"
+name = "bitcoin-wallet-host"
 path = "src/main.rs"
 
 [profile.dev]
@@ -38,15 +38,6 @@ experimental = ["esp-idf-svc/experimental"]
 version = "0.4.27"
 default-features = false
 
-[dependencies.num-traits]
-version = "0.2.17"
-default-features = false
-features = ["libm"]
-
-[dependencies.slint]
-version = "1.10.0"
-default-features = false
-features = ["compat-1-2", "renderer-software", "unsafe-single-threaded"]
 
 [dependencies.esp-idf-svc]
 version = "0.51.0"
@@ -54,6 +45,3 @@ features = ["critical-section", "embassy-time-driver", "embassy-sync"]
 
 [build-dependencies.embuild]
 version = "0.33"
-
-[build-dependencies.slint-build]
-version = "1.10.0"

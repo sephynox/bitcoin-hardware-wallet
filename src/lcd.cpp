@@ -315,6 +315,18 @@ void tft_print_text(const uint8_t *text)
     lcd.print((const char *)text);
 }
 
+void tft_draw_rect(int16_t x, int16_t y, int16_t w, int16_t h, uint32_t color)
+{
+    debug_println(3, "Drawing rectangle outline");
+    lcd.drawRect(x, y, w, h, convert_color(color));
+}
+
+void tft_fill_rect(int16_t x, int16_t y, int16_t w, int16_t h, uint32_t color)
+{
+    debug_println(3, "Filling rectangle");
+    lcd.fillRect(x, y, w, h, convert_color(color));
+}
+
 void tft_draw_rgb_bitmap(int16_t x, int16_t y, const uint16_t *bitmap, int16_t w, int16_t h)
 {
     debug_println(3, "Drawing RGB bitmap");
@@ -391,4 +403,42 @@ extern "C" void lcd_begin_transaction()
 extern "C" void lcd_end_transaction()
 {
     lcd.endTransaction();
+}
+
+// Function to draw a rectangle outline
+extern "C" void lcd_draw_rect(int16_t x, int16_t y, int16_t w, int16_t h, uint32_t color)
+{
+    tft_draw_rect(x, y, w, h, color);
+}
+
+// Function to fill a rectangle with a color
+extern "C" void lcd_fill_rect(int16_t x, int16_t y, int16_t w, int16_t h, uint32_t color)
+{
+    tft_fill_rect(x, y, w, h, color);
+}
+
+// Function to draw a circle outline
+void tft_draw_circle(int16_t x, int16_t y, int16_t r, uint32_t color)
+{
+    debug_println(3, "Drawing circle outline");
+    lcd.drawCircle(x, y, r, convert_color(color));
+}
+
+// Function to fill a circle with a color
+void tft_fill_circle(int16_t x, int16_t y, int16_t r, uint32_t color)
+{
+    debug_println(3, "Filling circle");
+    lcd.fillCircle(x, y, r, convert_color(color));
+}
+
+// Function to draw a circle outline
+extern "C" void lcd_draw_circle(int16_t x, int16_t y, int16_t r, uint32_t color)
+{
+    tft_draw_circle(x, y, r, color);
+}
+
+// Function to fill a circle with a color
+extern "C" void lcd_fill_circle(int16_t x, int16_t y, int16_t r, uint32_t color)
+{
+    tft_fill_circle(x, y, r, color);
 }

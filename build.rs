@@ -123,13 +123,8 @@ fn generate_mod_file(
 }
 
 fn main() -> std::io::Result<()> {
-	// Compile Slint UI files
-	slint_build::compile_with_config(
-		"ui/main.slint",
-		slint_build::CompilerConfiguration::new()
-			.with_style("fluent".to_string()),
-	)
-	.unwrap();
+	// Set the path to the LVGL configuration file
+	println!("cargo:rustc-env=DEP_LV_CONFIG_PATH={}", std::env::current_dir().unwrap().join("lv_conf.h").display());
 
 	println!("cargo:rerun-if-changed=assets");
 

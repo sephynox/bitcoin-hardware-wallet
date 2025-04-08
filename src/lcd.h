@@ -42,6 +42,10 @@ void tft_set_text_color(uint32_t color);
 void tft_set_text_size(uint32_t size);
 void tft_set_cursor(int16_t x, int16_t y);
 void tft_print_text(const uint8_t *text);
+void tft_draw_rect(int16_t x, int16_t y, int16_t w, int16_t h, uint32_t color);
+void tft_fill_rect(int16_t x, int16_t y, int16_t w, int16_t h, uint32_t color);
+void tft_draw_circle(int16_t x, int16_t y, int16_t r, uint32_t color);
+void tft_fill_circle(int16_t x, int16_t y, int16_t r, uint32_t color);
 void tft_draw_rgb_bitmap(int16_t x, int16_t y, const uint16_t *bitmap, int16_t w, int16_t h);
 void draw_transaction(void (*callback)());
 
@@ -52,6 +56,10 @@ extern "C"
     uint32_t lcd_get_height();
     void lcd_begin_transaction();
     void lcd_end_transaction();
+    void lcd_draw_rect(int16_t x, int16_t y, int16_t w, int16_t h, uint32_t color);
+    void lcd_fill_rect(int16_t x, int16_t y, int16_t w, int16_t h, uint32_t color);
+    void lcd_draw_circle(int16_t x, int16_t y, int16_t r, uint32_t color);
+    void lcd_fill_circle(int16_t x, int16_t y, int16_t r, uint32_t color);
 }
 
 // Draw transaction function

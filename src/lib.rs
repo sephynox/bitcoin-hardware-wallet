@@ -1,10 +1,9 @@
 mod drivers;
 pub mod utils;
-
-// Import the compiled Slint UI
-slint::include_modules!();
+pub mod ui;
 
 use drivers::log::EmbeddedLogger;
+use ui::pin_login::PinLoginScreen;
 use log::LevelFilter;
 
 extern "C" {
@@ -26,6 +25,8 @@ extern "C" {
 pub const DEBUG_MODE: bool = true;
 #[cfg(not(debug_assertions))]
 pub const DEBUG_MODE: bool = false;
+
+pub const RUN_DIAGNOSTICS: bool = false;
 
 /// Logger implementation for Arduino
 static LOGGER: EmbeddedLogger = EmbeddedLogger;
@@ -76,86 +77,51 @@ extern "C" fn system_setup() {
 	let flash_led = drivers::flash::FlashLED::new();
 	// Initialize camera
 	// let camera = drivers::camera::Camera::new();
-	
-	// Run SD card test
-	sd_card.test_sd_card();
 
-	// Run color test
-	tft.color_test();
+	if RUN_DIAGNOSTICS {
+		// Run SD card test
+		sd_card.test_sd_card();
 
-	// Run flash LED test
-	flash_led.test_flash();
+		// Run color test
+		tft.color_test();
 
-	// TODO Run camera test
-	// camera.test_camera();
+		// Run flash LED test
+		flash_led.test_flash();
 
-	// Run touch screen test
-	touch_screen.test_touch();
+		// TODO Run camera test
+		// camera.test_camera();
+
+		// Run touch screen test
+		touch_screen.test_touch();
+	}
 
 	// Run boot animation
 	tft.boot_animation();
 
 	log::info!("Initialization complete");
 
-	// Initialize and show the Slint UI
+	// Initialize and show the PIN login UI
 	init_ui();
 }
 
-// Initialize and show the Slint UI
+// Initialize and show the PIN login UI
 pub fn init_ui() {
-	log::debug!("Starting init_ui()");
-	log::debug!("Getting display dimensions...");
+	log::debug!("Initializing PIN login screen");
 
-	let lcd = drivers::lcd::TFT::new();
-	// Get the display dimensions
-	let width = lcd.get_width();
-	let height = lcd.get_height();
+	// Create a new PIN login screen
+	let mut pin_screen = PinLoginScreen::new();
 
-	log::debug!("Display dimensions: {}x{}", width, height);
-	log::debug!("Initializing Slint UI with dimensions {}x{}", width, height);
+	// Run the PIN login screen directly
+	log::debug!("Running PIN login screen");
+	let pin_result = pin_screen.run();
+	log::debug!("PIN login screen completed");
 
-	// Try to initialize Slint UI with error handling and detailed logging
-	let result = std::panic::catch_unwind(|| {
-		log::debug!("Creating custom Slint platform...");
-		log::debug!("Memory check before platform creation");
-		let platform = drivers::slint_platform::EspBackend::default();
-		log::debug!("Custom Slint platform created successfully");
-		log::debug!("Setting custom Slint platform...");
-		log::debug!("Memory check before setting platform");
-		slint::platform::set_platform(Box::new(platform))
-	});
-
-	// Check if Slint initialization was successful
-	if result.is_err() {
-		log::error!("Failed to initialize Slint platform, falling back to direct LCD drawing");
-		// Return early since we can't use Slint
-		return;
-	}
-
-	log::debug!("Successfully created custom Slint platform");
-	log::debug!("Creating UI...");
-
-	// Try to create and run the UI with error handling and detailed logging
-	let ui_result = std::panic::catch_unwind(|| {
-		log::debug!("Creating MainWindow...");
-		log::debug!("Memory check before UI creation");
-		let ui = MainWindow::new().expect("Failed to create UI");
-		log::debug!("UI created successfully, waiting before running...");
-		std::thread::sleep(std::time::Duration::from_millis(500));
-		log::debug!("Memory check before running UI");
-		log::debug!("Running UI...");
-		ui.run()
-	});
-
-	// Check if UI creation and running was successful
-	match ui_result {
-		Ok(Ok(_)) => log::debug!("UI ran successfully"),
-		Ok(Err(e)) => {
-			log::error!("Failed to run UI: {:?}", e);
-		}
-		Err(_) => {
-			log::error!("Panic during UI creation or running");
-		}
+	// Check if PIN login was successful
+	if let Some(pin) = pin_result {
+		log::info!("PIN entered: {}", pin);
+		// TODO: Validate PIN and proceed to main wallet UI
+	} else {
+		log::error!("PIN login failed or timed out");
 	}
 }
 

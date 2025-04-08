@@ -1,6 +1,6 @@
-use alloy_wallet::init_ui;
+use bitcoin_hardware_wallet::init_ui;
 
 fn main() {
-	// Initialize the Slint UI
+	// Initialize the PIN login UI
 	init_ui();
 }

@@ -16,6 +16,10 @@ extern "C" {
 	fn lcd_draw_rgb_bitmap(x: i16, y: i16, bitmap: *const u16, w: i16, h: i16);
 	fn lcd_get_width() -> u32;
 	fn lcd_get_height() -> u32;
+	fn lcd_draw_rect(x: i16, y: i16, w: i16, h: i16, color: u32);
+	fn lcd_fill_rect(x: i16, y: i16, w: i16, h: i16, color: u32);
+	fn lcd_draw_circle(x: i16, y: i16, r: i16, color: u32);
+	fn lcd_fill_circle(x: i16, y: i16, r: i16, color: u32);
 
 	// SD card functions needed for draw_image_from_sd
 	fn sd_card_open_file(filename: *const u8, len: u8) -> bool;
@@ -251,6 +255,20 @@ impl TFT {
 		unsafe { lcd_get_height() as u16 }
 	}
 
+	/// Draws a rectangle outline
+	pub fn draw_rect(&self, x: i16, y: i16, w: i16, h: i16, color: u16) {
+		unsafe {
+			lcd_draw_rect(x, y, w, h, color as u32);
+		}
+	}
+
+	/// Fills a rectangle with a color
+	pub fn fill_rect(&self, x: i16, y: i16, w: i16, h: i16, color: u16) {
+		unsafe {
+			lcd_fill_rect(x, y, w, h, color as u32);
+		}
+	}
+
 	/// Draws an RGB bitmap at the specified coordinates
 	pub fn draw_rgb_bitmap(
 		&self,
@@ -265,26 +283,25 @@ impl TFT {
 		}
 	}
 
-	/// Draws a rectangle outline at the specified coordinates
-	pub fn draw_rect(&self, x: i16, y: i16, w: i16, h: i16, color: u16) {
+	/// Draws a pixel at the specified coordinates
+	pub fn draw_pixel(&self, x: i16, y: i16, color: u16) {
 		unsafe {
-			// Draw the horizontal lines
-			lcd_draw_line(x, y, x + w, y, color as u32);
-			lcd_draw_line(x, y + h, x + w, y + h, color as u32);
-
-			// Draw the vertical lines
-			lcd_draw_line(x, y, x, y + h, color as u32);
-			lcd_draw_line(x + w, y, x + w, y + h, color as u32);
+			// Draw a single pixel using a line of length 1
+			lcd_draw_line(x, y, x, y, color as u32);
 		}
 	}
 
-	/// Fills a rectangle at the specified coordinates
-	pub fn fill_rect(&self, x: i16, y: i16, w: i16, h: i16, color: u16) {
+	/// Draws a circle outline
+	pub fn draw_circle(&self, x: i16, y: i16, r: i16, color: u16) {
 		unsafe {
-			// Fill the rectangle with horizontal lines
-			for i in 0..h {
-				lcd_draw_line(x, y + i, x + w, y + i, color as u32);
-			}
+			lcd_draw_circle(x, y, r, color as u32);
+		}
+	}
+
+	/// Fills a circle with a color
+	pub fn fill_circle(&self, x: i16, y: i16, r: i16, color: u16) {
+		unsafe {
+			lcd_fill_circle(x, y, r, color as u32);
 		}
 	}
 
