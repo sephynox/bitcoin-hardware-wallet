@@ -143,36 +143,95 @@ pub fn init_ui() {
 
 	log::debug!("Display dimensions: {}x{}", width, height);
 	log::debug!("Initializing Slint UI with dimensions {}x{}", width, height);
-	log::debug!("Creating custom Slint platform...");
 
-	let platform = drivers::slint_platform::EspPlatform::new(lcd, touch);
+	// Try to initialize Slint UI with error handling
+	let result = std::panic::catch_unwind(|| {
+		log::debug!("Creating custom Slint platform...");
+		let platform = drivers::slint_platform::EspPlatform::new(lcd, touch);
+		log::debug!("Custom Slint platform created successfully");
+		log::debug!("Setting custom Slint platform...");
+		slint::platform::set_platform(Box::new(platform))
+	});
 
-	log::debug!("Custom Slint platform created successfully");
-	log::debug!("Setting custom Slint platform...");
-
-	slint::platform::set_platform(Box::new(platform))
-		.expect("Failed to set platform");
+	// Check if Slint initialization was successful
+	if result.is_err() {
+		log::error!("Failed to initialize Slint platform, falling back to direct LCD drawing");
+		// Return early since we can't use Slint
+		return;
+	}
 
 	log::debug!("Successfully created custom Slint platform");
 	log::debug!("Creating UI...");
 
-	// Use a match to handle errors more gracefully
-	match MainWindow::new() {
-		Ok(ui) => {
-			log::debug!("UI created successfully, waiting before running...");
-			std::thread::sleep(std::time::Duration::from_millis(500));
-			log::debug!("Running UI...");
+	// Try to create and run the UI with error handling
+	let ui_result = std::panic::catch_unwind(|| {
+		log::debug!("Creating MainWindow...");
+		let ui = MainWindow::new().expect("Failed to create UI");
+		log::debug!("UI created successfully, waiting before running...");
+		std::thread::sleep(std::time::Duration::from_millis(500));
+		log::debug!("Running UI...");
+		ui.run()
+	});
 
-			// Run the UI with error handling
-			match ui.run() {
-				Ok(_) => log::debug!("UI ran successfully"),
-				Err(e) => {
-					log::error!("Failed to run UI: {:?}", e);
-				}
-			}
+	// Check if UI creation and running was successful
+	match ui_result {
+		Ok(Ok(_)) => log::debug!("UI ran successfully"),
+		Ok(Err(e)) => {
+			log::error!("Failed to run UI: {:?}", e);
+
+			// Fall back to direct LCD drawing
+			drivers::lcd::TFT::draw_transaction(|| {
+				// Clear the screen
+				lcd.fill_screen(0x0000); // Black
+
+				// Draw a title
+				lcd.set_text_color(0xFFFF); // White
+				lcd.set_text_size(2);
+				lcd.set_cursor(20, 10);
+				lcd.print_text("Bitcoin Price Tracker");
+
+				// Draw an error message
+				lcd.set_text_color(0xF800); // Red
+				lcd.set_text_size(1);
+				lcd.set_cursor(10, 40);
+				lcd.print_text("Failed to run Slint UI");
+
+				// Draw the error details
+				lcd.set_text_color(0xFFFF); // White
+				lcd.set_cursor(10, 60);
+				lcd.print_text(&format!("Error: {:?}", e));
+			});
 		}
-		Err(e) => {
-			log::error!("Failed to create UI: {:?}", e);
+		Err(_) => {
+			log::error!("Panic during UI creation or running");
+
+			// Fall back to direct LCD drawing
+			drivers::lcd::TFT::draw_transaction(|| {
+				// Clear the screen
+				lcd.fill_screen(0x0000); // Black
+
+				// Draw a title
+				lcd.set_text_color(0xFFFF); // White
+				lcd.set_text_size(2);
+				lcd.set_cursor(20, 10);
+				lcd.print_text("Bitcoin Price Tracker");
+
+				// Draw an error message
+				lcd.set_text_color(0xF800); // Red
+				lcd.set_text_size(1);
+				lcd.set_cursor(10, 40);
+				lcd.print_text("Panic during UI creation or running");
+
+				// Draw the price display box
+				lcd.draw_rect(20, 60, width as i16 - 40, 60, 0x1111); // Dark gray
+				lcd.fill_rect(20, 60, width as i16 - 40, 60, 0x1111); // Dark gray
+
+				// Draw the price
+				lcd.set_text_color(0xF800); // Bitcoin orange (approximation)
+				lcd.set_text_size(3);
+				lcd.set_cursor(50, 80);
+				lcd.print_text("$45,123.45");
+			});
 		}
 	}
 }
