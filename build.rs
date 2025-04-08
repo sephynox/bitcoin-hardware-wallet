@@ -123,6 +123,14 @@ fn generate_mod_file(
 }
 
 fn main() -> std::io::Result<()> {
+	// Compile Slint UI files
+	slint_build::compile_with_config(
+		"ui/main.slint",
+		slint_build::CompilerConfiguration::new()
+			.with_style("fluent".to_string()),
+	)
+	.unwrap();
+
 	println!("cargo:rerun-if-changed=assets");
 
 	let out_dir = env::var("OUT_DIR").map_err(|e| {

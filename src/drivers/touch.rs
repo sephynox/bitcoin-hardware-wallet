@@ -42,6 +42,7 @@ extern "C" {
 }
 
 /// Safe wrapper for TouchScreen functionality
+#[derive(Clone)]
 pub struct TouchScreen;
 
 impl TouchScreen {
@@ -61,7 +62,7 @@ impl TouchScreen {
 
 	/// Checks if the touch screen is touched and returns the coordinates
 	/// Includes debounce logic to ensure touch is stable
-	pub fn touched(&self) -> Option<(i32, i32)> {
+	pub fn get_touch(&self) -> Option<(i32, i32)> {
 		// First check for touch
 		let mut initial_x = 0;
 		let mut initial_y = 0;
@@ -91,6 +92,17 @@ impl TouchScreen {
 
 		// Return the coordinates if both touches are detected
 		Some((second_x, second_y))
+	}
+
+	/// Checks if the touch screen is touched and updates the provided coordinates
+	/// This version is used by the Slint platform integration
+	pub fn touched(&self, x: &mut i32, y: &mut i32) -> bool {
+		if let Some((touch_x, touch_y)) = self.get_touch() {
+			*x = touch_x;
+			*y = touch_y;
+			return true;
+		}
+		false
 	}
 
 	/// Checks if the touch screen was released
@@ -182,8 +194,8 @@ impl TouchScreen {
 			if self.has_signal() {
 				log::debug!("Touch signal detected");
 
-				// The touched() method now includes debounce logic
-				if let Some((touch_x, touch_y)) = self.touched() {
+				// The get_touch() method now includes debounce logic
+				if let Some((touch_x, touch_y)) = self.get_touch() {
 					log::debug!(
 						"Touch coordinates: ({}, {})",
 						touch_x,

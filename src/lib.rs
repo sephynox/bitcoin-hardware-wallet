@@ -1,6 +1,9 @@
 mod drivers;
 pub mod utils;
 
+// Import the compiled Slint UI
+slint::include_modules!();
+
 use std::sync::{LazyLock, Mutex};
 
 use drivers::log::EmbeddedLogger;
@@ -110,6 +113,68 @@ extern "C" fn system_setup() {
 	// *CAMERA_INSTANCE.lock().expect("Failed to lock camera instance") = Some(camera);
 
 	log::info!("Initialization complete");
+
+	// Initialize and show the Slint UI
+	init_ui();
+}
+
+// Initialize and show the Slint UI
+pub fn init_ui() {
+	log::debug!("Starting init_ui()");
+	log::debug!("Acquiring LCD lock...");
+
+	// Get the LCD instance
+	let lcd_guard = LCD_INSTANCE.lock().expect("Failed to lock LCD");
+	let lcd = lcd_guard.as_ref().expect("LCD not initialized");
+
+	log::debug!("LCD lock acquired successfully");
+	log::debug!("Acquiring touch screen lock...");
+
+	// Get the touch screen instance
+	let touch_guard = TOUCH_INSTANCE.lock().expect("Failed to lock Touch");
+	let touch = touch_guard.as_ref().expect("Touch not initialized");
+
+	log::debug!("Touch screen lock acquired successfully");
+	log::debug!("Getting display dimensions...");
+
+	// Get the display dimensions
+	let width = lcd.get_width();
+	let height = lcd.get_height();
+
+	log::debug!("Display dimensions: {}x{}", width, height);
+	log::debug!("Initializing Slint UI with dimensions {}x{}", width, height);
+	log::debug!("Creating custom Slint platform...");
+
+	let platform = drivers::slint_platform::EspPlatform::new(lcd, touch);
+
+	log::debug!("Custom Slint platform created successfully");
+	log::debug!("Setting custom Slint platform...");
+
+	slint::platform::set_platform(Box::new(platform))
+		.expect("Failed to set platform");
+
+	log::debug!("Successfully created custom Slint platform");
+	log::debug!("Creating UI...");
+
+	// Use a match to handle errors more gracefully
+	match MainWindow::new() {
+		Ok(ui) => {
+			log::debug!("UI created successfully, waiting before running...");
+			std::thread::sleep(std::time::Duration::from_millis(500));
+			log::debug!("Running UI...");
+
+			// Run the UI with error handling
+			match ui.run() {
+				Ok(_) => log::debug!("UI ran successfully"),
+				Err(e) => {
+					log::error!("Failed to run UI: {:?}", e);
+				}
+			}
+		}
+		Err(e) => {
+			log::error!("Failed to create UI: {:?}", e);
+		}
+	}
 }
 
 #[no_mangle]

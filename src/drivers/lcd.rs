@@ -32,6 +32,7 @@ pub struct ImageHeader {
 }
 
 /// Safe wrapper for TFT functionality
+#[derive(Clone)]
 pub struct TFT;
 
 impl TFT {
@@ -183,9 +184,8 @@ impl TFT {
 			lcd_print_text(b"V0.1 ALPHA\0".as_ptr());
 		}
 
-		// Small delay to ensure text is visible
 		unsafe {
-			delay_ms(100);
+			delay_ms(5000);
 		}
 	}
 
@@ -228,6 +228,53 @@ impl TFT {
 
 		unsafe {
 			lcd_print_text(buffer.as_ptr());
+		}
+	}
+
+	/// Gets the width of the display
+	pub fn get_width(&self) -> u16 {
+		unsafe { lcd_get_width() as u16 }
+	}
+
+	/// Gets the height of the display
+	pub fn get_height(&self) -> u16 {
+		unsafe { lcd_get_height() as u16 }
+	}
+
+	/// Draws an RGB bitmap at the specified coordinates
+	pub fn draw_rgb_bitmap(
+		&self,
+		x: i16,
+		y: i16,
+		bitmap: &[u16],
+		width: i16,
+		height: i16,
+	) {
+		unsafe {
+			lcd_draw_rgb_bitmap(x, y, bitmap.as_ptr(), width, height);
+		}
+	}
+
+	/// Draws a rectangle outline at the specified coordinates
+	pub fn draw_rect(&self, x: i16, y: i16, w: i16, h: i16, color: u16) {
+		unsafe {
+			// Draw the horizontal lines
+			lcd_draw_line(x, y, x + w, y, color as u32);
+			lcd_draw_line(x, y + h, x + w, y + h, color as u32);
+
+			// Draw the vertical lines
+			lcd_draw_line(x, y, x, y + h, color as u32);
+			lcd_draw_line(x + w, y, x + w, y + h, color as u32);
+		}
+	}
+
+	/// Fills a rectangle at the specified coordinates
+	pub fn fill_rect(&self, x: i16, y: i16, w: i16, h: i16, color: u16) {
+		unsafe {
+			// Fill the rectangle with horizontal lines
+			for i in 0..h {
+				lcd_draw_line(x, y + i, x + w, y + i, color as u32);
+			}
 		}
 	}
 

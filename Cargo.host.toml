@@ -1,0 +1,11 @@
+[package]
+name = "alloy-wallet-host"
+edition = "2021"
+version = "0.1.0"
+
+[dependencies]
+slint = "1.10.0"
+
+[[bin]]
+name = "alloy-wallet-host"
+path = "src/main.rs"
