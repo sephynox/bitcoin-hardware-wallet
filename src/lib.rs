@@ -4,9 +4,9 @@ pub mod utils;
 
 use drivers::log::EmbeddedLogger;
 use log::LevelFilter;
-use std::sync::{Arc, Mutex};
 use std::thread;
 use ui::pin_login::PinLoginScreen;
+use ui::setup_wizard::SetupWizardScreen;
 
 extern "C" {
 	fn debug_println(level: u8, msg: *const u8);
@@ -105,7 +105,24 @@ extern "C" fn system_setup() {
 
 /// Determine if the user has completed the setup process
 pub fn is_setup_complete() -> bool {
-	true
+	// Initialize the SD card
+	let _sd_card = drivers::sd_card::SDCard::new();
+
+	// First, log that we're checking for the setup file
+	log::debug!("Checking if setup is complete...");
+
+	// Check if the .setup_completed file exists
+	let setup_complete =
+		drivers::sd_card::SDCard::file_exists(".setup_completed");
+
+	// Log the result
+	if setup_complete {
+		log::info!("Setup is complete. Found .setup_completed file.");
+	} else {
+		log::info!("Setup is not complete. .setup_completed file not found.");
+	}
+
+	setup_complete
 }
 
 /// Initialize and show the PIN login UI
@@ -128,7 +145,33 @@ pub fn init_ui() {
 			log::error!("PIN login failed or timed out");
 		}
 	} else {
-		log::debug!("Initializing setup wizard");
+		log::debug!("Initializing setup wizard in a separate thread");
+
+		// Spawn a new thread for the setup wizard
+		let handle = thread::spawn(|| {
+			// Create a new setup wizard screen
+			let mut setup_screen = SetupWizardScreen::new();
+
+			// Run the setup wizard
+			log::info!("Running setup wizard");
+			let setup_result = setup_screen.run();
+			log::debug!("Setup wizard completed");
+
+			// Return the setup result
+			return setup_result;
+		});
+
+		// Wait for the thread to complete
+		match handle.join() {
+			Ok(result) => {
+				log::debug!("Setup wizard thread completed successfully");
+				log::info!("Setup result: {:?}", result);
+				// Process the result if needed
+			}
+			Err(e) => {
+				log::error!("Setup wizard thread panicked: {:?}", e);
+			}
+		}
 	}
 }
 

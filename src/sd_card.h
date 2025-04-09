@@ -17,6 +17,9 @@ bool sd_open_file(const uint8_t *filename, uint8_t len);
 bool sd_read_bytes(uint8_t *buffer, size_t len);
 void sd_close_file();
 uint64_t sd_get_size();
+bool sd_file_exists(const uint8_t *filename, uint8_t len);
+bool sd_create_file(const uint8_t *filename, uint8_t len);
+bool sd_write_bytes(const uint8_t *buffer, size_t len);
 
 // External declarations
 extern File imageFile;

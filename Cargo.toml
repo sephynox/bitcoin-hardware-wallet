@@ -38,10 +38,13 @@ experimental = ["esp-idf-svc/experimental"]
 version = "0.4.27"
 default-features = false
 
-
 [dependencies.esp-idf-svc]
 version = "0.51.0"
 features = ["critical-section", "embassy-time-driver", "embassy-sync"]
+
+[dependencies.bdk_wallet]
+version = "1.2.0"
+features = ["all-keys", "bip39"]
 
 [build-dependencies.embuild]
 version = "0.33"

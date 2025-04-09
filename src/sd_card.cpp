@@ -4,6 +4,16 @@
 extern "C"
 {
     void debug_println(uint8_t level, const char *msg);
+
+    // SD card functions for Rust
+    bool setup_sd_card() { return init_sd_card(); }
+    bool sd_card_open_file(const uint8_t *filename, uint8_t len) { return sd_open_file(filename, len); }
+    bool sd_card_read_bytes(uint8_t *buffer, size_t len) { return sd_read_bytes(buffer, len); }
+    void sd_card_close_file() { sd_close_file(); }
+    uint64_t sd_card_get_size() { return sd_get_size(); }
+    bool sd_card_file_exists(const uint8_t *filename, uint8_t len) { return sd_file_exists(filename, len); }
+    bool sd_card_create_file(const uint8_t *filename, uint8_t len) { return sd_create_file(filename, len); }
+    bool sd_card_write_bytes(const uint8_t *buffer, size_t len) { return sd_write_bytes(buffer, len); }
 }
 
 // Global variables
@@ -129,4 +139,68 @@ void sd_close_file()
 uint64_t sd_get_size()
 {
     return SD.cardSize();
+}
+
+bool sd_file_exists(const uint8_t *filename, uint8_t len)
+{
+    char fname[256];
+    memcpy(fname, filename, len);
+    fname[len] = '\0';
+
+    debug_println(3, "Checking if file exists on SD card");
+
+    // Check if the file exists
+    bool exists = SD.exists(fname);
+
+    if (exists)
+    {
+        debug_println(3, "File exists");
+    }
+    else
+    {
+        debug_println(3, "File does not exist");
+    }
+
+    return exists;
+}
+
+bool sd_create_file(const uint8_t *filename, uint8_t len)
+{
+    char fname[256];
+    memcpy(fname, filename, len);
+    fname[len] = '\0';
+
+    debug_println(3, "Creating file on SD card");
+
+    // Open the file for writing (creates it if it doesn't exist)
+    imageFile = SD.open(fname, FILE_WRITE);
+
+    if (!imageFile)
+    {
+        debug_println(0, "Failed to create file");
+        return false;
+    }
+
+    debug_println(3, "File created successfully");
+    return true;
+}
+
+bool sd_write_bytes(const uint8_t *buffer, size_t len)
+{
+    if (!imageFile)
+    {
+        debug_println(0, "No file open for writing");
+        return false;
+    }
+
+    size_t bytesWritten = imageFile.write(buffer, len);
+
+    if (bytesWritten != len)
+    {
+        debug_println(0, "Failed to write all bytes");
+        return false;
+    }
+
+    debug_println(3, "Bytes written successfully");
+    return true;
 }

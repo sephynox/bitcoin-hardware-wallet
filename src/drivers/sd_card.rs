@@ -11,6 +11,9 @@ extern "C" {
 	fn sd_card_read_bytes(buffer: *mut u8, len: usize) -> bool;
 	fn sd_card_close_file();
 	fn sd_card_get_size() -> u64;
+	fn sd_card_file_exists(filename: *const u8, len: u8) -> bool;
+	fn sd_card_create_file(filename: *const u8, len: u8) -> bool;
+	fn sd_card_write_bytes(buffer: *const u8, len: usize) -> bool;
 }
 
 static SD_CARD_SETUP: AtomicBool = AtomicBool::new(false);
@@ -59,6 +62,38 @@ impl SDCard {
 	pub fn close_file() {
 		unsafe {
 			sd_card_close_file();
+		}
+	}
+
+	/// Checks if a file exists on the SD card
+	pub fn file_exists(filename: &str) -> bool {
+		unsafe { sd_card_file_exists(filename.as_ptr(), filename.len() as u8) }
+	}
+
+	/// Creates a new file on the SD card
+	pub fn create_file(filename: &str) -> bool {
+		unsafe { sd_card_create_file(filename.as_ptr(), filename.len() as u8) }
+	}
+
+	/// Writes bytes to the currently opened file
+	pub fn write_bytes(data: &[u8]) -> bool {
+		unsafe { sd_card_write_bytes(data.as_ptr(), data.len()) }
+	}
+
+	/// Creates the .setup_completed file to indicate that setup is complete
+	pub fn mark_setup_complete() -> bool {
+		// Create the .setup_completed file
+		if Self::create_file(".setup_completed") {
+			// Write a simple message to the file
+			let data = "Setup completed successfully";
+			let result = Self::write_bytes(data.as_bytes());
+
+			// Close the file
+			Self::close_file();
+
+			result
+		} else {
+			false
 		}
 	}
 }
