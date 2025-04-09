@@ -19,6 +19,7 @@ extern "C" {
 	) -> bool;
 	fn touch_screen_get_x() -> i32;
 	fn touch_screen_get_y() -> i32;
+	fn touch_is_in_progress() -> bool;
 
 	// LCD functions needed for touch test
 	fn lcd_draw_button(
@@ -127,6 +128,11 @@ impl TouchScreen {
 	/// Gets the last touch Y coordinate
 	pub fn get_y(&self) -> i32 {
 		unsafe { touch_screen_get_y() }
+	}
+
+	/// Checks if touch detection is currently in progress
+	pub fn is_in_progress(&self) -> bool {
+		unsafe { touch_is_in_progress() }
 	}
 
 	/// Runs a touch screen test

@@ -310,19 +310,29 @@ impl TFT {
 				self.draw_pixel(i, 10, WHITE);
 				self.draw_pixel(i, 11, RED);
 				self.draw_pixel(i, 12, GREEN);
-				unsafe { delay_ms(10); }
+				unsafe {
+					delay_ms(10);
+				}
 			}
 
 			// Test 2: Screen fills
 			log::debug!("Test 2: Screen fills");
 			self.fill_screen(BLACK);
-			unsafe { delay_ms(500); }
+			unsafe {
+				delay_ms(500);
+			}
 			self.fill_screen(NAVY);
-			unsafe { delay_ms(500); }
+			unsafe {
+				delay_ms(500);
+			}
 			self.fill_screen(GREEN);
-			unsafe { delay_ms(500); }
+			unsafe {
+				delay_ms(500);
+			}
 			self.fill_screen(BLUE);
-			unsafe { delay_ms(500); }
+			unsafe {
+				delay_ms(500);
+			}
 			self.fill_screen(BLACK);
 
 			// Test 3: Basic shapes
@@ -331,7 +341,9 @@ impl TFT {
 			self.fill_rect(70, 10, 50, 50, RED);
 			self.draw_circle(160, 35, 25, GREEN);
 			self.fill_circle(220, 35, 25, BLUE);
-			unsafe { delay_ms(1000); }
+			unsafe {
+				delay_ms(1000);
+			}
 
 			// Test 4: Text rendering
 			log::debug!("Test 4: Text rendering");
@@ -342,7 +354,9 @@ impl TFT {
 			self.set_text_color(YELLOW);
 			self.set_cursor(10, 110);
 			self.print_text("Display Test");
-			unsafe { delay_ms(1000); }
+			unsafe {
+				delay_ms(1000);
+			}
 
 			// Test 5: Lines and rectangles
 			log::debug!("Test 5: Lines and rectangles");
@@ -358,7 +372,9 @@ impl TFT {
 				self.draw_line(0, i * 20, 240, i * 20 + 10, color);
 				self.draw_rect(10 + i * 20, 150, 30, 30, color);
 			}
-			unsafe { delay_ms(1000); }
+			unsafe {
+				delay_ms(1000);
+			}
 
 			// Test 6: Circles
 			log::debug!("Test 6: Circles");
@@ -374,7 +390,9 @@ impl TFT {
 				self.draw_circle(120, 120, 20 + i * 15, color);
 				self.fill_circle(240, 120, 10 + i * 10, color);
 			}
-			unsafe { delay_ms(1000); }
+			unsafe {
+				delay_ms(1000);
+			}
 
 			// Final screen
 			self.fill_screen(BLACK);
@@ -382,7 +400,9 @@ impl TFT {
 			self.set_text_color(GREEN);
 			self.set_cursor(50, 100);
 			self.print_text("Test Complete");
-			unsafe { delay_ms(1000); }
+			unsafe {
+				delay_ms(1000);
+			}
 		});
 
 		log::info!("Display test completed successfully");
@@ -499,12 +519,23 @@ impl TFT {
 
 	/// Execute a drawing operation with proper LCD state management
 	/// Uses the LGFX beginTransaction and endTransaction methods
+	/// Uses a static transaction to prevent concurrent access
 	pub fn draw_transaction<F>(callback: F)
 	where
 		F: FnOnce(),
 	{
-		// Execute the callback directly
+		// Use a static variable to track if a transaction is in progress
+		static mut TRANSACTION_IN_PROGRESS: bool = false;
+
 		unsafe {
+			// If a transaction is already in progress, just return
+			if TRANSACTION_IN_PROGRESS {
+				return;
+			}
+
+			// Set the transaction flag
+			TRANSACTION_IN_PROGRESS = true;
+
 			// Start a transaction using beginTransaction
 			lcd_begin_transaction();
 
@@ -513,6 +544,9 @@ impl TFT {
 
 			// End the transaction using endTransaction
 			lcd_end_transaction();
+
+			// Clear the transaction flag
+			TRANSACTION_IN_PROGRESS = false;
 		}
 	}
 }

@@ -4,6 +4,8 @@ pub mod utils;
 
 use drivers::log::EmbeddedLogger;
 use log::LevelFilter;
+use std::sync::{Arc, Mutex};
+use std::thread;
 use ui::pin_login::PinLoginScreen;
 
 extern "C" {
@@ -138,7 +140,12 @@ pub extern "C" fn system_loop() -> i32 {
 	}
 
 	// Initialize UI
-	init_ui();
+	let handle = thread::spawn(|| {
+		init_ui();
+	});
+
+	// Wait for the UI thread to finish
+	handle.join().unwrap();
 
 	// Return 0 for success
 	0

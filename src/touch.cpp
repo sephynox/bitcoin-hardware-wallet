@@ -25,6 +25,9 @@ int touch_last_x = 0, touch_last_y = 0;
 static bool was_touched = false;
 static uint32_t last_touch_time = 0;
 
+// Static flag to track if touch detection is in progress
+static bool touch_in_progress = false;
+
 // Initialize touch screen
 void touch_init()
 {
@@ -63,6 +66,9 @@ void touch_init()
 // Check if touch has signal
 bool touch_has_signal()
 {
+    // Set the touch in progress flag to prevent drawing operations
+    touch_in_progress = true;
+
     // Check if the touch screen is currently being touched
     int x = 0, y = 0;
     bool touched = false;
@@ -86,6 +92,9 @@ bool touch_has_signal()
         // Touch detected but coordinates are out of bounds
         touched = false;
     }
+
+    // Clear the touch in progress flag
+    touch_in_progress = false;
 
     // Return true if we have a valid touch or if we had a recent touch
     return touched || (was_touched && (millis() - last_touch_time < 100));
@@ -210,9 +219,18 @@ extern "C" int touch_get_last_y()
     return touch_last_y;
 }
 
+// Check if touch is currently in progress
+extern "C" bool touch_is_in_progress()
+{
+    return touch_in_progress;
+}
+
 // Get touch with coordinates
 bool touch_get_point(int *x, int *y)
 {
+    // Set the touch in progress flag to prevent drawing operations
+    touch_in_progress = true;
+
     // Check if the touch screen is currently being touched
     bool touched = false;
     int temp_x = 0, temp_y = 0;
@@ -239,13 +257,19 @@ bool touch_get_point(int *x, int *y)
 
         // No debug output to avoid text appearing on screen
 
+        // Clear the touch in progress flag
+        touch_in_progress = false;
         return true;
     }
     else if (touched)
     {
         // Touch detected but coordinates are out of bounds
+        touch_in_progress = false;
         return false;
     }
+
+    // Clear the touch in progress flag
+    touch_in_progress = false;
 
     return false;
 }
