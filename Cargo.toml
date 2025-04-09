@@ -7,7 +7,7 @@ build = "build.rs"
 [lib]
 path = "src/lib.rs"
 name = "bitcoin_hardware_wallet"
-crate-type = ["staticlib", "rlib"]
+crate-type = ["staticlib"]
 
 [[bin]]
 name = "bitcoin-wallet-host"

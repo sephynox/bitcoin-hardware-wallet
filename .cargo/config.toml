@@ -2,15 +2,20 @@
 target = "xtensa-esp32s3-espidf"
 
 [target.xtensa-esp32s3-espidf]
+linker = "xtensa-esp32s3-elf-gcc"
 rustflags = [
+    "-C",
+    "linker-flavor=gcc",
+    "-C",
+    "link-arg=-mlongcalls",
     "-C",
     "link-arg=-Tlink.x",
     "-C",
-    "target-cpu=esp32",
+    "target-cpu=esp32s3",
     "-C",
     "opt-level=s",
     "-C",
-    "link-arg=-mfloat-abi=soft",
+    "link-arg=-mfloat-abi=hard",
     "-C",
     "debuginfo=2",
     "--cfg",
