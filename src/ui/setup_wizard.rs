@@ -5,23 +5,19 @@
 use crate::drivers::lcd::TFT;
 use crate::drivers::touch::TouchScreen;
 
-/// Button dimensions and positions
-const BUTTON_WIDTH: i16 = 240;
-const BUTTON_HEIGHT: i16 = 60;
-const BUTTON_SPACING: i16 = 30;
-const BUTTON_START_X: i16 = 120; // Centered for 480px width display
-const BUTTON_START_Y: i16 = 300;
+/// Common UI constants
+mod constants {
+	// Colors
+	pub const COLOR_BACKGROUND: u16 = 0x0000; // Black
+	pub const COLOR_BUTTON: u16 = 0x18E3; // Dark blue
+	pub const COLOR_BUTTON_PRESSED: u16 = 0x3186; // Light blue
+	pub const COLOR_BUTTON_TEXT: u16 = 0xFFFF; // White
+	pub const COLOR_TITLE: u16 = 0xFFFF; // White
 
-/// Title position
-const TITLE_X: i16 = 80;
-const TITLE_Y: i16 = 150;
-
-/// Colors
-const COLOR_BACKGROUND: u16 = 0x0000; // Black
-const COLOR_BUTTON: u16 = 0x18E3; // Dark blue
-const COLOR_BUTTON_PRESSED: u16 = 0x3186; // Light blue
-const COLOR_BUTTON_TEXT: u16 = 0xFFFF; // White
-const COLOR_TITLE: u16 = 0xFFFF; // White
+	// Screen dimensions
+	pub const SCREEN_WIDTH: i16 = 480;
+	pub const SCREEN_HEIGHT: i16 = 800;
+}
 
 /// Result of the setup wizard
 #[derive(Debug, Clone, Copy)]
@@ -31,25 +27,33 @@ pub enum SetupResult {
 	Cancelled,
 }
 
-/// Setup Wizard Screen
-pub struct SetupWizardScreen {
+/// Word Count Selector Screen
+pub struct WordCountSelector {
 	lcd: TFT,
 	touch: TouchScreen,
 }
 
-impl SetupWizardScreen {
-	/// Creates a new setup wizard screen
-	pub fn new() -> Self {
-		Self {
-			lcd: TFT::new(),
-			touch: TouchScreen::new(),
-		}
+impl WordCountSelector {
+	/// Button dimensions and positions
+	const BUTTON_WIDTH: i16 = 240;
+	const BUTTON_HEIGHT: i16 = 60;
+	const BUTTON_SPACING: i16 = 30;
+	const BUTTON_START_X: i16 = 120; // Centered for 480px width display
+	const BUTTON_START_Y: i16 = 300;
+
+	/// Title position
+	const TITLE_X: i16 = 80;
+	const TITLE_Y: i16 = 150;
+
+	/// Creates a new word count selector screen
+	pub fn new(lcd: TFT, touch: TouchScreen) -> Self {
+		Self { lcd, touch }
 	}
 
-	/// Runs the setup wizard and returns the result
+	/// Runs the word count selector and returns the result
 	pub fn run(&mut self) -> SetupResult {
 		// Initialize the screen
-		self.init_screen();
+		self.draw();
 
 		// Main loop
 		loop {
@@ -86,16 +90,15 @@ impl SetupWizardScreen {
 		}
 	}
 
-	/// Initialize the screen
-	fn init_screen(&mut self) {
-		// Clear the screen
+	/// Draw the word count selector screen
+	fn draw(&mut self) {
 		TFT::draw_transaction(|| {
-			self.lcd.fill_screen(COLOR_BACKGROUND);
+			self.lcd.fill_screen(constants::COLOR_BACKGROUND);
 
 			// Draw the title
-			self.lcd.set_text_color(COLOR_TITLE);
+			self.lcd.set_text_color(constants::COLOR_TITLE);
 			self.lcd.set_text_size(3);
-			self.lcd.set_cursor(TITLE_X as u16, TITLE_Y as u16);
+			self.lcd.set_cursor(Self::TITLE_X as u16, Self::TITLE_Y as u16);
 			self.lcd.print_text("Create New Wallet");
 
 			// Draw the buttons
@@ -106,34 +109,35 @@ impl SetupWizardScreen {
 
 	/// Draw a button
 	fn draw_button(&mut self, button_index: u8, pressed: bool) {
-		let button_y = BUTTON_START_Y
-			+ (button_index as i16) * (BUTTON_HEIGHT + BUTTON_SPACING);
+		let button_y = Self::BUTTON_START_Y
+			+ (button_index as i16)
+				* (Self::BUTTON_HEIGHT + Self::BUTTON_SPACING);
 		let button_color = if pressed {
-			COLOR_BUTTON_PRESSED
+			constants::COLOR_BUTTON_PRESSED
 		} else {
-			COLOR_BUTTON
+			constants::COLOR_BUTTON
 		};
 
-		// Draw the button background (using fill_rect since fill_rounded_rect is not available)
+		// Draw the button background
 		self.lcd.fill_rect(
-			BUTTON_START_X,
+			Self::BUTTON_START_X,
 			button_y,
-			BUTTON_WIDTH,
-			BUTTON_HEIGHT,
+			Self::BUTTON_WIDTH,
+			Self::BUTTON_HEIGHT,
 			button_color,
 		);
 
 		// Draw a border around the button
 		self.lcd.draw_rect(
-			BUTTON_START_X,
+			Self::BUTTON_START_X,
 			button_y,
-			BUTTON_WIDTH,
-			BUTTON_HEIGHT,
-			COLOR_BUTTON_TEXT,
+			Self::BUTTON_WIDTH,
+			Self::BUTTON_HEIGHT,
+			constants::COLOR_BUTTON_TEXT,
 		);
 
 		// Draw the button text
-		self.lcd.set_text_color(COLOR_BUTTON_TEXT);
+		self.lcd.set_text_color(constants::COLOR_BUTTON_TEXT);
 		self.lcd.set_text_size(2);
 
 		let text = match button_index {
@@ -144,8 +148,9 @@ impl SetupWizardScreen {
 
 		// Center the text in the button
 		let text_width = text.len() as i16 * 12; // Approximate width of text
-		let text_x = BUTTON_START_X + (BUTTON_WIDTH - text_width) / 2;
-		let text_y = button_y + (BUTTON_HEIGHT - 16) / 2; // 16 is approximate height of text
+		let text_x =
+			Self::BUTTON_START_X + (Self::BUTTON_WIDTH - text_width) / 2;
+		let text_y = button_y + (Self::BUTTON_HEIGHT - 16) / 2; // 16 is approximate height of text
 
 		self.lcd.set_cursor(text_x as u16, text_y as u16);
 		self.lcd.print_text(text);
@@ -158,16 +163,59 @@ impl SetupWizardScreen {
 		touch_x: i32,
 		touch_y: i32,
 	) -> bool {
-		let button_y = BUTTON_START_Y
-			+ (button_index as i16) * (BUTTON_HEIGHT + BUTTON_SPACING);
+		let button_y = Self::BUTTON_START_Y
+			+ (button_index as i16)
+				* (Self::BUTTON_HEIGHT + Self::BUTTON_SPACING);
 
 		self.touch.is_button_pressed(
-			BUTTON_START_X as i32,
+			Self::BUTTON_START_X as i32,
 			button_y as i32,
-			BUTTON_WIDTH as i32,
-			BUTTON_HEIGHT as i32,
+			Self::BUTTON_WIDTH as i32,
+			Self::BUTTON_HEIGHT as i32,
 			touch_x,
 			touch_y,
 		)
+	}
+}
+
+/// Setup Wizard Screen - Main orchestrator for the setup process
+pub struct SetupWizardScreen {
+	lcd: TFT,
+	touch: TouchScreen,
+}
+
+impl SetupWizardScreen {
+	/// Creates a new setup wizard screen
+	pub fn new() -> Self {
+		Self {
+			lcd: TFT::new(),
+			touch: TouchScreen::new(),
+		}
+	}
+
+	/// Runs the setup wizard and returns the result
+	pub fn run(&mut self) -> SetupResult {
+		// Show the word count selector screen
+		let mut word_selector =
+			WordCountSelector::new(self.lcd.clone(), self.touch.clone());
+		let result = word_selector.run();
+
+		// Process the result
+		match result {
+			SetupResult::Words24 => {
+				// TODO: Implement 24-word seed phrase generation screen
+				log::info!("Selected 24-word seed phrase");
+			}
+			SetupResult::Words12 => {
+				// TODO: Implement 12-word seed phrase generation screen
+				log::info!("Selected 12-word seed phrase");
+			}
+			SetupResult::Cancelled => {
+				log::info!("Setup cancelled");
+			}
+		}
+
+		// Return the result
+		result
 	}
 }
