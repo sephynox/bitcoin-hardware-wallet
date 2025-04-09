@@ -1,10 +1,10 @@
 mod drivers;
-pub mod utils;
 pub mod ui;
+pub mod utils;
 
 use drivers::log::EmbeddedLogger;
-use ui::pin_login::PinLoginScreen;
 use log::LevelFilter;
+use ui::pin_login::PinLoginScreen;
 
 extern "C" {
 	fn debug_println(level: u8, msg: *const u8);
@@ -26,7 +26,7 @@ pub const DEBUG_MODE: bool = true;
 #[cfg(not(debug_assertions))]
 pub const DEBUG_MODE: bool = false;
 
-pub const RUN_DIAGNOSTICS: bool = true;
+pub const RUN_DIAGNOSTICS: bool = false;
 
 /// Logger implementation for Arduino
 static LOGGER: EmbeddedLogger = EmbeddedLogger;
