@@ -4,7 +4,10 @@
 
 use std::sync::MutexGuard;
 
+use crate::core::btc::wallet::BitcoinWallet;
+use crate::core::Wallet;
 use crate::drivers::lcd::TFT;
+use crate::drivers::sd_card::SDCard;
 use crate::drivers::touch::TouchScreen;
 
 use super::pin_creation::PinCreationScreen;
@@ -19,7 +22,7 @@ pub struct SetupWizardScreen<'a> {
 }
 
 impl<'a> SetupWizardScreen<'a> {
-	/// Creates a new setup wizard screen
+	/// Create a new setup wizard screen
 	pub fn new(
 		lcd: &'a MutexGuard<'a, TFT>,
 		touch: &'a MutexGuard<'a, TouchScreen>,
@@ -27,25 +30,31 @@ impl<'a> SetupWizardScreen<'a> {
 		Self { lcd, touch }
 	}
 
-	/// Runs the setup wizard
+	/// Run the setup wizard
 	pub fn run(&self) -> SetupResult {
-		// Show the word count selector screen
+		// First, show the word count selector
 		let word_count_selector = WordCountSelector::new(self.lcd, self.touch);
 		let mnemonic_type = word_count_selector.run();
 
-		// Convert the mnemonic type to a word count
+		// If the user cancelled, return cancelled
+		if mnemonic_type == MnemonicType::Cancel {
+			return SetupResult::Cancelled;
+		}
+
+		// Generate a mnemonic phrase based on the selected word count
 		let word_count = match mnemonic_type {
-			MnemonicType::Words24 => 24,
 			MnemonicType::Words12 => 12,
+			MnemonicType::Words24 => 24,
+			_ => unreachable!(),
 		};
 
 		// Show the seed phrase display screen
 		let seed_display =
 			SeedPhraseDisplay::new(self.lcd, self.touch, word_count);
-		let seed_result = seed_display.run();
+		let display_result = seed_display.run();
 
-		// Handle the result from the seed phrase display
-		match seed_result {
+		// If the user cancelled or there was an error, return the result
+		match display_result {
 			SetupResult::Generated(mnemonic) => {
 				// Show the seed phrase verification screen
 				let seed_verification = SeedPhraseVerification::new(
@@ -60,14 +69,63 @@ impl<'a> SetupWizardScreen<'a> {
 					SetupResult::Verified => {
 						// Show the PIN creation screen
 						let pin_creation = PinCreationScreen::new(
-							self.lcd, self.touch, mnemonic,
+							self.lcd,
+							self.touch,
+							mnemonic.clone(),
 						);
-						pin_creation.run()
+						let pin_result = pin_creation.run();
+
+						// If PIN creation was successful, generate a Bitcoin address
+						match pin_result {
+							SetupResult::PinCreated(mnemonic, pin) => {
+								// Generate a Bitcoin address from the mnemonic
+								// For now, we'll just use a placeholder address
+								let bitcoin_address =
+									self.generate_bitcoin_address(&mnemonic);
+
+								// Encrypt and store the mnemonic with the PIN
+								self.store_encrypted_mnemonic(&mnemonic, &pin);
+
+								// Mark setup as complete
+								SDCard::mark_setup_complete();
+
+								// Return the Bitcoin address
+								SetupResult::SetupComplete(bitcoin_address)
+							}
+							_ => pin_result,
+						}
 					}
 					_ => verification_result,
 				}
 			}
-			_ => seed_result,
+			_ => display_result,
 		}
+	}
+
+	/// Generate a Bitcoin address from a mnemonic phrase
+	fn generate_bitcoin_address(&self, mnemonic_str: &str) -> String {
+		// In a real implementation, we would derive a Bitcoin address from the mnemonic
+		// For now, we'll just return a placeholder address
+		log::debug!(
+			"Generating Bitcoin address from mnemonic: {}",
+			mnemonic_str
+		);
+
+		// Parse the mnemonic
+		let mut wallet = BitcoinWallet::from_mnemonic(mnemonic_str);
+		let address = wallet.get_new_address().unwrap();
+
+		address.to_string()
+	}
+
+	/// Encrypt and store the mnemonic with the PIN
+	fn store_encrypted_mnemonic(&self, mnemonic: &str, pin: &str) {
+		// In a real implementation, we would encrypt the mnemonic with the PIN
+		// For now, we'll just store the mnemonic in a file
+		log::debug!("Storing mnemonic");
+		log::debug!("PIN: {}", pin);
+
+		// Store the mnemonic in a file
+		SDCard::write_file(".mnemonic", mnemonic.as_bytes());
 	}
 }

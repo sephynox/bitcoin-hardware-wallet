@@ -18,6 +18,7 @@ pub enum SetupResult {
 	Generated(String),
 	Verified,
 	PinCreated(String, String), // (mnemonic, pin)
+	SetupComplete(String),      // Bitcoin address
 	Cancelled,
 }
 

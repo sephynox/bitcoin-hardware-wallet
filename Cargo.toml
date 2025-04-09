@@ -9,9 +9,7 @@ path = "src/lib.rs"
 name = "bitcoin_hardware_wallet"
 crate-type = ["staticlib"]
 
-[[bin]]
-name = "bitcoin-wallet-host"
-path = "src/main.rs"
+# Binary target removed as we only need the library
 
 [profile.dev]
 # Use panic_abort to match .cargo/config.toml
@@ -64,7 +62,10 @@ version = "1.4.0"
 
 [dependencies.bdk_wallet]
 version = "1.2.0"
-features = ["keys-bip39"]
+features = ["all-keys"]
+
+[dependencies.hex]
+version = "0.4.3"
 
 [build-dependencies.embuild]
 version = "0.33"
