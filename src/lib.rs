@@ -99,29 +99,34 @@ extern "C" fn system_setup() {
 	tft.boot_animation();
 
 	log::info!("Initialization complete");
-
-	// Initialize and show the PIN login UI
-	init_ui();
 }
 
-// Initialize and show the PIN login UI
+/// Determine if the user has completed the setup process
+pub fn is_setup_complete() -> bool {
+	true
+}
+
+/// Initialize and show the PIN login UI
 pub fn init_ui() {
-	log::debug!("Initializing PIN login screen");
+	if is_setup_complete() {
+		log::debug!("Initializing PIN login screen");
 
-	// Create a new PIN login screen
-	let mut pin_screen = PinLoginScreen::new();
+		// Create a new PIN login screen
+		let mut pin_screen = PinLoginScreen::new();
 
-	// Run the PIN login screen directly
-	log::debug!("Running PIN login screen");
-	let pin_result = pin_screen.run();
-	log::debug!("PIN login screen completed");
+		// Run the PIN login screen directly
+		log::info!("Running PIN login screen");
+		let pin_result = pin_screen.run();
+		log::debug!("PIN login screen completed");
 
-	// Check if PIN login was successful
-	if let Some(pin) = pin_result {
-		log::info!("PIN entered: {}", pin);
-		// TODO: Validate PIN and proceed to main wallet UI
+		// Check if PIN login was successful
+		if let Some(pin) = pin_result {
+			log::info!("PIN entered: {}", pin);
+		} else {
+			log::error!("PIN login failed or timed out");
+		}
 	} else {
-		log::error!("PIN login failed or timed out");
+		log::debug!("Initializing setup wizard");
 	}
 }
 
@@ -132,10 +137,8 @@ pub extern "C" fn system_loop() -> i32 {
 		esp_twdt_reset();
 	}
 
-	unsafe {
-		log::debug!("Running system loop");
-		delay_ms(1000);
-	}
+	// Initialize UI
+	init_ui();
 
 	// Return 0 for success
 	0

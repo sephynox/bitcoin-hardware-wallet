@@ -167,9 +167,33 @@ bool touch_released()
 // Check if a button is pressed
 extern "C" bool touch_is_button_pressed(int x, int y, int w, int h, int touch_x, int touch_y)
 {
-    // Check if touch coordinates are within button bounds
-    // Add a small margin to make it more strict
-    bool is_pressed = (touch_x >= x + 5 && touch_x <= x + w - 5 && touch_y >= y + 5 && touch_y <= y + h - 5);
+    // Apply calibration offsets to compensate for touch misalignment
+    // Adjust these values based on testing
+    int offset_x = 25; // Positive value shifts touch detection right
+    int offset_y = 25; // Positive value shifts touch detection up
+
+    // Apply the offsets to the touch coordinates
+    int adjusted_touch_x = touch_x + offset_x;
+    int adjusted_touch_y = touch_y + offset_y;
+
+    // Reduce the touch area to 2/3 the size of the button
+    // Calculate the center of the button
+    int center_x = x + w / 2;
+    int center_y = y + h / 2;
+
+    // Calculate the reduced dimensions (5/6 of original)
+    int reduced_w = w * 5 / 6;
+    int reduced_h = h * 5 / 6;
+
+    // Calculate the top-left corner of the reduced area
+    int reduced_x = center_x - reduced_w / 2;
+    int reduced_y = center_y - reduced_h / 2;
+
+    // Check if the adjusted touch point is within the reduced area
+    bool is_pressed = (adjusted_touch_x >= reduced_x &&
+                       adjusted_touch_x <= reduced_x + reduced_w &&
+                       adjusted_touch_y >= reduced_y &&
+                       adjusted_touch_y <= reduced_y + reduced_h);
 
     return is_pressed;
 }

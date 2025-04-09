@@ -29,7 +29,7 @@ const COLOR_PIN_DOT: u16 = 0xFFFF; // White
 const COLOR_TITLE: u16 = 0xFFFF; // White
 
 /// Maximum PIN length
-const MAX_PIN_LENGTH: usize = 6;
+const MAX_PIN_LENGTH: usize = 8;
 
 // No timeout for PIN login
 
@@ -54,9 +54,6 @@ impl PinLoginScreen {
 
 	/// Run the PIN login screen
 	pub fn run(&mut self) -> Option<String> {
-		// Minimal logging to prevent screen corruption
-		log::info!("Starting PIN login screen");
-
 		// Draw the initial UI
 		self.draw_ui();
 
@@ -97,11 +94,38 @@ impl PinLoginScreen {
 						) {
 							// Only log and process if this is a new button press
 							if self.button_pressed != Some(digit) {
-								log::debug!("Button {} pressed", digit);
 								self.button_pressed = Some(digit);
 								button_to_update = Some(digit);
 								button_pressed_state = true;
 								need_to_update_button = true;
+
+								// Process the button press
+								match digit {
+									0..=9 => {
+										// Add digit to PIN if not at max length
+										if self.pin.len() < MAX_PIN_LENGTH {
+											self.pin
+												.push_str(&digit.to_string());
+
+											need_to_update_pin = true;
+										}
+									}
+									10 => {
+										// Delete last digit from PIN
+										if !self.pin.is_empty() {
+											self.pin.pop();
+
+											need_to_update_pin = true;
+										}
+									}
+									11 => {
+										// Enter button - return the PIN if not empty
+										if !self.pin.is_empty() {
+											return Some(self.pin.clone());
+										}
+									}
+									_ => {}
+								}
 							}
 							break;
 						}
