@@ -29,13 +29,13 @@ impl Camera {
 	///
 	/// This function streams the camera feed to the LCD display for testing purposes.
 	pub fn test_camera(&self) {
-		log::info!("Testing camera...");
+		log::debug!("Testing camera...");
 
 		// Stream camera to display for 5 seconds
 		let success = unsafe { camera_stream_to_lcd(5000) };
 
 		if success {
-			log::info!("Camera test completed successfully");
+			log::debug!("Camera test completed successfully");
 		} else {
 			log::error!("Camera test failed");
 		}

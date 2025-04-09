@@ -2,8 +2,11 @@
 //!
 //! This module provides a PIN login screen for the Bitcoin Hardware Wallet.
 
+use std::sync::MutexGuard;
+
 use crate::drivers::lcd::TFT;
 use crate::drivers::touch::TouchScreen;
+use crate::{LCD, TOUCH};
 
 /// Button dimensions and positions
 const BUTTON_RADIUS: i16 = 40;
@@ -34,19 +37,19 @@ const MAX_PIN_LENGTH: usize = 8;
 // No timeout for PIN login
 
 /// PIN Login Screen
-pub struct PinLoginScreen {
-	lcd: TFT,
-	touch: TouchScreen,
+pub struct PinLoginScreen<'a> {
+	lcd: MutexGuard<'a, TFT>,
+	touch: MutexGuard<'a, TouchScreen>,
 	pin: String,
 	button_pressed: Option<u8>,
 }
 
-impl PinLoginScreen {
+impl<'a> PinLoginScreen<'a> {
 	/// Create a new PIN login screen
 	pub fn new() -> Self {
 		Self {
-			lcd: TFT::new(),
-			touch: TouchScreen::new(),
+			lcd: LCD.lock().unwrap(),
+			touch: TOUCH.lock().unwrap(),
 			pin: String::new(),
 			button_pressed: None,
 		}

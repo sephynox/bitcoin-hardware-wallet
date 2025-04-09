@@ -19,6 +19,7 @@ extern "C" {
 static SD_CARD_SETUP: AtomicBool = AtomicBool::new(false);
 
 /// Safe wrapper for SD Card functionality
+#[derive(Clone)]
 pub struct SDCard;
 
 impl SDCard {
@@ -38,14 +39,14 @@ impl SDCard {
 	}
 
 	pub fn test_sd_card(&self) {
-		log::info!("Testing SD card...");
+		log::debug!("Testing SD card...");
 		log::debug!("Attempting to get SD card size...");
 
 		// Get card info
 		let card_size = unsafe { sd_card_get_size() } / (1024 * 1024);
 
-		log::info!("SD Size: {}MB", card_size);
-		log::info!("SD Card initialization complete");
+		log::debug!("SD Size: {}MB", card_size);
+		log::debug!("SD Card initialization complete");
 	}
 
 	/// Opens a file on the SD card for reading

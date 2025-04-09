@@ -116,9 +116,6 @@ extern "C"
 
 void driver_setup_lcd()
 {
-    debug_println(2, "Starting display initialization with LGFX...");
-    debug_println(2, "Initializing display...");
-
     // Initialize with more detailed error checking
     if (!lcd.begin())
     {
@@ -152,8 +149,6 @@ void driver_setup_lcd()
 
     // Set rotation to vertical
     lcd.setRotation(1);
-
-    debug_println(2, "Display initialization complete");
 }
 
 // Convert color values to the format expected by the display

@@ -59,7 +59,7 @@ impl FlashLED {
 
 	/// Runs a test of the flash LED functionality
 	pub fn test_flash(&self) {
-		log::info!("Testing flash LED...");
+		log::debug!("Testing flash LED...");
 		log::debug!("Turning on LED...");
 
 		// Turn on the LED
@@ -89,6 +89,6 @@ impl FlashLED {
 		self.pulse(1000);
 
 		log::debug!("LED pulse complete");
-		log::info!("Flash LED test complete");
+		log::debug!("Flash LED test complete");
 	}
 }

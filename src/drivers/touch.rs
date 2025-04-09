@@ -146,7 +146,7 @@ impl TouchScreen {
 		}
 
 		// Now safe to log since we've disabled debug output to LCD
-		log::info!("Testing touch screen...");
+		log::debug!("Testing touch screen...");
 
 		// Test button parameters
 		let button_x = 150;

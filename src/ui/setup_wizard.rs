@@ -2,11 +2,13 @@
 //!
 //! This module provides a setup wizard for the Bitcoin Hardware Wallet.
 
+use std::sync::MutexGuard;
+
 use crate::drivers::lcd::TFT;
 use crate::drivers::random;
 use crate::drivers::touch::TouchScreen;
-use bdk_wallet::keys::bip39::Mnemonic;
 
+use bdk_wallet::keys::bip39::Mnemonic;
 /// Common UI constants
 mod constants {
 	// Colors
@@ -26,12 +28,12 @@ pub enum SetupResult {
 }
 
 /// Word Count Selector Screen
-pub struct WordCountSelector {
-	lcd: TFT,
-	touch: TouchScreen,
+pub struct WordCountSelector<'a> {
+	lcd: &'a MutexGuard<'a, TFT>,
+	touch: &'a MutexGuard<'a, TouchScreen>,
 }
 
-impl WordCountSelector {
+impl<'a> WordCountSelector<'a> {
 	/// Button dimensions and positions
 	const BUTTON_WIDTH: i16 = 240;
 	const BUTTON_HEIGHT: i16 = 60;
@@ -44,12 +46,15 @@ impl WordCountSelector {
 	const TITLE_Y: i16 = 150;
 
 	/// Creates a new word count selector screen
-	pub fn new(lcd: TFT, touch: TouchScreen) -> Self {
+	pub fn new(
+		lcd: &'a MutexGuard<'a, TFT>,
+		touch: &'a MutexGuard<'a, TouchScreen>,
+	) -> Self {
 		Self { lcd, touch }
 	}
 
 	/// Runs the word count selector and returns the result
-	pub fn run(&mut self) -> SetupResult {
+	pub fn run(&self) -> SetupResult {
 		// Initialize the screen
 		self.draw();
 
@@ -89,7 +94,7 @@ impl WordCountSelector {
 	}
 
 	/// Draw the word count selector screen
-	fn draw(&mut self) {
+	fn draw(&self) {
 		TFT::draw_transaction(|| {
 			self.lcd.fill_screen(constants::COLOR_BACKGROUND);
 
@@ -106,7 +111,7 @@ impl WordCountSelector {
 	}
 
 	/// Draw a button
-	fn draw_button(&mut self, button_index: u8, pressed: bool) {
+	fn draw_button(&self, button_index: u8, pressed: bool) {
 		let button_y = Self::BUTTON_START_Y
 			+ (button_index as i16)
 				* (Self::BUTTON_HEIGHT + Self::BUTTON_SPACING);
@@ -177,14 +182,14 @@ impl WordCountSelector {
 }
 
 /// Seed Phrase Display Screen
-pub struct SeedPhraseDisplay {
-	lcd: TFT,
-	touch: TouchScreen,
+pub struct SeedPhraseDisplay<'a> {
+	lcd: &'a MutexGuard<'a, TFT>,
+	touch: &'a MutexGuard<'a, TouchScreen>,
 	mnemonic: String,
-	word_count: usize,
+	word_count: u16,
 }
 
-impl SeedPhraseDisplay {
+impl<'a> SeedPhraseDisplay<'a> {
 	// Constants for seed phrase display
 	const TITLE_X: i16 = 20;
 	const TITLE_Y: i16 = 50;
@@ -195,15 +200,24 @@ impl SeedPhraseDisplay {
 	// Button dimensions
 	const BUTTON_HEIGHT: i16 = 60;
 	const BUTTON_Y: i16 = 700; // Near bottom of screen
-							// Continue button (right side)
+
 	const CONTINUE_BUTTON_WIDTH: i16 = 180;
 	const CONTINUE_BUTTON_X: i16 = 280; // Right side
-									 // Back button (left side)
+
 	const BACK_BUTTON_WIDTH: i16 = 180;
 	const BACK_BUTTON_X: i16 = 20; // Left side
 
 	/// Creates a new seed phrase display screen
-	pub fn new(lcd: TFT, touch: TouchScreen, word_count: usize) -> Self {
+	pub fn new(
+		lcd: &'a MutexGuard<'a, TFT>,
+		touch: &'a MutexGuard<'a, TouchScreen>,
+		word_count: u16,
+	) -> Self {
+		log::debug!(
+			"START SeedPhraseDisplay::new with word_count={}",
+			word_count
+		);
+
 		// Generate a new mnemonic of the specified length using ESP32's hardware RNG
 		// Validate the word count
 		match word_count {
@@ -211,23 +225,53 @@ impl SeedPhraseDisplay {
 			_ => panic!("Invalid word count: {}", word_count),
 		};
 
+		log::debug!("Filling {} bytes of entropy...", word_count);
+
 		// Generate entropy for the mnemonic
 		// 16 bytes (128 bits) for 12 words, 32 bytes (256 bits) for 24 words
 		let entropy_size = if word_count == 12 { 16 } else { 32 };
-		let mut entropy = vec![0u8; entropy_size];
+		log::debug!(
+			"About to allocate entropy buffer of {} bytes",
+			entropy_size
+		);
+
+		// Use a fixed-size array on the stack instead of a heap allocation
+		let mut entropy = [0u8; 32]; // Fixed size array large enough for both 12 and 24 words
+		log::debug!(
+			"Step 1: Entropy buffer created on stack at {:p}",
+			&entropy
+		);
+
+		// Only use the part of the array we need
+		let entropy_slice = &mut entropy[0..entropy_size];
+		log::debug!(
+			"Step 2: Entropy slice created with size {} at {:p}",
+			entropy_slice.len(),
+			entropy_slice
+		);
 
 		// Fill the entropy buffer with random bytes from ESP32's hardware RNG
-		random::fill_random(&mut entropy);
+		log::debug!("About to call random::fill_random");
+
+		log::debug!("Calling random::fill_random directly");
+		random::fill_random(entropy_slice);
+		log::debug!("Successfully filled entropy buffer with random bytes");
+
+		log::debug!("Step 3: Entropy buffer filled with random bytes");
+		log::debug!("Step 4: Creating {}-word mnemonic...", word_count);
 
 		// Use a separate scope to limit the lifetime of temporary objects
 		let mnemonic_result = { Mnemonic::from_entropy(&entropy) };
 
-		//log::info!("Step 3: Mnemonic::from_entropy call completed");
+		log::debug!("Step 5: Mnemonic created");
 
 		// Handle the result properly instead of using unwrap()
 		let mnemonic = match mnemonic_result {
 			Ok(m) => {
-				//log::info!("Successfully created {}-word mnemonic", word_count);
+				log::debug!(
+					"Successfully created {}-word mnemonic",
+					word_count
+				);
 				m
 			}
 			Err(e) => {
@@ -242,18 +286,18 @@ impl SeedPhraseDisplay {
 			}
 		};
 
-		log::info!("Generated {} word mnemonic", word_count);
+		log::debug!("Generated {} word mnemonic", word_count);
 
 		Self {
-			lcd,
-			touch,
+			lcd: lcd,
+			touch: touch,
 			mnemonic: mnemonic.to_string(),
 			word_count,
 		}
 	}
 
 	/// Runs the seed phrase display screen
-	pub fn run(&mut self) -> SetupResult {
+	pub fn run(&self) -> SetupResult {
 		// Draw the seed phrase
 		self.draw();
 
@@ -299,7 +343,7 @@ impl SeedPhraseDisplay {
 	}
 
 	/// Draw the seed phrase display screen
-	fn draw(&mut self) {
+	fn draw(&self) {
 		TFT::draw_transaction(|| {
 			self.lcd.fill_screen(constants::COLOR_BACKGROUND);
 
@@ -344,7 +388,7 @@ impl SeedPhraseDisplay {
 	}
 
 	/// Draw the continue button
-	fn draw_continue_button(&mut self, pressed: bool) {
+	fn draw_continue_button(&self, pressed: bool) {
 		let button_color = if pressed {
 			constants::COLOR_BUTTON_PRESSED
 		} else {
@@ -386,7 +430,7 @@ impl SeedPhraseDisplay {
 	}
 
 	/// Draw the back button
-	fn draw_back_button(&mut self, pressed: bool) {
+	fn draw_back_button(&self, pressed: bool) {
 		let button_color = if pressed {
 			constants::COLOR_BUTTON_PRESSED
 		} else {
@@ -453,44 +497,41 @@ impl SeedPhraseDisplay {
 }
 
 /// Setup Wizard Screen - Main orchestrator for the setup process
-pub struct SetupWizardScreen {
-	lcd: TFT,
-	touch: TouchScreen,
+pub struct SetupWizardScreen<'a> {
+	lcd: MutexGuard<'a, TFT>,
+	touch: MutexGuard<'a, TouchScreen>,
 }
 
-impl SetupWizardScreen {
+impl<'a> SetupWizardScreen<'a> {
 	/// Creates a new setup wizard screen
-	pub fn new() -> Self {
-		Self {
-			lcd: TFT::new(),
-			touch: TouchScreen::new(),
-		}
+	pub fn new(
+		lcd: MutexGuard<'a, TFT>,
+		touch: MutexGuard<'a, TouchScreen>,
+	) -> Self {
+		// Create a single instance of each hardware resource
+		Self { lcd, touch }
 	}
 
 	/// Runs the setup wizard and returns the result
-	pub fn run(&mut self) -> SetupResult {
+	pub fn run(&self) -> SetupResult {
 		// Show the word count selector screen
-		let mut word_selector =
-			WordCountSelector::new(self.lcd.clone(), self.touch.clone());
+		let word_selector = WordCountSelector::new(&self.lcd, &self.touch);
 		let word_count_result = word_selector.run();
 
 		// Process the result
 		match word_count_result {
 			SetupResult::Words24 => {
 				// Generate and display 24-word seed phrase
-				log::info!("Generating 24-word seed phrase");
-				let mut seed_display = SeedPhraseDisplay::new(
-					self.lcd.clone(),
-					self.touch.clone(),
-					24,
-				);
+				log::debug!("Generating 24-word seed phrase");
+
+				let seed_display =
+					SeedPhraseDisplay::new(&self.lcd, &self.touch, 24);
 				let result = seed_display.run();
 
 				// Mark setup as complete if the user confirmed the seed phrase
 				if result != SetupResult::Cancelled {
-					log::info!("Setup completed with 24-word seed phrase");
 					if crate::drivers::sd_card::SDCard::mark_setup_complete() {
-						log::info!("Setup marked as complete");
+						log::debug!("Setup marked as complete");
 					} else {
 						log::error!("Failed to mark setup as complete");
 					}
@@ -500,19 +541,16 @@ impl SetupWizardScreen {
 			}
 			SetupResult::Words12 => {
 				// Generate and display 12-word seed phrase
-				log::info!("Generating 12-word seed phrase");
-				let mut seed_display = SeedPhraseDisplay::new(
-					self.lcd.clone(),
-					self.touch.clone(),
-					12,
-				);
+				log::debug!("Generating 12-word seed phrase");
+
+				let seed_display =
+					SeedPhraseDisplay::new(&self.lcd, &self.touch, 12);
 				let result = seed_display.run();
 
 				// Mark setup as complete if the user confirmed the seed phrase
 				if result != SetupResult::Cancelled {
-					log::info!("Setup completed with 12-word seed phrase");
 					if crate::drivers::sd_card::SDCard::mark_setup_complete() {
-						log::info!("Setup marked as complete");
+						log::debug!("Setup marked as complete");
 					} else {
 						log::error!("Failed to mark setup as complete");
 					}
@@ -521,7 +559,7 @@ impl SetupWizardScreen {
 				result
 			}
 			SetupResult::Cancelled => {
-				log::info!("Setup cancelled");
+				log::debug!("Setup cancelled");
 				SetupResult::Cancelled
 			}
 		}

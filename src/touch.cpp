@@ -12,12 +12,6 @@
 #define screenHeight 480
 #endif
 
-// External function declarations
-extern "C"
-{
-    void debug_println(uint8_t level, const char *msg);
-}
-
 // Global variables
 int touch_last_x = 0, touch_last_y = 0;
 
@@ -31,8 +25,6 @@ static bool touch_in_progress = false;
 // Initialize touch screen
 void touch_init()
 {
-    debug_println(2, "Initializing touch screen...");
-
     // Reset touch state
     touch_last_x = 0;
     touch_last_y = 0;
@@ -54,11 +46,6 @@ void touch_init()
     {
         delay(10); // Small delay to allow touch controller to update
     }
-
-    // Finally, wait a moment to ensure the touch controller is ready
-    delay(100);
-
-    debug_println(2, "Touch screen initialized successfully");
 }
 
 // Static variables to track touch state are declared above

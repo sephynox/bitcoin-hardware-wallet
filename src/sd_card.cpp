@@ -23,8 +23,6 @@ SPIClass SD_SPI = SPIClass(HSPI);
 // Function to initialize the SD card
 bool init_sd_card()
 {
-    debug_println(2, "Initializing SD card...");
-
     // Configure SPI pins
     pinMode(SD_CS, OUTPUT);
     digitalWrite(SD_CS, HIGH);
@@ -64,18 +62,6 @@ bool init_sd_card()
         return false;
     }
 
-    debug_println(2, "Card Mount Succeeded");
-
-    // Get card info
-    uint64_t cardSize = SD.cardSize() / (1024 * 1024);
-
-    char sizeMsg[64];
-
-    snprintf(sizeMsg, sizeof(sizeMsg), "SD Size: %lluMB", cardSize);
-
-    debug_println(2, sizeMsg);
-    debug_println(2, "SD Card initialization complete");
-
     return true;
 }
 
@@ -85,7 +71,6 @@ bool sd_open_file(const uint8_t *filename, uint8_t len)
     memcpy(fname, filename, len);
     fname[len] = '\0';
 
-    debug_println(3, "Opening file from SD card");
     imageFile = SD.open(fname, FILE_READ);
 
     if (!imageFile)
@@ -94,7 +79,6 @@ bool sd_open_file(const uint8_t *filename, uint8_t len)
         return false;
     }
 
-    debug_println(3, "File opened successfully");
     return true;
 }
 
@@ -113,9 +97,6 @@ bool sd_read_bytes(uint8_t *buffer, size_t len)
     {
         uint16_t width = *((uint16_t *)buffer);
         uint16_t height = *((uint16_t *)(buffer + sizeof(uint16_t)));
-        char msg[64];
-        snprintf(msg, sizeof(msg), "Image dimensions: %dx%d", width, height);
-        debug_println(2, msg);
     }
 
     if (bytesRead != len)
@@ -132,7 +113,6 @@ void sd_close_file()
     if (imageFile)
     {
         imageFile.close();
-        debug_println(3, "File closed");
     }
 }
 
@@ -147,16 +127,10 @@ bool sd_file_exists(const uint8_t *filename, uint8_t len)
     memcpy(fname, filename, len);
     fname[len] = '\0';
 
-    debug_println(3, "Checking if file exists on SD card");
-
     // Check if the file exists
     bool exists = SD.exists(fname);
 
-    if (exists)
-    {
-        debug_println(3, "File exists");
-    }
-    else
+    if (!exists)
     {
         debug_println(3, "File does not exist");
     }
@@ -170,8 +144,6 @@ bool sd_create_file(const uint8_t *filename, uint8_t len)
     memcpy(fname, filename, len);
     fname[len] = '\0';
 
-    debug_println(3, "Creating file on SD card");
-
     // Open the file for writing (creates it if it doesn't exist)
     imageFile = SD.open(fname, FILE_WRITE);
 
@@ -181,7 +153,6 @@ bool sd_create_file(const uint8_t *filename, uint8_t len)
         return false;
     }
 
-    debug_println(3, "File created successfully");
     return true;
 }
 
@@ -201,6 +172,5 @@ bool sd_write_bytes(const uint8_t *buffer, size_t len)
         return false;
     }
 
-    debug_println(3, "Bytes written successfully");
     return true;
 }

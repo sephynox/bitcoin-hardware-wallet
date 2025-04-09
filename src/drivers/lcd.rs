@@ -300,7 +300,7 @@ impl TFT {
 
 	/// Run a display test to verify the LCD is working correctly
 	pub fn test_display(&self) {
-		log::info!("Starting display test...");
+		log::debug!("Starting display test...");
 
 		// Use a transaction for all drawing operations
 		Self::draw_transaction(|| {
@@ -405,7 +405,7 @@ impl TFT {
 			}
 		});
 
-		log::info!("Display test completed successfully");
+		log::debug!("Display test completed successfully");
 	}
 
 	/// Draws a circle outline
@@ -438,9 +438,6 @@ impl TFT {
 		let filename_bytes = filename.as_bytes();
 
 		unsafe {
-			// Log the file opening attempt
-			debug_println(2, b"Attempting to open image file\0".as_ptr());
-
 			// Open the file and read the header
 			if !sd_card_open_file(
 				filename_bytes.as_ptr(),
@@ -499,7 +496,6 @@ impl TFT {
 					break;
 				}
 
-				debug_println(3, b"Drawing bitmap chunk\0".as_ptr());
 				lcd_draw_rgb_bitmap(
 					x as i16,
 					current_y as i16,
