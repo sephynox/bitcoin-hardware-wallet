@@ -14,12 +14,14 @@ name = "bitcoin-wallet-host"
 path = "src/main.rs"
 
 [profile.dev]
-panic = "abort"
+# Use panic_abort to match .cargo/config.toml
+panic = "unwind"
 opt-level = "s"
 lto = true
 
 [profile.release]
-panic = "abort"
+# Use the standard library's panic handler
+panic = "unwind"
 opt-level = "s"
 lto = true
 codegen-units = 1
@@ -37,6 +39,15 @@ experimental = ["esp-idf-svc/experimental"]
 [dependencies.log]
 version = "0.4.27"
 default-features = false
+
+[dependencies.esp-println]
+version = "0.13.1"
+default-features = false
+features = ["esp32s3", "auto", "log", "critical-section"]
+
+[dependencies.esp-backtrace]
+version = "0.15.1"
+features = ["esp32s3", "println", "exception-handler"]
 
 [dependencies.esp-idf-svc]
 version = "0.51.0"

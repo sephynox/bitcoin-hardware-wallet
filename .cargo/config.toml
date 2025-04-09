@@ -11,14 +11,15 @@ rustflags = [
     "opt-level=s",
     "-C",
     "link-arg=-mfloat-abi=soft",
+    "-C",
+    "debuginfo=2",
     "--cfg",
     "espidf_time64",
 ]
 
 [unstable]
-build-std = ["std", "panic_abort"]
-#build-std = ["core"]
-build-std-features = ["panic_immediate_abort"]
+build-std = ["core", "alloc", "std", "panic_abort"]
+#build-std-features = ["panic_immediate_abort"]
 
 [env]
 MCU = "esp32s3"

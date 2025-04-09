@@ -6,11 +6,14 @@ use std::mem::MaybeUninit;
 use std::thread;
 
 use esp_alloc as _;
+use esp_backtrace as _;
+use esp_println::logger::init_logger;
+use esp_println::println;
+
 use log::LevelFilter;
+
 use ui::pin_login::PinLoginScreen;
 use ui::setup_wizard::SetupWizardScreen;
-
-use drivers::log::EmbeddedLogger;
 
 extern "C" {
 	fn debug_println(level: u8, msg: *const u8);
@@ -37,45 +40,173 @@ const HEAP_SIZE: usize = 32 * 1024;
 
 pub const RUN_DIAGNOSTICS: bool = false;
 
-/// Logger implementation for Arduino
-static LOGGER: EmbeddedLogger = EmbeddedLogger;
+// Using esp_println's logger implementation instead of custom EmbeddedLogger
 
-/// Initialize the heap
+/// Initialize the heap with better error handling
 fn init_heap() {
-	log::info!("Initializing heap...");
+	println!("Initializing heap with {} bytes...", HEAP_SIZE);
+	log::info!("Initializing heap with {} bytes...", HEAP_SIZE);
 
 	static mut HEAP: MaybeUninit<[u8; HEAP_SIZE]> = MaybeUninit::uninit();
 
-	unsafe {
+	// Use catch_unwind to handle potential panics during heap initialization
+	let result = std::panic::catch_unwind(|| unsafe {
 		#[allow(static_mut_refs)]
 		esp_alloc::HEAP.add_region(esp_alloc::HeapRegion::new(
 			HEAP.as_mut_ptr() as *mut u8,
 			HEAP_SIZE,
 			esp_alloc::MemoryCapability::Internal.into(),
 		));
-	}
+	});
 
-	log::info!("Heap initialized with {} bytes", HEAP_SIZE);
+	// Check if heap initialization was successful
+	match result {
+		Ok(_) => {
+			println!("Heap initialized successfully with {} bytes", HEAP_SIZE);
+			log::info!(
+				"Heap initialized successfully with {} bytes",
+				HEAP_SIZE
+			);
+		}
+		Err(e) => {
+			println!("Failed to initialize heap: {:?}", e);
+			log::error!("Failed to initialize heap");
+		}
+	}
 }
 
-pub fn init_logger() {
-	// esp_idf_svc::log::EspLogger::initialize_default();
+/// Set up a hook to print backtraces when a panic occurs
+pub fn setup_panic_hook() {
+	// Set up a panic hook to print backtraces
+	std::panic::set_hook(Box::new(|panic_info| {
+		// Print panic information with more details
+		println!("\n\n********************");
+		println!("*** PANIC DETECTED ***");
+		println!("********************");
 
-	log::set_logger(&LOGGER)
-		.map(|()| {
-			log::set_max_level(if DEBUG_MODE {
-				LevelFilter::Debug
+		// Print the panic info
+		println!("\nPanic info: {}", panic_info);
+
+		// Print location if available
+		if let Some(location) = panic_info.location() {
+			println!(
+				"Location: {}:{}:{}",
+				location.file(),
+				location.line(),
+				location.column()
+			);
+		}
+
+		// Print the payload if available
+		if let Some(payload) = panic_info.payload().downcast_ref::<&str>() {
+			println!("Payload: {}", payload);
+		}
+
+		// Print memory information
+		println!("\nMemory Information:");
+		println!("Heap size: {} bytes", HEAP_SIZE);
+
+		// Get backtrace
+		let backtrace = esp_backtrace::arch::backtrace();
+
+		// Print backtrace with more details
+		println!(
+			"\nBacktrace ({} frames):",
+			backtrace.iter().filter(|f| f.is_some()).count()
+		);
+		for (i, frame) in backtrace.iter().enumerate() {
+			if let Some(addr) = frame {
+				// Print with more context
+				println!("Frame #{}: 0x{:08x}", i, addr);
 			} else {
-				LevelFilter::Info
-			})
-		})
-		.expect("Failed to initialize logger");
+				break;
+			}
+		}
 
+		// Print system information
+		println!("\nSystem Information:");
+		println!("Debug mode: {}", DEBUG_MODE);
+
+		// Print final message
+		println!("\n********************");
+		println!("System halted due to panic");
+		println!("********************");
+	}));
+}
+
+/// Function to demonstrate direct use of esp_println
+pub fn print_debug_info() {
+	// You can use println! directly from esp_println
+	// This is useful for debugging when the logger might not be initialized yet
+	println!("Direct debug output using esp_println");
+	println!("System info: ESP32-S3 with {} bytes of heap", HEAP_SIZE);
+
+	// You can also use it to print values during debugging
+	let value = 42;
+	println!("Debug value: {}", value);
+}
+
+/// Function to check memory usage and help diagnose memory issues
+pub fn check_memory_usage() {
+	// Print heap information
+	println!("Heap size: {} bytes", HEAP_SIZE);
+
+	// Create a small array on the stack to test stack usage
+	let stack_array = [0u8; 128]; // 128 bytes on stack
+	println!(
+		"Stack array address: 0x{:08x}",
+		stack_array.as_ptr() as usize
+	);
+
+	// Try to allocate memory with increasing sizes to find available heap
+	let sizes = [16, 32, 64, 128, 256, 512, 1024];
+	for &size in &sizes {
+		println!("Trying to allocate {} bytes on heap...", size);
+		let result = std::panic::catch_unwind(|| {
+			let heap_vec = vec![0u8; size];
+			println!(
+				"  Success! Address: 0x{:08x}",
+				heap_vec.as_ptr() as usize
+			);
+			log::info!("Heap allocation of {} bytes successful", size);
+		});
+
+		if result.is_err() {
+			println!("  Failed to allocate {} bytes on heap", size);
+			log::error!("Heap allocation of {} bytes failed", size);
+			break;
+		}
+	}
+
+	// Print thread information
+	println!("Current thread: {:?}", thread::current().id());
+	log::info!("Memory check completed");
+}
+
+pub fn init_logging() {
+	// Initialize serial first
 	unsafe {
 		setup_serial();
 	}
 
-	log::info!("Logger initialized");
+	// Print some debug info directly using esp_println
+	println!("Initializing logger...");
+
+	// Set log level based on debug mode
+	let log_level = if DEBUG_MODE {
+		LevelFilter::Debug
+	} else {
+		LevelFilter::Info
+	};
+
+	// Initialize esp_println's logger with the appropriate log level
+	init_logger(log_level);
+
+	// Set up panic hook for better backtraces
+	setup_panic_hook();
+
+	log::info!("Logger initialized with esp_println");
+	log::info!("Panic hook set up for backtraces");
 }
 
 #[no_mangle]
@@ -88,8 +219,17 @@ extern "C" fn system_setup() {
 	// Link patches for ESP-IDF
 	esp_idf_svc::sys::link_patches();
 
+	// Use esp_println directly for early debugging
+	print_debug_info();
+
 	// Initialize logger
-	init_logger();
+	init_logging();
+
+	// Initialize heap early
+	init_heap();
+
+	// Check memory usage to help diagnose stack issues
+	check_memory_usage();
 
 	// Now safe to log since we've disabled debug output to LCD
 	log::info!("Starting Alloy Wallet...");
@@ -122,8 +262,7 @@ extern "C" fn system_setup() {
 		touch_screen.test_touch();
 	}
 
-	// Initialize heap
-	init_heap();
+	// Heap already initialized earlier
 
 	// Run boot animation
 	tft.boot_animation();
@@ -210,14 +349,47 @@ pub extern "C" fn system_loop() -> i32 {
 		esp_twdt_reset();
 	}
 
-	// Initialize UI
-	let handle = thread::spawn(|| {
-		init_ui();
+	// Print debug info before starting UI
+	println!("Starting system loop...");
+
+	// Initialize UI with additional safety
+	let result = std::panic::catch_unwind(|| {
+		// Spawn UI in a separate thread
+		let handle = thread::spawn(|| {
+			// Print thread info
+			println!("UI thread started: {:?}", thread::current().id());
+
+			// Initialize UI
+			init_ui();
+		});
+
+		// Wait for the UI thread to finish
+		match handle.join() {
+			Ok(_) => {
+				println!("UI thread completed successfully");
+				true
+			}
+			Err(e) => {
+				println!("UI thread panicked: {:?}", e);
+				false
+			}
+		}
 	});
 
-	// Wait for the UI thread to finish
-	handle.join().unwrap();
-
-	// Return 0 for success
-	0
+	// Check the result
+	match result {
+		Ok(true) => {
+			log::info!("System loop completed successfully");
+			0 // Success
+		}
+		Ok(false) => {
+			log::error!("System loop failed but was caught");
+			1 // Error
+		}
+		Err(e) => {
+			println!("System loop panicked: {:?}", e);
+			log::error!("System loop panicked");
+			2 // Panic
+		}
+	}
 }

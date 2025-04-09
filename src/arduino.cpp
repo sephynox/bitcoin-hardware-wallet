@@ -158,9 +158,8 @@ extern "C"
 		}
 
 		// Always print to Serial
-		Serial.print("[");
 		Serial.print(level_str);
-		Serial.print("] ");
+		Serial.print(" - ");
 		Serial.println(msg);
 	}
 
