@@ -192,10 +192,15 @@ impl SeedPhraseDisplay {
 	const WORD_START_Y: i16 = 160;
 	const WORD_SPACING_Y: i16 = 40;
 	const WORD_COLUMN_WIDTH: i16 = 200;
-	const BUTTON_WIDTH: i16 = 240;
+	// Button dimensions
 	const BUTTON_HEIGHT: i16 = 60;
-	const BUTTON_X: i16 = 120; // Centered
 	const BUTTON_Y: i16 = 700; // Near bottom of screen
+							// Continue button (right side)
+	const CONTINUE_BUTTON_WIDTH: i16 = 180;
+	const CONTINUE_BUTTON_X: i16 = 280; // Right side
+									 // Back button (left side)
+	const BACK_BUTTON_WIDTH: i16 = 180;
+	const BACK_BUTTON_X: i16 = 20; // Left side
 
 	/// Creates a new seed phrase display screen
 	pub fn new(lcd: TFT, touch: TouchScreen, word_count: usize) -> Self {
@@ -231,7 +236,7 @@ impl SeedPhraseDisplay {
 		// Draw the seed phrase
 		self.draw();
 
-		// Main loop - wait for user to press the continue button
+		// Main loop - wait for user to press a button
 		loop {
 			// Check for touch events
 			if self.touch.has_signal() {
@@ -252,6 +257,17 @@ impl SeedPhraseDisplay {
 							24 => SetupResult::Words24,
 							_ => SetupResult::Cancelled,
 						};
+					}
+
+					// Check if back button was pressed
+					if self.is_back_button_pressed(touch_x, touch_y) {
+						// Highlight the button
+						self.draw_back_button(true);
+						unsafe { crate::delay_ms(200) }; // Visual feedback
+						self.draw_back_button(false);
+
+						// Return cancelled to go back to the word count selection
+						return SetupResult::Cancelled;
 					}
 				}
 			}
@@ -300,8 +316,9 @@ impl SeedPhraseDisplay {
 				self.lcd.print_text(&format!("{:2}. {}", i + 1, word));
 			}
 
-			// Draw the continue button
+			// Draw the buttons
 			self.draw_continue_button(false);
+			self.draw_back_button(false);
 		});
 	}
 
@@ -315,18 +332,18 @@ impl SeedPhraseDisplay {
 
 		// Draw the button background
 		self.lcd.fill_rect(
-			Self::BUTTON_X,
+			Self::CONTINUE_BUTTON_X,
 			Self::BUTTON_Y,
-			Self::BUTTON_WIDTH,
+			Self::CONTINUE_BUTTON_WIDTH,
 			Self::BUTTON_HEIGHT,
 			button_color,
 		);
 
 		// Draw a border around the button
 		self.lcd.draw_rect(
-			Self::BUTTON_X,
+			Self::CONTINUE_BUTTON_X,
 			Self::BUTTON_Y,
-			Self::BUTTON_WIDTH,
+			Self::CONTINUE_BUTTON_WIDTH,
 			Self::BUTTON_HEIGHT,
 			constants::COLOR_BUTTON_TEXT,
 		);
@@ -339,7 +356,50 @@ impl SeedPhraseDisplay {
 
 		// Center the text in the button
 		let text_width = text.len() as i16 * 12; // Approximate width of text
-		let text_x = Self::BUTTON_X + (Self::BUTTON_WIDTH - text_width) / 2;
+		let text_x = Self::CONTINUE_BUTTON_X
+			+ (Self::CONTINUE_BUTTON_WIDTH - text_width) / 2;
+		let text_y = Self::BUTTON_Y + (Self::BUTTON_HEIGHT - 16) / 2; // 16 is approximate height of text
+
+		self.lcd.set_cursor(text_x as u16, text_y as u16);
+		self.lcd.print_text(text);
+	}
+
+	/// Draw the back button
+	fn draw_back_button(&mut self, pressed: bool) {
+		let button_color = if pressed {
+			constants::COLOR_BUTTON_PRESSED
+		} else {
+			constants::COLOR_BUTTON
+		};
+
+		// Draw the button background
+		self.lcd.fill_rect(
+			Self::BACK_BUTTON_X,
+			Self::BUTTON_Y,
+			Self::BACK_BUTTON_WIDTH,
+			Self::BUTTON_HEIGHT,
+			button_color,
+		);
+
+		// Draw a border around the button
+		self.lcd.draw_rect(
+			Self::BACK_BUTTON_X,
+			Self::BUTTON_Y,
+			Self::BACK_BUTTON_WIDTH,
+			Self::BUTTON_HEIGHT,
+			constants::COLOR_BUTTON_TEXT,
+		);
+
+		// Draw the button text
+		self.lcd.set_text_color(constants::COLOR_BUTTON_TEXT);
+		self.lcd.set_text_size(2);
+
+		let text = "Back";
+
+		// Center the text in the button
+		let text_width = text.len() as i16 * 12; // Approximate width of text
+		let text_x =
+			Self::BACK_BUTTON_X + (Self::BACK_BUTTON_WIDTH - text_width) / 2;
 		let text_y = Self::BUTTON_Y + (Self::BUTTON_HEIGHT - 16) / 2; // 16 is approximate height of text
 
 		self.lcd.set_cursor(text_x as u16, text_y as u16);
@@ -349,9 +409,21 @@ impl SeedPhraseDisplay {
 	/// Check if the continue button is pressed
 	fn is_continue_button_pressed(&self, touch_x: i32, touch_y: i32) -> bool {
 		self.touch.is_button_pressed(
-			Self::BUTTON_X as i32,
+			Self::CONTINUE_BUTTON_X as i32,
 			Self::BUTTON_Y as i32,
-			Self::BUTTON_WIDTH as i32,
+			Self::CONTINUE_BUTTON_WIDTH as i32,
+			Self::BUTTON_HEIGHT as i32,
+			touch_x,
+			touch_y,
+		)
+	}
+
+	/// Check if the back button is pressed
+	fn is_back_button_pressed(&self, touch_x: i32, touch_y: i32) -> bool {
+		self.touch.is_button_pressed(
+			Self::BACK_BUTTON_X as i32,
+			Self::BUTTON_Y as i32,
+			Self::BACK_BUTTON_WIDTH as i32,
 			Self::BUTTON_HEIGHT as i32,
 			touch_x,
 			touch_y,
