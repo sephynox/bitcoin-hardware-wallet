@@ -260,8 +260,15 @@ impl<'a> SeedPhraseDisplay<'a> {
 		log::debug!("Step 3: Entropy buffer filled with random bytes");
 		log::debug!("Step 4: Creating {}-word mnemonic...", word_count);
 
+		// Log the entropy size to verify
+		log::debug!(
+			"Using entropy_slice of size {} for {}-word mnemonic",
+			entropy_slice.len(),
+			word_count
+		);
+
 		// Use a separate scope to limit the lifetime of temporary objects
-		let mnemonic_result = { Mnemonic::from_entropy(&entropy) };
+		let mnemonic_result = { Mnemonic::from_entropy(entropy_slice) };
 
 		log::debug!("Step 5: Mnemonic created");
 
