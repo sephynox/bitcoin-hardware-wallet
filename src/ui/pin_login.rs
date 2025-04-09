@@ -39,7 +39,6 @@ pub struct PinLoginScreen {
 	touch: TouchScreen,
 	pin: String,
 	button_pressed: Option<u8>,
-	last_button_state: bool,
 }
 
 impl PinLoginScreen {
@@ -50,7 +49,6 @@ impl PinLoginScreen {
 			touch: TouchScreen::new(),
 			pin: String::new(),
 			button_pressed: None,
-			last_button_state: false,
 		}
 	}
 
@@ -73,17 +71,18 @@ impl PinLoginScreen {
 		// Main loop
 		loop {
 			// First phase: Check for touch events without updating the display
-			let mut x: i32 = 0;
-			let mut y: i32 = 0;
+
+			// Check if touch is released and a button was previously pressed
+			if self.button_pressed.is_some() && !self.touch.has_signal() {
+				// Touch released, update the button to normal state
+				button_to_update = self.button_pressed;
+				button_pressed_state = false;
+				need_to_update_button = true;
+				self.button_pressed = None;
+			}
 
 			if self.touch.has_signal() {
 				if let Some((touch_x, touch_y)) = self.touch.get_touch() {
-					log::debug!(
-						"Touch coordinates: ({}, {})",
-						touch_x,
-						touch_y
-					);
-
 					// Check if any button is pressed
 					for digit in 0..12 {
 						let (button_x, button_y) =
@@ -96,11 +95,14 @@ impl PinLoginScreen {
 							touch_x,
 							touch_y,
 						) {
-							log::debug!("Button {} pressed", digit);
-							self.button_pressed = Some(digit);
-							button_to_update = Some(digit);
-							button_pressed_state = true;
-							need_to_update_button = true;
+							// Only log and process if this is a new button press
+							if self.button_pressed != Some(digit) {
+								log::debug!("Button {} pressed", digit);
+								self.button_pressed = Some(digit);
+								button_to_update = Some(digit);
+								button_pressed_state = true;
+								need_to_update_button = true;
+							}
 							break;
 						}
 					}

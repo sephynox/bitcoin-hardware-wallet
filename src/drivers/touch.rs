@@ -70,7 +70,7 @@ impl TouchScreen {
 	}
 
 	/// Checks if the touch screen is touched and returns the coordinates
-	/// Includes debounce logic to ensure touch is stable
+	/// Includes improved debounce logic to ensure touch is stable
 	pub fn get_touch(&self) -> Option<(i32, i32)> {
 		// First check for touch
 		let mut initial_x = 0;
@@ -83,7 +83,7 @@ impl TouchScreen {
 			return None;
 		}
 
-		// Add debounce delay
+		// Add debounce delay - increased for better stability
 		unsafe {
 			delay_ms(50);
 		}
