@@ -215,15 +215,9 @@ pub fn is_setup_complete() -> bool {
 /// Initialize and show the PIN login UI
 pub fn init_ui() {
 	if is_setup_complete() {
-		log::debug!("Initializing PIN login screen");
-
 		// Create a new PIN login screen
 		let mut pin_screen = PinLoginScreen::new();
-
-		// Run the PIN login screen directly
-		log::info!("Running PIN login screen");
 		let pin_result = pin_screen.run();
-		log::debug!("PIN login screen completed");
 
 		// Check if PIN login was successful
 		if let Some(pin) = pin_result {
@@ -232,16 +226,10 @@ pub fn init_ui() {
 			log::error!("PIN login failed or timed out");
 		}
 	} else {
-		log::debug!("Initializing setup wizard directly");
-
 		// Create a new setup wizard screen with LCD and TouchScreen
 		let setup_screen =
 			SetupWizardScreen::new(LCD.lock().unwrap(), TOUCH.lock().unwrap());
-
-		// Run the setup wizard directly
-		log::info!("Running setup wizard");
 		let setup_result = setup_screen.run();
-		log::debug!("Setup wizard completed with result: {:?}", setup_result);
 	}
 }
 
@@ -262,16 +250,11 @@ pub extern "C" fn system_loop() -> i32 {
 
 	// Spawn the thread with the larger stack size
 	let handle = match builder.spawn(|| {
-		log::debug!("UI thread started");
 		init_ui();
-		log::debug!("UI thread completed");
 	}) {
 		Ok(handle) => handle,
 		Err(e) => {
 			log::error!("Failed to spawn UI thread: {}", e);
-			// If we can't spawn a thread, run UI directly
-			log::debug!("Running UI directly as fallback");
-			init_ui();
 			return 0;
 		}
 	};

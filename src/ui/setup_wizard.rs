@@ -9,14 +9,17 @@ use crate::drivers::random;
 use crate::drivers::touch::TouchScreen;
 
 use bdk_wallet::keys::bip39::Mnemonic;
+
 /// Common UI constants
 mod constants {
+	use crate::utils::colors::{BLACK, WHITE};
+
 	// Colors
-	pub const COLOR_BACKGROUND: u16 = 0x0000; // Black
+	pub const COLOR_BACKGROUND: u16 = BLACK;
 	pub const COLOR_BUTTON: u16 = 0x18E3; // Dark blue
 	pub const COLOR_BUTTON_PRESSED: u16 = 0x3186; // Light blue
-	pub const COLOR_BUTTON_TEXT: u16 = 0xFFFF; // White
-	pub const COLOR_TITLE: u16 = 0xFFFF; // White
+	pub const COLOR_BUTTON_TEXT: u16 = WHITE;
+	pub const COLOR_TITLE: u16 = WHITE;
 }
 
 /// Result of the setup wizard
@@ -213,10 +216,7 @@ impl<'a> SeedPhraseDisplay<'a> {
 		touch: &'a MutexGuard<'a, TouchScreen>,
 		word_count: u16,
 	) -> Self {
-		log::debug!(
-			"START SeedPhraseDisplay::new with word_count={}",
-			word_count
-		);
+		log::debug!("Generating {}-word mnemonic...", word_count);
 
 		// Generate a new mnemonic of the specified length using ESP32's hardware RNG
 		// Validate the word count
@@ -230,48 +230,21 @@ impl<'a> SeedPhraseDisplay<'a> {
 		// Generate entropy for the mnemonic
 		// 16 bytes (128 bits) for 12 words, 32 bytes (256 bits) for 24 words
 		let entropy_size = if word_count == 12 { 16 } else { 32 };
-		log::debug!(
-			"About to allocate entropy buffer of {} bytes",
-			entropy_size
-		);
-
 		// Use a fixed-size array on the stack instead of a heap allocation
 		let mut entropy = [0u8; 32]; // Fixed size array large enough for both 12 and 24 words
-		log::debug!(
-			"Step 1: Entropy buffer created on stack at {:p}",
-			&entropy
-		);
-
-		// Only use the part of the array we need
+							   // Only use the part of the array we need
 		let entropy_slice = &mut entropy[0..entropy_size];
-		log::debug!(
-			"Step 2: Entropy slice created with size {} at {:p}",
-			entropy_slice.len(),
-			entropy_slice
-		);
 
 		// Fill the entropy buffer with random bytes from ESP32's hardware RNG
-		log::debug!("About to call random::fill_random");
+		log::debug!("Filling entropy buffer with random bytes...");
 
-		log::debug!("Calling random::fill_random directly");
 		random::fill_random(entropy_slice);
+
 		log::debug!("Successfully filled entropy buffer with random bytes");
-
-		log::debug!("Step 3: Entropy buffer filled with random bytes");
-		log::debug!("Step 4: Creating {}-word mnemonic...", word_count);
-
-		// Log the entropy size to verify
-		log::debug!(
-			"Using entropy_slice of size {} for {}-word mnemonic",
-			entropy_slice.len(),
-			word_count
-		);
+		log::debug!("Creating {}-word mnemonic...", word_count);
 
 		// Use a separate scope to limit the lifetime of temporary objects
 		let mnemonic_result = { Mnemonic::from_entropy(entropy_slice) };
-
-		log::debug!("Step 5: Mnemonic created");
-
 		// Handle the result properly instead of using unwrap()
 		let mnemonic = match mnemonic_result {
 			Ok(m) => {
@@ -515,60 +488,35 @@ impl<'a> SetupWizardScreen<'a> {
 		lcd: MutexGuard<'a, TFT>,
 		touch: MutexGuard<'a, TouchScreen>,
 	) -> Self {
-		// Create a single instance of each hardware resource
 		Self { lcd, touch }
 	}
 
 	/// Runs the setup wizard and returns the result
 	pub fn run(&self) -> SetupResult {
+		log::debug!("Running setup wizard...");
+
 		// Show the word count selector screen
 		let word_selector = WordCountSelector::new(&self.lcd, &self.touch);
 		let word_count_result = word_selector.run();
 
 		// Process the result
-		match word_count_result {
-			SetupResult::Words24 => {
-				// Generate and display 24-word seed phrase
-				log::debug!("Generating 24-word seed phrase");
+		let word_count = match word_count_result {
+			SetupResult::Words24 => Some(24),
+			SetupResult::Words12 => Some(12),
+			SetupResult::Cancelled => None,
+		};
 
-				let seed_display =
-					SeedPhraseDisplay::new(&self.lcd, &self.touch, 24);
-				let result = seed_display.run();
+		// If a word count was selected, show the seed phrase display screen
+		if let Some(word_count) = word_count {
+			let seed_display =
+				SeedPhraseDisplay::new(&self.lcd, &self.touch, word_count);
+			let result = seed_display.run();
 
-				// Mark setup as complete if the user confirmed the seed phrase
-				if result != SetupResult::Cancelled {
-					if crate::drivers::sd_card::SDCard::mark_setup_complete() {
-						log::debug!("Setup marked as complete");
-					} else {
-						log::error!("Failed to mark setup as complete");
-					}
-				}
+			result
+		} else {
+			log::debug!("Setup cancelled");
 
-				result
-			}
-			SetupResult::Words12 => {
-				// Generate and display 12-word seed phrase
-				log::debug!("Generating 12-word seed phrase");
-
-				let seed_display =
-					SeedPhraseDisplay::new(&self.lcd, &self.touch, 12);
-				let result = seed_display.run();
-
-				// Mark setup as complete if the user confirmed the seed phrase
-				if result != SetupResult::Cancelled {
-					if crate::drivers::sd_card::SDCard::mark_setup_complete() {
-						log::debug!("Setup marked as complete");
-					} else {
-						log::error!("Failed to mark setup as complete");
-					}
-				}
-
-				result
-			}
-			SetupResult::Cancelled => {
-				log::debug!("Setup cancelled");
-				SetupResult::Cancelled
-			}
+			SetupResult::Cancelled
 		}
 	}
 }
