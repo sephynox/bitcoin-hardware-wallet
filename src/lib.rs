@@ -227,9 +227,10 @@ pub fn init_ui() {
 		}
 	} else {
 		// Create a new setup wizard screen with LCD and TouchScreen
-		let setup_screen =
-			SetupWizardScreen::new(LCD.lock().unwrap(), TOUCH.lock().unwrap());
-		let setup_result = setup_screen.run();
+		let lcd_guard = LCD.lock().unwrap();
+		let touch_guard = TOUCH.lock().unwrap();
+		let setup_screen = SetupWizardScreen::new(&lcd_guard, &touch_guard);
+		let _setup_result = setup_screen.run();
 	}
 }
 
