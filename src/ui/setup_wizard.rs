@@ -3,7 +3,9 @@
 //! This module provides a setup wizard for the Bitcoin Hardware Wallet.
 
 use crate::drivers::lcd::TFT;
+use crate::drivers::random;
 use crate::drivers::touch::TouchScreen;
+use bdk_wallet::keys::bip39::Mnemonic;
 
 /// Common UI constants
 mod constants {
@@ -13,14 +15,10 @@ mod constants {
 	pub const COLOR_BUTTON_PRESSED: u16 = 0x3186; // Light blue
 	pub const COLOR_BUTTON_TEXT: u16 = 0xFFFF; // White
 	pub const COLOR_TITLE: u16 = 0xFFFF; // White
-
-	// Screen dimensions
-	pub const SCREEN_WIDTH: i16 = 480;
-	pub const SCREEN_HEIGHT: i16 = 800;
 }
 
 /// Result of the setup wizard
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone, Copy, PartialEq)]
 pub enum SetupResult {
 	Words24,
 	Words12,
@@ -178,6 +176,189 @@ impl WordCountSelector {
 	}
 }
 
+/// Seed Phrase Display Screen
+pub struct SeedPhraseDisplay {
+	lcd: TFT,
+	touch: TouchScreen,
+	mnemonic: String,
+	word_count: usize,
+}
+
+impl SeedPhraseDisplay {
+	// Constants for seed phrase display
+	const TITLE_X: i16 = 20;
+	const TITLE_Y: i16 = 50;
+	const WORD_START_X: i16 = 40;
+	const WORD_START_Y: i16 = 160;
+	const WORD_SPACING_Y: i16 = 40;
+	const WORD_COLUMN_WIDTH: i16 = 200;
+	const BUTTON_WIDTH: i16 = 240;
+	const BUTTON_HEIGHT: i16 = 60;
+	const BUTTON_X: i16 = 120; // Centered
+	const BUTTON_Y: i16 = 700; // Near bottom of screen
+
+	/// Creates a new seed phrase display screen
+	pub fn new(lcd: TFT, touch: TouchScreen, word_count: usize) -> Self {
+		// Generate a new mnemonic of the specified length using ESP32's hardware RNG
+		// Validate the word count
+		match word_count {
+			12 | 24 => {} // Valid word counts
+			_ => panic!("Invalid word count: {}", word_count),
+		};
+
+		// Generate entropy for the mnemonic
+		// 16 bytes (128 bits) for 12 words, 32 bytes (256 bits) for 24 words
+		let entropy_size = if word_count == 12 { 16 } else { 32 };
+		let mut entropy = vec![0u8; entropy_size];
+
+		// Fill the entropy buffer with random bytes from ESP32's hardware RNG
+		random::fill_random(&mut entropy);
+
+		// Create a mnemonic from the entropy
+		let mnemonic = Mnemonic::from_entropy(&entropy).unwrap();
+		log::info!("Generated {} word mnemonic", word_count);
+
+		Self {
+			lcd,
+			touch,
+			mnemonic: mnemonic.to_string(),
+			word_count,
+		}
+	}
+
+	/// Runs the seed phrase display screen
+	pub fn run(&mut self) -> SetupResult {
+		// Draw the seed phrase
+		self.draw();
+
+		// Main loop - wait for user to press the continue button
+		loop {
+			// Check for touch events
+			if self.touch.has_signal() {
+				let mut touch_x: i32 = 0;
+				let mut touch_y: i32 = 0;
+
+				if self.touch.touched(&mut touch_x, &mut touch_y) {
+					// Check if continue button was pressed
+					if self.is_continue_button_pressed(touch_x, touch_y) {
+						// Highlight the button
+						self.draw_continue_button(true);
+						unsafe { crate::delay_ms(200) }; // Visual feedback
+						self.draw_continue_button(false);
+
+						// Return the appropriate result based on word count
+						return match self.word_count {
+							12 => SetupResult::Words12,
+							24 => SetupResult::Words24,
+							_ => SetupResult::Cancelled,
+						};
+					}
+				}
+			}
+
+			// Small delay to prevent CPU hogging
+			unsafe { crate::delay_ms(20) };
+		}
+	}
+
+	/// Draw the seed phrase display screen
+	fn draw(&mut self) {
+		TFT::draw_transaction(|| {
+			self.lcd.fill_screen(constants::COLOR_BACKGROUND);
+
+			// Draw the title
+			self.lcd.set_text_color(constants::COLOR_TITLE);
+			self.lcd.set_text_size(3);
+			self.lcd.set_cursor(Self::TITLE_X as u16, Self::TITLE_Y as u16);
+			self.lcd.print_text("Backup Your Seed Phrase");
+
+			// Draw subtitle
+			self.lcd.set_text_size(2);
+			self.lcd
+				.set_cursor(Self::TITLE_X as u16, (Self::TITLE_Y + 40) as u16);
+			self.lcd.print_text("Keep this phrase safe and secret!");
+
+			// Split the mnemonic into words
+			let words: Vec<&str> = self.mnemonic.split_whitespace().collect();
+
+			// Draw the words
+			self.lcd.set_text_size(2);
+			self.lcd.set_text_color(constants::COLOR_BUTTON_TEXT);
+
+			let words_per_column = if self.word_count == 24 { 12 } else { 6 };
+
+			for (i, word) in words.iter().enumerate() {
+				let column = i / words_per_column;
+				let row = i % words_per_column;
+
+				let x = Self::WORD_START_X
+					+ column as i16 * Self::WORD_COLUMN_WIDTH;
+				let y = Self::WORD_START_Y + row as i16 * Self::WORD_SPACING_Y;
+
+				// Draw word number
+				self.lcd.set_cursor(x as u16, y as u16);
+				self.lcd.print_text(&format!("{:2}. {}", i + 1, word));
+			}
+
+			// Draw the continue button
+			self.draw_continue_button(false);
+		});
+	}
+
+	/// Draw the continue button
+	fn draw_continue_button(&mut self, pressed: bool) {
+		let button_color = if pressed {
+			constants::COLOR_BUTTON_PRESSED
+		} else {
+			constants::COLOR_BUTTON
+		};
+
+		// Draw the button background
+		self.lcd.fill_rect(
+			Self::BUTTON_X,
+			Self::BUTTON_Y,
+			Self::BUTTON_WIDTH,
+			Self::BUTTON_HEIGHT,
+			button_color,
+		);
+
+		// Draw a border around the button
+		self.lcd.draw_rect(
+			Self::BUTTON_X,
+			Self::BUTTON_Y,
+			Self::BUTTON_WIDTH,
+			Self::BUTTON_HEIGHT,
+			constants::COLOR_BUTTON_TEXT,
+		);
+
+		// Draw the button text
+		self.lcd.set_text_color(constants::COLOR_BUTTON_TEXT);
+		self.lcd.set_text_size(2);
+
+		let text = "Continue";
+
+		// Center the text in the button
+		let text_width = text.len() as i16 * 12; // Approximate width of text
+		let text_x = Self::BUTTON_X + (Self::BUTTON_WIDTH - text_width) / 2;
+		let text_y = Self::BUTTON_Y + (Self::BUTTON_HEIGHT - 16) / 2; // 16 is approximate height of text
+
+		self.lcd.set_cursor(text_x as u16, text_y as u16);
+		self.lcd.print_text(text);
+	}
+
+	/// Check if the continue button is pressed
+	fn is_continue_button_pressed(&self, touch_x: i32, touch_y: i32) -> bool {
+		self.touch.is_button_pressed(
+			Self::BUTTON_X as i32,
+			Self::BUTTON_Y as i32,
+			Self::BUTTON_WIDTH as i32,
+			Self::BUTTON_HEIGHT as i32,
+			touch_x,
+			touch_y,
+		)
+	}
+}
+
 /// Setup Wizard Screen - Main orchestrator for the setup process
 pub struct SetupWizardScreen {
 	lcd: TFT,
@@ -198,24 +379,58 @@ impl SetupWizardScreen {
 		// Show the word count selector screen
 		let mut word_selector =
 			WordCountSelector::new(self.lcd.clone(), self.touch.clone());
-		let result = word_selector.run();
+		let word_count_result = word_selector.run();
 
 		// Process the result
-		match result {
+		match word_count_result {
 			SetupResult::Words24 => {
-				// TODO: Implement 24-word seed phrase generation screen
-				log::info!("Selected 24-word seed phrase");
+				// Generate and display 24-word seed phrase
+				log::info!("Generating 24-word seed phrase");
+				let mut seed_display = SeedPhraseDisplay::new(
+					self.lcd.clone(),
+					self.touch.clone(),
+					24,
+				);
+				let result = seed_display.run();
+
+				// Mark setup as complete if the user confirmed the seed phrase
+				if result != SetupResult::Cancelled {
+					log::info!("Setup completed with 24-word seed phrase");
+					if crate::drivers::sd_card::SDCard::mark_setup_complete() {
+						log::info!("Setup marked as complete");
+					} else {
+						log::error!("Failed to mark setup as complete");
+					}
+				}
+
+				result
 			}
 			SetupResult::Words12 => {
-				// TODO: Implement 12-word seed phrase generation screen
-				log::info!("Selected 12-word seed phrase");
+				// Generate and display 12-word seed phrase
+				log::info!("Generating 12-word seed phrase");
+				let mut seed_display = SeedPhraseDisplay::new(
+					self.lcd.clone(),
+					self.touch.clone(),
+					12,
+				);
+				let result = seed_display.run();
+
+				// Mark setup as complete if the user confirmed the seed phrase
+				if result != SetupResult::Cancelled {
+					log::info!("Setup completed with 12-word seed phrase");
+					if crate::drivers::sd_card::SDCard::mark_setup_complete() {
+						log::info!("Setup marked as complete");
+					} else {
+						log::error!("Failed to mark setup as complete");
+					}
+				}
+
+				result
 			}
 			SetupResult::Cancelled => {
 				log::info!("Setup cancelled");
+				SetupResult::Cancelled
 			}
 		}
-
-		// Return the result
-		result
 	}
 }
