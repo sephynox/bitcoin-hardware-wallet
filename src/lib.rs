@@ -2,11 +2,15 @@ mod drivers;
 pub mod ui;
 pub mod utils;
 
-use drivers::log::EmbeddedLogger;
-use log::LevelFilter;
+use std::mem::MaybeUninit;
 use std::thread;
+
+use esp_alloc as _;
+use log::LevelFilter;
 use ui::pin_login::PinLoginScreen;
 use ui::setup_wizard::SetupWizardScreen;
+
+use drivers::log::EmbeddedLogger;
 
 extern "C" {
 	fn debug_println(level: u8, msg: *const u8);
@@ -28,10 +32,31 @@ pub const DEBUG_MODE: bool = true;
 #[cfg(not(debug_assertions))]
 pub const DEBUG_MODE: bool = false;
 
+/// Size of the heap in bytes
+const HEAP_SIZE: usize = 32 * 1024;
+
 pub const RUN_DIAGNOSTICS: bool = false;
 
 /// Logger implementation for Arduino
 static LOGGER: EmbeddedLogger = EmbeddedLogger;
+
+/// Initialize the heap
+fn init_heap() {
+	log::info!("Initializing heap...");
+
+	static mut HEAP: MaybeUninit<[u8; HEAP_SIZE]> = MaybeUninit::uninit();
+
+	unsafe {
+		#[allow(static_mut_refs)]
+		esp_alloc::HEAP.add_region(esp_alloc::HeapRegion::new(
+			HEAP.as_mut_ptr() as *mut u8,
+			HEAP_SIZE,
+			esp_alloc::MemoryCapability::Internal.into(),
+		));
+	}
+
+	log::info!("Heap initialized with {} bytes", HEAP_SIZE);
+}
 
 pub fn init_logger() {
 	// esp_idf_svc::log::EspLogger::initialize_default();
@@ -96,6 +121,9 @@ extern "C" fn system_setup() {
 		// Run touch screen test
 		touch_screen.test_touch();
 	}
+
+	// Initialize heap
+	init_heap();
 
 	// Run boot animation
 	tft.boot_animation();

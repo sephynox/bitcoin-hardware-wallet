@@ -42,9 +42,15 @@ default-features = false
 version = "0.51.0"
 features = ["critical-section", "embassy-time-driver", "embassy-sync"]
 
+[dependencies.esp-idf-sys]
+version = "0.36.1"
+
+[dependencies.esp-alloc]
+version = "0.7.0"
+
 [dependencies.bdk_wallet]
 version = "1.2.0"
-features = ["all-keys", "bip39"]
+features = ["keys-bip39"]
 
 [build-dependencies.embuild]
 version = "0.33"

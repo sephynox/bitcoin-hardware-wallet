@@ -219,8 +219,29 @@ impl SeedPhraseDisplay {
 		// Fill the entropy buffer with random bytes from ESP32's hardware RNG
 		random::fill_random(&mut entropy);
 
-		// Create a mnemonic from the entropy
-		let mnemonic = Mnemonic::from_entropy(&entropy).unwrap();
+		// Use a separate scope to limit the lifetime of temporary objects
+		let mnemonic_result = { Mnemonic::from_entropy(&entropy) };
+
+		//log::info!("Step 3: Mnemonic::from_entropy call completed");
+
+		// Handle the result properly instead of using unwrap()
+		let mnemonic = match mnemonic_result {
+			Ok(m) => {
+				//log::info!("Successfully created {}-word mnemonic", word_count);
+				m
+			}
+			Err(e) => {
+				log::error!(
+					"Failed to create {}-word mnemonic: {}",
+					word_count,
+					e
+				);
+
+				// Panic with a clear error message
+				panic!("Failed to create {}-word mnemonic: {}", word_count, e)
+			}
+		};
+
 		log::info!("Generated {} word mnemonic", word_count);
 
 		Self {
