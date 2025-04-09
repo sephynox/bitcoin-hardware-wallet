@@ -14,6 +14,7 @@ extern "C" {
 	fn sd_card_file_exists(filename: *const u8, len: u8) -> bool;
 	fn sd_card_create_file(filename: *const u8, len: u8) -> bool;
 	fn sd_card_write_bytes(buffer: *const u8, len: usize) -> bool;
+	fn sd_card_delete_file(filename: *const u8, len: u8) -> bool;
 }
 
 static SD_CARD_SETUP: AtomicBool = AtomicBool::new(false);
@@ -28,42 +29,36 @@ impl SDCard {
 		// Only initialize once
 		if !SD_CARD_SETUP.load(Ordering::Relaxed) {
 			unsafe {
-				setup_sd_card();
+				if setup_sd_card() {
+					SD_CARD_SETUP.store(true, Ordering::Relaxed);
+					log::debug!("SD card initialized successfully");
+				} else {
+					log::error!("Failed to initialize SD card");
+				}
 			}
-
-			// Set SD card setup flag
-			SD_CARD_SETUP.store(true, Ordering::Relaxed);
 		}
 
 		SDCard
 	}
 
-	pub fn test_sd_card(&self) {
-		log::debug!("Testing SD card...");
-		log::debug!("Attempting to get SD card size...");
-
-		// Get card info
-		let card_size = unsafe { sd_card_get_size() } / (1024 * 1024);
-
-		log::debug!("SD Size: {}MB", card_size);
-		log::debug!("SD Card initialization complete");
-	}
-
-	/// Opens a file on the SD card for reading
+	/// Opens a file on the SD card
 	pub fn open_file(filename: &str) -> bool {
 		unsafe { sd_card_open_file(filename.as_ptr(), filename.len() as u8) }
 	}
 
-	/// Reads bytes from the currently opened file into the provided buffer
+	/// Reads bytes from the currently opened file
 	pub fn read_bytes(buffer: &mut [u8]) -> bool {
 		unsafe { sd_card_read_bytes(buffer.as_mut_ptr(), buffer.len()) }
 	}
 
 	/// Closes the currently opened file
 	pub fn close_file() {
-		unsafe {
-			sd_card_close_file();
-		}
+		unsafe { sd_card_close_file() }
+	}
+
+	/// Gets the size of the currently opened file
+	pub fn get_size() -> u64 {
+		unsafe { sd_card_get_size() }
 	}
 
 	/// Checks if a file exists on the SD card
@@ -84,17 +79,68 @@ impl SDCard {
 	/// Creates the .setup_completed file to indicate that setup is complete
 	pub fn mark_setup_complete() -> bool {
 		// Create the .setup_completed file
-		if Self::create_file(".setup_completed") {
+		if SDCard::create_file(".setup_completed") {
 			// Write a simple message to the file
 			let data = "Setup completed successfully";
-			let result = Self::write_bytes(data.as_bytes());
+			let result = SDCard::write_bytes(data.as_bytes());
 
 			// Close the file
-			Self::close_file();
+			SDCard::close_file();
 
-			result
+			return result;
 		} else {
-			false
+			return false;
+		}
+	}
+
+	/// Writes data to a file on the SD card
+	pub fn write_file(filename: &str, data: &[u8]) -> bool {
+		// Create the file
+		if SDCard::create_file(filename) {
+			// Write the data to the file
+			let result = SDCard::write_bytes(data);
+
+			// Close the file
+			SDCard::close_file();
+
+			return result;
+		} else {
+			return false;
+		}
+	}
+
+	/// Removes a file from the SD card
+	pub fn remove_file(filename: &str) -> bool {
+		unsafe { sd_card_delete_file(filename.as_ptr(), filename.len() as u8) }
+	}
+
+	/// Tests the SD card functionality
+	pub fn test_sd_card(&self) {
+		log::debug!("Testing SD card...");
+
+		// Create a test file
+		let test_filename = "test.txt";
+		let test_data = "This is a test file.";
+
+		// Write the test file
+		if SDCard::write_file(test_filename, test_data.as_bytes()) {
+			log::debug!("Successfully wrote test file");
+
+			// Check if the file exists
+			if SDCard::file_exists(test_filename) {
+				log::debug!("Test file exists");
+
+				// Remove the test file
+				if SDCard::remove_file(test_filename) {
+					log::debug!("Successfully removed test file");
+				} else {
+					log::error!("Failed to remove test file");
+				}
+			} else {
+				log::error!("Test file does not exist after writing");
+			}
+		} else {
+			log::error!("Failed to write test file");
 		}
 	}
 }

@@ -6,6 +6,8 @@ use std::mem::MaybeUninit;
 use std::sync::{Arc, Mutex};
 use std::thread;
 
+use ui::setup_wizard::SetupResult;
+
 use lazy_static::lazy_static;
 
 use esp_alloc as _;
@@ -15,6 +17,7 @@ use esp_println::logger::init_logger;
 use log::LevelFilter;
 
 use ui::pin_login::PinLoginScreen;
+use ui::setup_wizard::utils::{is_setup_complete, set_setup_complete};
 use ui::setup_wizard::SetupWizardScreen;
 
 extern "C" {
@@ -193,25 +196,6 @@ extern "C" fn system_setup() {
 	log::info!("Initialization complete");
 }
 
-/// Determine if the user has completed the setup process
-pub fn is_setup_complete() -> bool {
-	// First, log that we're checking for the setup file
-	log::debug!("Checking if setup is complete...");
-
-	// Check if the .setup_completed file exists
-	let setup_complete =
-		drivers::sd_card::SDCard::file_exists(".setup_completed");
-
-	// Log the result
-	if setup_complete {
-		log::debug!("Setup is complete. Found .setup_completed file.");
-	} else {
-		log::debug!("Setup is not complete. .setup_completed file not found.");
-	}
-
-	setup_complete
-}
-
 /// Initialize and show the PIN login UI
 pub fn init_ui() {
 	if is_setup_complete() {
@@ -230,7 +214,23 @@ pub fn init_ui() {
 		let lcd_guard = LCD.lock().unwrap();
 		let touch_guard = TOUCH.lock().unwrap();
 		let setup_screen = SetupWizardScreen::new(&lcd_guard, &touch_guard);
-		let _setup_result = setup_screen.run();
+		let setup_result = setup_screen.run();
+
+		// Handle the setup result
+		match setup_result {
+			SetupResult::PinCreated(mnemonic, pin) => {
+				// In a real implementation, we would store the encrypted mnemonic
+				// and mark setup as complete
+				log::debug!("Setup completed with PIN: {}", pin);
+				log::debug!("Mnemonic: {}", mnemonic);
+
+				// Mark setup as complete
+				set_setup_complete(true);
+			}
+			_ => {
+				log::debug!("Setup was not completed");
+			}
+		}
 	}
 }
 

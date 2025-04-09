@@ -17,6 +17,7 @@ use super::constants;
 pub enum SetupResult {
 	Generated(String),
 	Verified,
+	PinCreated(String, String), // (mnemonic, pin)
 	Cancelled,
 }
 
