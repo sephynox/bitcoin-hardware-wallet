@@ -33,13 +33,26 @@ impl<'a> SeedPhraseVerification<'a> {
 	const TITLE_Y: i16 = 50;
 
 	const WORD_NUMBER_X: i16 = 20;
-	const WORD_NUMBER_Y: i16 = 120;
+	const WORD_NUMBER_Y: i16 = 160;
+
+	// Constants for word status legend
+	const LEGEND_START_Y: i16 = 100;
+	const LEGEND_BOX_SIZE: i16 = 30;
+	const LEGEND_BOX_SPACING: i16 = 5;
+	const LEGEND_ROWS_24_WORDS: i16 = 2;
+	const LEGEND_COLS_24_WORDS: i16 = 12;
+	const LEGEND_COLS_12_WORDS: i16 = 12;
+
+	// Colors for word status
+	const COLOR_UNTESTED: u16 = constants::COLOR_BUTTON;
+	const COLOR_CORRECT: u16 = constants::COLOR_SUCCESS;
+	const COLOR_INCORRECT: u16 = constants::COLOR_ERROR;
 
 	const OPTION_WIDTH: i16 = 400;
 	const OPTION_HEIGHT: i16 = 60;
 	const OPTION_SPACING: i16 = 20;
 	const OPTION_START_X: i16 = 40; // Centered for 480px width display
-	const OPTION_START_Y: i16 = 200;
+	const OPTION_START_Y: i16 = 240;
 
 	const BACK_BUTTON_WIDTH: i16 = 180;
 	const BACK_BUTTON_HEIGHT: i16 = 60;
@@ -67,8 +80,10 @@ impl<'a> SeedPhraseVerification<'a> {
 	pub fn run(&self) -> SetupResult {
 		// Split the mnemonic into words
 		let words: Vec<&str> = self.mnemonic.split_whitespace().collect();
-		// Create a set to track which words have been verified
+		// Create a set to track which words have been verified correctly
 		let mut verified_indices = std::collections::HashSet::new();
+		// Create a set to track which words have been attempted but answered incorrectly
+		let mut incorrect_indices = std::collections::HashSet::<usize>::new();
 		// Track the current verification step
 		let mut current_step = 0;
 
@@ -90,7 +105,14 @@ impl<'a> SeedPhraseVerification<'a> {
 			let options = self.generate_options(word_index, &words);
 
 			// Draw the verification screen
-			self.draw_verification_screen(word_index, &words, &options);
+			self.draw_verification_screen(
+				word_index,
+				current_step,
+				&words,
+				&options,
+				&verified_indices,
+				&incorrect_indices,
+			);
 
 			// Wait for user input
 			let selection =
@@ -114,7 +136,8 @@ impl<'a> SeedPhraseVerification<'a> {
 					return SetupResult::Cancelled;
 				}
 				VerificationResult::Incorrect => {
-					// If incorrect, the screen has already been redrawn with the same word
+					// Mark this word as incorrectly answered
+					incorrect_indices.insert(word_index);
 					log::debug!("Incorrect selection for word #{} (index {}), trying again",
                         current_step + 1, word_index);
 					// No need to do anything, the loop will continue with the same word
@@ -130,8 +153,11 @@ impl<'a> SeedPhraseVerification<'a> {
 	fn draw_verification_screen(
 		&self,
 		word_index: usize,
+		_current_step: usize,
 		_words: &[&str],
 		options: &[String; 3],
+		verified_indices: &std::collections::HashSet<usize>,
+		incorrect_indices: &std::collections::HashSet<usize>,
 	) {
 		TFT::draw_transaction(|| {
 			// Clear the screen
@@ -150,11 +176,14 @@ impl<'a> SeedPhraseVerification<'a> {
 				Self::WORD_NUMBER_Y as u16,
 			);
 
-			// Show the current step out of total steps
+			// Show which word to select
 			self.lcd.print_text(&format!(
 				"Select word #{}",
-				word_index + 1, // Show the actual word number (1-based)
+				word_index + 1 // Show the actual word number (1-based)
 			));
+
+			// Draw the word status legend
+			self.draw_word_status_legend(verified_indices, incorrect_indices);
 
 			// Draw the options
 			for (i, option) in options.iter().enumerate() {
@@ -342,10 +371,8 @@ impl<'a> SeedPhraseVerification<'a> {
 								); // Red color
 								unsafe { crate::delay_ms(1000) }; // Show error message longer
 
-								// Redraw the screen after showing the error
-								self.draw_verification_screen(
-									word_index, words, options,
-								);
+								// We don't need to redraw the screen here since we're returning to the main loop
+								// which will redraw the screen with the updated status
 								return VerificationResult::Incorrect;
 							}
 						}
@@ -410,6 +437,69 @@ impl<'a> SeedPhraseVerification<'a> {
 			(Self::BACK_BUTTON_Y + (Self::BACK_BUTTON_HEIGHT / 2) - 8) as u16,
 		);
 		self.lcd.print_text("Back");
+	}
+
+	/// Draws the word status legend showing which words have been verified
+	fn draw_word_status_legend(
+		&self,
+		verified_indices: &std::collections::HashSet<usize>,
+		incorrect_indices: &std::collections::HashSet<usize>,
+	) {
+		// Determine the layout based on word count
+		let (_rows, cols) = if self.word_count == 24 {
+			(Self::LEGEND_ROWS_24_WORDS, Self::LEGEND_COLS_24_WORDS)
+		} else {
+			(1, Self::LEGEND_COLS_12_WORDS)
+		};
+
+		// Calculate the total width of the legend
+		let legend_width = cols
+			* (Self::LEGEND_BOX_SIZE + Self::LEGEND_BOX_SPACING)
+			- Self::LEGEND_BOX_SPACING;
+
+		// Center the legend horizontally
+		let legend_start_x = (480 - legend_width) / 2;
+
+		// Draw each word box
+		for i in 0..self.word_count {
+			// Calculate the position of this box
+			let row = i / cols as usize;
+			let col = i % cols as usize;
+
+			let x = legend_start_x
+				+ col as i16
+					* (Self::LEGEND_BOX_SIZE + Self::LEGEND_BOX_SPACING);
+			let y = Self::LEGEND_START_Y
+				+ row as i16
+					* (Self::LEGEND_BOX_SIZE + Self::LEGEND_BOX_SPACING);
+
+			// Determine the color based on the word status
+			let color = if verified_indices.contains(&i) {
+				Self::COLOR_CORRECT
+			} else if incorrect_indices.contains(&i) {
+				Self::COLOR_INCORRECT
+			} else {
+				Self::COLOR_UNTESTED
+			};
+
+			// Draw the box
+			self.lcd.fill_rect(
+				x,
+				y,
+				Self::LEGEND_BOX_SIZE,
+				Self::LEGEND_BOX_SIZE,
+				color,
+			);
+
+			// Draw the word number
+			self.lcd.set_text_color(constants::COLOR_TITLE);
+			self.lcd.set_text_size(1);
+			self.lcd.set_cursor(
+				(x + (Self::LEGEND_BOX_SIZE - 8) / 2) as u16,
+				(y + (Self::LEGEND_BOX_SIZE - 8) / 2) as u16,
+			);
+			self.lcd.print_text(&format!("{}", i + 1));
+		}
 	}
 
 	/// Shows a message in the center of the screen
