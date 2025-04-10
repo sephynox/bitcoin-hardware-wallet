@@ -7,13 +7,13 @@ pub fn is_setup_complete() -> bool {
 
 	// Check if the .setup_completed file exists
 	let setup_complete =
-		drivers::sd_card::SDCard::file_exists("/.setup_completed");
+		drivers::sd_card::SDCard::file_exists(crate::constants::SETUP_FILE);
 
 	// Log the result
 	if setup_complete {
-		log::debug!("Setup is complete. Found .setup_completed file.");
+		log::debug!("Setup is complete.");
 	} else {
-		log::debug!("Setup is not complete. .setup_completed file not found.");
+		log::debug!("Setup is not complete. File not found.");
 	}
 
 	setup_complete

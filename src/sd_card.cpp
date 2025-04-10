@@ -10,14 +10,14 @@ extern "C"
     bool sd_card_open_file(const uint8_t *filename, uint8_t len) { return sd_open_file(filename, len); }
     bool sd_card_read_bytes(uint8_t *buffer, size_t len) { return sd_read_bytes(buffer, len); }
     void sd_card_close_file() { sd_close_file(); }
-    uint64_t sd_card_get_size() { return sd_get_size(); }
     bool sd_card_file_exists(const uint8_t *filename, uint8_t len) { return sd_file_exists(filename, len); }
     bool sd_card_create_file(const uint8_t *filename, uint8_t len) { return sd_create_file(filename, len); }
+    bool sd_card_delete_file(const uint8_t *filename, uint8_t len) { return sd_delete_file(filename, len); }
     bool sd_card_write_bytes(const uint8_t *buffer, size_t len) { return sd_write_bytes(buffer, len); }
 }
 
 // Global variables
-File imageFile;
+File fileHandle;
 SPIClass SD_SPI = SPIClass(HSPI);
 
 // Function to initialize the SD card
@@ -71,9 +71,9 @@ bool sd_open_file(const uint8_t *filename, uint8_t len)
     memcpy(fname, filename, len);
     fname[len] = '\0';
 
-    imageFile = SD.open(fname, FILE_READ);
+    fileHandle = SD.open(fname, FILE_READ);
 
-    if (!imageFile)
+    if (!fileHandle)
     {
         debug_println(0, "Failed to open file");
         return false;
@@ -84,13 +84,13 @@ bool sd_open_file(const uint8_t *filename, uint8_t len)
 
 bool sd_read_bytes(uint8_t *buffer, size_t len)
 {
-    if (!imageFile)
+    if (!fileHandle)
     {
         debug_println(0, "No file open");
         return false;
     }
 
-    size_t bytesRead = imageFile.read(buffer, len);
+    size_t bytesRead = fileHandle.read(buffer, len);
 
     // If this is a header read (typically small), print the dimensions
     if (len == sizeof(uint16_t) * 2)
@@ -110,15 +110,26 @@ bool sd_read_bytes(uint8_t *buffer, size_t len)
 
 void sd_close_file()
 {
-    if (imageFile)
+    if (fileHandle)
     {
-        imageFile.close();
+        fileHandle.close();
     }
 }
 
-uint64_t sd_get_size()
+extern "C" uint64_t sd_card_get_size()
 {
     return SD.cardSize();
+}
+
+extern "C" uint64_t sd_get_file_size()
+{
+    if (!fileHandle)
+    {
+        debug_println(0, "No file open when getting size");
+        return 0;
+    }
+
+    return fileHandle.size();
 }
 
 bool sd_file_exists(const uint8_t *filename, uint8_t len)
@@ -145,9 +156,9 @@ bool sd_create_file(const uint8_t *filename, uint8_t len)
     fname[len] = '\0';
 
     // Open the file for writing (creates it if it doesn't exist)
-    imageFile = SD.open(fname, FILE_WRITE);
+    fileHandle = SD.open(fname, FILE_WRITE);
 
-    if (!imageFile)
+    if (!fileHandle)
     {
         debug_println(0, "Failed to create file");
         return false;
@@ -156,15 +167,32 @@ bool sd_create_file(const uint8_t *filename, uint8_t len)
     return true;
 }
 
+bool sd_delete_file(const uint8_t *filename, uint8_t len)
+{
+    char fname[256];
+    memcpy(fname, filename, len);
+    fname[len] = '\0';
+
+    // Delete the file
+    bool result = SD.remove(fname);
+
+    if (!result)
+    {
+        debug_println(0, "Failed to delete file");
+    }
+
+    return result;
+}
+
 bool sd_write_bytes(const uint8_t *buffer, size_t len)
 {
-    if (!imageFile)
+    if (!fileHandle)
     {
         debug_println(0, "No file open for writing");
         return false;
     }
 
-    size_t bytesWritten = imageFile.write(buffer, len);
+    size_t bytesWritten = fileHandle.write(buffer, len);
 
     if (bytesWritten != len)
     {

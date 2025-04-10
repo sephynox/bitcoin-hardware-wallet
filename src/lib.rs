@@ -67,7 +67,7 @@ lazy_static! {
 	};
 }
 
-pub const RUN_DIAGNOSTICS: bool = false;
+pub const RUN_DIAGNOSTICS: bool = true;
 
 /// Initialize the heap with better error handling
 fn init_heap() {
@@ -208,8 +208,9 @@ pub fn init_ui() {
 		let pin_result = pin_screen.run();
 
 		// Check if PIN login was successful
-		if let Some(pin) = pin_result {
-			log::debug!("PIN entered: {}", pin);
+		if let Some(_pin) = pin_result {
+			log::debug!("PIN login successful");
+			// The home screen is already displayed by the PIN login screen
 		} else {
 			log::error!("PIN login failed or timed out");
 		}

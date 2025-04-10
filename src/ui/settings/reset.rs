@@ -1,8 +1,9 @@
+use font_awesome::chars as fa;
+
 use crate::drivers::lcd::TFT;
+use crate::drivers::sd_card::SDCard;
 use crate::drivers::touch::TouchScreen;
 use crate::ui::colors::*;
-use font_awesome::chars as fa;
-use std::fs;
 
 /// Reset screen for the wallet application
 pub struct ResetScreen {
@@ -89,14 +90,14 @@ impl ResetScreen {
 		self.draw_text("Resetting...", 80, 200);
 
 		// Delete the setup_completed file
-		if let Err(e) = fs::remove_file(crate::constants::SETUP_FILE) {
+		if let Err(e) = SDCard::delete_file(crate::constants::SETUP_FILE) {
 			log::warn!("Failed to delete setup file: {}", e);
 		} else {
 			log::info!("Deleted setup file");
 		}
 
 		// Delete the .mnemonic file
-		if let Err(e) = fs::remove_file(crate::constants::MNEMONIC_FILE) {
+		if let Err(e) = SDCard::delete_file(crate::constants::MNEMONIC_FILE) {
 			log::warn!("Failed to delete encrypted key file: {}", e);
 		} else {
 			log::info!("Deleted encrypted key file");
@@ -122,40 +123,6 @@ impl ResetScreen {
 		unsafe {
 			crate::drivers::lcd::lcd_print_text(c_text.as_ptr());
 		}
-	}
-
-	/// Draw a button on the screen
-	fn draw_button(
-		&mut self,
-		text: &str,
-		x: i32,
-		y: i32,
-		w: i32,
-		h: i32,
-		color: u16,
-	) {
-		// Draw the button background
-		self.tft.fill_rect(x as i16, y as i16, w as i16, h as i16, color);
-
-		// Draw the button border
-		self.tft.draw_rect(
-			x as i16,
-			y as i16,
-			w as i16,
-			h as i16,
-			COLOR_BORDER,
-		);
-
-		// Draw the button text
-		self.tft.set_text_color(COLOR_BUTTON_TEXT);
-		self.tft.set_text_size(2);
-
-		// Calculate text position to center it in the button
-		let text_width = text.len() as i32 * 12; // Approximate width based on font size
-		let text_x = x + (w - text_width) / 2;
-		let text_y = y + (h - 16) / 2; // 16 is approximate height of text with size 2
-
-		self.draw_text(text, text_x, text_y);
 	}
 
 	/// Check if a button was pressed based on touch coordinates
