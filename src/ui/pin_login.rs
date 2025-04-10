@@ -11,6 +11,7 @@ use crate::core::Wallet;
 use crate::drivers::lcd::TFT;
 use crate::drivers::sd_card::SDCard;
 use crate::drivers::touch::TouchScreen;
+use crate::ui::components::loading_screen::LoadingScreen;
 use crate::ui::components::pin_pad::PinPad;
 use crate::ui::home::HomeScreen;
 
@@ -332,7 +333,12 @@ impl<'a> PinLoginScreen<'a> {
 	fn show_home_screen(&self, pin: &str) {
 		log::info!("Initializing Bitcoin wallet and generating address");
 
-		// Get the decrypted mnemonic first (before acquiring locks)
+		// Show a loading screen while we generate the Bitcoin address
+		let loading_screen =
+			LoadingScreen::new(self.lcd, "Deriving Bitcoin Address...");
+		loading_screen.display();
+
+		// Get the decrypted mnemonic
 		let mnemonic = match self.get_decrypted_mnemonic(pin) {
 			Some(m) => m,
 			None => {
@@ -358,7 +364,7 @@ impl<'a> PinLoginScreen<'a> {
 		log::info!("Successfully derived Bitcoin address: {}", bitcoin_address);
 
 		let mut home_screen =
-			HomeScreen::new(&self.lcd, &self.touch, bitcoin_address);
+			HomeScreen::new(self.lcd, self.touch, bitcoin_address);
 
 		home_screen.display();
 	}
