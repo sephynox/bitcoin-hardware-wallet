@@ -282,9 +282,6 @@ bool camera_stream_to_display(uint32_t duration_ms)
             lcd.setCursor(10, 50);
             lcd.println("Waiting for image data...");
         }
-
-        // Small delay to prevent CPU hogging
-        delay(10);
     }
 
     // Stop streaming

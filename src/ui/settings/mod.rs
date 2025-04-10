@@ -4,6 +4,8 @@ pub use reset::ResetScreen;
 pub use settings_screen::SettingsScreen;
 
 mod settings_screen {
+	use std::sync::MutexGuard;
+
 	use crate::drivers::lcd::TFT;
 	use crate::drivers::touch::TouchScreen;
 	use crate::ui::colors::*;
@@ -11,25 +13,28 @@ mod settings_screen {
 	use font_awesome::chars as fa;
 
 	/// Settings screen for the wallet application
-	pub struct SettingsScreen {
-		tft: TFT,
-		touch: TouchScreen,
+	pub struct SettingsScreen<'a> {
+		lcd: &'a MutexGuard<'a, TFT>,
+		touch: &'a MutexGuard<'a, TouchScreen>,
 	}
 
-	impl SettingsScreen {
+	impl<'a> SettingsScreen<'a> {
 		/// Create a new settings screen
-		pub fn new(tft: TFT, touch: TouchScreen) -> Self {
-			Self { tft, touch }
+		pub fn new(
+			lcd: &'a MutexGuard<'a, TFT>,
+			touch: &'a MutexGuard<'a, TouchScreen>,
+		) -> Self {
+			Self { lcd, touch }
 		}
 
 		/// Display the settings screen and handle user interactions
 		pub fn display(&mut self) {
 			// Clear the screen
-			self.tft.fill_screen(COLOR_BACKGROUND);
+			self.lcd.fill_screen(COLOR_BACKGROUND);
 
 			// Draw the title
-			self.tft.set_text_color(COLOR_TEXT);
-			self.tft.set_text_size(3);
+			self.lcd.set_text_color(COLOR_TEXT);
+			self.lcd.set_text_size(3);
 			self.draw_text("Settings", 80, 50);
 
 			// Draw the settings options
@@ -58,10 +63,8 @@ mod settings_screen {
 					// Check which option was pressed
 					if self.is_button_pressed(x, y, 40, 120, 400, 60) {
 						// Reset Device option pressed
-						let mut reset_screen = ResetScreen::new(
-							self.tft.clone(),
-							self.touch.clone(),
-						);
+						let mut reset_screen =
+							ResetScreen::new(&self.lcd, &self.touch);
 						let reset_result = reset_screen.display();
 
 						if reset_result {
@@ -77,15 +80,12 @@ mod settings_screen {
 						return;
 					}
 				}
-
-				// Small delay to prevent CPU hogging
-				std::thread::sleep(std::time::Duration::from_millis(50));
 			}
 		}
 
 		/// Helper method to draw text on the screen
 		fn draw_text(&mut self, text: &str, x: i32, y: i32) {
-			self.tft.set_cursor(x as u16, y as u16);
+			self.lcd.set_cursor(x as u16, y as u16);
 			// Convert the text to a C-compatible string
 			let c_text = format!("{}\0", text);
 			unsafe {
@@ -104,10 +104,10 @@ mod settings_screen {
 			color: u16,
 		) {
 			// Draw the button background
-			self.tft.fill_rect(x as i16, y as i16, w as i16, h as i16, color);
+			self.lcd.fill_rect(x as i16, y as i16, w as i16, h as i16, color);
 
 			// Draw the button border
-			self.tft.draw_rect(
+			self.lcd.draw_rect(
 				x as i16,
 				y as i16,
 				w as i16,
@@ -116,8 +116,8 @@ mod settings_screen {
 			);
 
 			// Draw the button text
-			self.tft.set_text_color(COLOR_BUTTON_TEXT);
-			self.tft.set_text_size(2);
+			self.lcd.set_text_color(COLOR_BUTTON_TEXT);
+			self.lcd.set_text_size(2);
 
 			// Calculate text position to center it in the button
 			let text_width = text.len() as i32 * 12; // Approximate width based on font size
@@ -138,7 +138,7 @@ mod settings_screen {
 			h: i32,
 		) {
 			// Draw the row background
-			self.tft.fill_rect(
+			self.lcd.fill_rect(
 				x as i16,
 				y as i16,
 				w as i16,
@@ -147,7 +147,7 @@ mod settings_screen {
 			);
 
 			// Draw the row border (bottom only)
-			self.tft.draw_line(
+			self.lcd.draw_line(
 				x as i16,
 				(y + h) as i16,
 				(x + w) as i16,
@@ -156,13 +156,13 @@ mod settings_screen {
 			);
 
 			// Draw the icon
-			self.tft.set_text_color(COLOR_TEXT);
-			self.tft.set_text_size(2);
+			self.lcd.set_text_color(COLOR_TEXT);
+			self.lcd.set_text_size(2);
 			self.draw_text(icon, x + 20, y + (h - 16) / 2);
 
 			// Draw the row text
-			self.tft.set_text_color(COLOR_TEXT);
-			self.tft.set_text_size(2);
+			self.lcd.set_text_color(COLOR_TEXT);
+			self.lcd.set_text_size(2);
 
 			// Position text on the left side of the row
 			let text_x = x + 60; // 60 pixels padding from the left (after icon)
@@ -171,8 +171,8 @@ mod settings_screen {
 			self.draw_text(text, text_x, text_y);
 
 			// Draw a right arrow or indicator
-			self.tft.set_text_color(COLOR_BORDER);
-			self.tft.set_text_size(2);
+			self.lcd.set_text_color(COLOR_BORDER);
+			self.lcd.set_text_size(2);
 			self.draw_text(&fa::CHEVRON_RIGHT.to_string(), x + w - 30, text_y);
 		}
 

@@ -34,6 +34,8 @@ little_endian = []
 
 experimental = ["esp-idf-svc/experimental"]
 
+[dependencies]
+
 [dependencies.log]
 version = "0.4.27"
 default-features = false

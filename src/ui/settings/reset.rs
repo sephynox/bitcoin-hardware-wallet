@@ -1,3 +1,5 @@
+use std::sync::MutexGuard;
+
 use font_awesome::chars as fa;
 
 use crate::drivers::lcd::TFT;
@@ -6,39 +8,42 @@ use crate::drivers::touch::TouchScreen;
 use crate::ui::colors::*;
 
 /// Reset screen for the wallet application
-pub struct ResetScreen {
-	tft: TFT,
-	touch: TouchScreen,
+pub struct ResetScreen<'a> {
+	lcd: &'a MutexGuard<'a, TFT>,
+	touch: &'a MutexGuard<'a, TouchScreen>,
 }
 
-impl ResetScreen {
+impl<'a> ResetScreen<'a> {
 	/// Create a new reset screen
-	pub fn new(tft: TFT, touch: TouchScreen) -> Self {
-		Self { tft, touch }
+	pub fn new(
+		lcd: &'a MutexGuard<'a, TFT>,
+		touch: &'a MutexGuard<'a, TouchScreen>,
+	) -> Self {
+		Self { lcd, touch }
 	}
 
 	/// Display the reset screen and handle user interactions
 	/// Returns true if the device was reset, false otherwise
 	pub fn display(&mut self) -> bool {
 		// Clear the screen
-		self.tft.fill_screen(COLOR_BACKGROUND);
+		self.lcd.fill_screen(COLOR_BACKGROUND);
 
 		// Draw the title
-		self.tft.set_text_color(COLOR_TEXT);
-		self.tft.set_text_size(3);
+		self.lcd.set_text_color(COLOR_TEXT);
+		self.lcd.set_text_size(3);
 		self.draw_text("Reset Device", 80, 50);
 
 		// Draw the warning message
-		self.tft.set_text_color(COLOR_TEXT);
-		self.tft.set_text_size(2);
+		self.lcd.set_text_color(COLOR_TEXT);
+		self.lcd.set_text_size(2);
 		self.draw_text("Warning: This will erase all data", 40, 120);
 		self.draw_text("and reset the device to factory", 40, 150);
 		self.draw_text("settings. This action cannot be", 40, 180);
 		self.draw_text("undone.", 40, 210);
 
 		// Draw the confirmation question
-		self.tft.set_text_color(COLOR_TEXT);
-		self.tft.set_text_size(2);
+		self.lcd.set_text_color(COLOR_TEXT);
+		self.lcd.set_text_size(2);
 		self.draw_text("Are you sure you want to reset?", 40, 260);
 
 		// Draw the buttons
@@ -75,18 +80,15 @@ impl ResetScreen {
 					return false;
 				}
 			}
-
-			// Small delay to prevent CPU hogging
-			std::thread::sleep(std::time::Duration::from_millis(50));
 		}
 	}
 
 	/// Reset the device by deleting setup files
 	fn reset_device(&mut self) {
 		// Display a "Resetting..." message
-		self.tft.fill_screen(COLOR_BACKGROUND);
-		self.tft.set_text_color(COLOR_TEXT);
-		self.tft.set_text_size(3);
+		self.lcd.fill_screen(COLOR_BACKGROUND);
+		self.lcd.set_text_color(COLOR_TEXT);
+		self.lcd.set_text_size(3);
 		self.draw_text("Resetting...", 80, 200);
 
 		// Delete the setup_completed file
@@ -104,11 +106,11 @@ impl ResetScreen {
 		}
 
 		// Display a "Reset Complete" message
-		self.tft.fill_screen(COLOR_BACKGROUND);
-		self.tft.set_text_color(COLOR_TEXT);
-		self.tft.set_text_size(3);
+		self.lcd.fill_screen(COLOR_BACKGROUND);
+		self.lcd.set_text_color(COLOR_TEXT);
+		self.lcd.set_text_size(3);
 		self.draw_text("Reset Complete", 80, 180);
-		self.tft.set_text_size(2);
+		self.lcd.set_text_size(2);
 		self.draw_text("Device will restart...", 80, 240);
 
 		// Wait for a moment to show the message
@@ -117,7 +119,7 @@ impl ResetScreen {
 
 	/// Helper method to draw text on the screen
 	fn draw_text(&mut self, text: &str, x: i32, y: i32) {
-		self.tft.set_cursor(x as u16, y as u16);
+		self.lcd.set_cursor(x as u16, y as u16);
 		// Convert the text to a C-compatible string
 		let c_text = format!("{}\0", text);
 		unsafe {
@@ -153,10 +155,10 @@ impl ResetScreen {
 		color: u16,
 	) {
 		// Draw the button background
-		self.tft.fill_rect(x as i16, y as i16, w as i16, h as i16, color);
+		self.lcd.fill_rect(x as i16, y as i16, w as i16, h as i16, color);
 
 		// Draw the button border
-		self.tft.draw_rect(
+		self.lcd.draw_rect(
 			x as i16,
 			y as i16,
 			w as i16,
@@ -165,13 +167,13 @@ impl ResetScreen {
 		);
 
 		// Draw the icon
-		self.tft.set_text_color(COLOR_BUTTON_TEXT);
-		self.tft.set_text_size(3);
+		self.lcd.set_text_color(COLOR_BUTTON_TEXT);
+		self.lcd.set_text_size(3);
 		self.draw_text(icon, x + w / 2 - 15, y + h / 4);
 
 		// Draw the button text
-		self.tft.set_text_color(COLOR_BUTTON_TEXT);
-		self.tft.set_text_size(2);
+		self.lcd.set_text_color(COLOR_BUTTON_TEXT);
+		self.lcd.set_text_size(2);
 
 		// Calculate text position to center it in the button
 		let text_width = text.len() as i32 * 12; // Approximate width based on font size

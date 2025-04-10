@@ -230,18 +230,38 @@ impl<'a> PinPad<'a> {
 					}
 				}
 			}
-
-			// Small delay to prevent CPU hogging
-			unsafe { crate::delay_ms(10) };
 		}
 	}
 
-	/// Draw the UI
+	/// Draw the UI (clears the screen first)
 	pub fn draw_ui(&mut self) {
 		// Use LCD transaction to ensure proper synchronization
 		TFT::draw_transaction(|| {
 			// Clear the screen
 			self.lcd.fill_screen(COLOR_BACKGROUND);
+
+			// Draw the title
+			self.lcd.set_text_color(COLOR_TEXT);
+			self.lcd.set_text_size(2);
+			self.lcd.set_cursor((480 - self.title.len() as u16 * 12) / 2, 50);
+			self.lcd.print_text(&self.title);
+
+			// Draw the PIN display
+			self.draw_pin();
+
+			// Draw the buttons
+			for digit in 0..12 {
+				self.draw_button(digit, false);
+			}
+		});
+	}
+
+	/// Draw the UI without clearing the screen
+	pub fn draw_ui_without_clear(&mut self) {
+		// Use LCD transaction to ensure proper synchronization
+		TFT::draw_transaction(|| {
+			// Clear only the PIN pad area (not the entire screen)
+			self.lcd.fill_rect(0, 0, 480, 600, COLOR_BACKGROUND);
 
 			// Draw the title
 			self.lcd.set_text_color(COLOR_TEXT);

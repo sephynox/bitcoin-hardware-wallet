@@ -39,14 +39,6 @@ extern "C" {
 	fn esp_twdt_reset();
 }
 
-#[cfg(debug_assertions)]
-pub const DEBUG_MODE: bool = true;
-#[cfg(not(debug_assertions))]
-pub const DEBUG_MODE: bool = false;
-
-/// Size of the heap in bytes
-const HEAP_SIZE: usize = 32 * 1024;
-
 // Define a global LCD instance using lazy_static
 lazy_static! {
 	pub static ref LCD: Arc<Mutex<drivers::lcd::TFT>> = {
@@ -67,19 +59,18 @@ lazy_static! {
 	};
 }
 
-pub const RUN_DIAGNOSTICS: bool = true;
-
 /// Initialize the heap with better error handling
 fn init_heap() {
-	log::debug!("Initializing heap with {} bytes...", HEAP_SIZE);
+	log::debug!("Initializing heap with {} bytes...", constants::HEAP_SIZE);
 
-	static mut HEAP: MaybeUninit<[u8; HEAP_SIZE]> = MaybeUninit::uninit();
+	static mut HEAP: MaybeUninit<[u8; constants::HEAP_SIZE]> =
+		MaybeUninit::uninit();
 
 	unsafe {
 		#[allow(static_mut_refs)]
 		esp_alloc::HEAP.add_region(esp_alloc::HeapRegion::new(
 			HEAP.as_mut_ptr() as *mut u8,
-			HEAP_SIZE,
+			constants::HEAP_SIZE,
 			esp_alloc::MemoryCapability::Internal.into(),
 		));
 	}
@@ -90,7 +81,7 @@ fn init_heap() {
 /// Function to check memory usage and help diagnose memory issues
 pub fn check_memory_usage() {
 	// Print heap information
-	log::debug!("Heap size: {} bytes", HEAP_SIZE);
+	log::debug!("Heap size: {} bytes", constants::HEAP_SIZE);
 
 	// Create a small array on the stack to test stack usage
 	let stack_array = [0u8; 128]; // 128 bytes on stack
@@ -134,7 +125,7 @@ pub fn init_logging() {
 	log::debug!("Initializing logger...");
 
 	// Set log level based on debug mode
-	let log_level = if DEBUG_MODE {
+	let log_level = if constants::DEBUG_MODE {
 		LevelFilter::Debug
 	} else {
 		LevelFilter::Warn
@@ -175,7 +166,7 @@ extern "C" fn system_setup() {
 	let flash_led = FLASH_LED.lock().unwrap();
 	// let camera = drivers::camera::Camera::new();
 
-	if RUN_DIAGNOSTICS {
+	if constants::RUN_DIAGNOSTICS {
 		// Run SD card test
 		sd_card.test_sd_card();
 
@@ -202,9 +193,16 @@ extern "C" fn system_setup() {
 
 /// Initialize and show the PIN login UI
 pub fn init_ui() {
+	let lcd_guard = LCD.lock().unwrap();
+	let touch_guard = TOUCH.lock().unwrap();
+
 	if is_setup_complete() {
+		// Get hardware locks
+		let sdcard_guard = SD_CARD.lock().unwrap();
+
 		// Create a new PIN login screen
-		let mut pin_screen = PinLoginScreen::new();
+		let mut pin_screen =
+			PinLoginScreen::new(&lcd_guard, &touch_guard, &sdcard_guard);
 		let pin_result = pin_screen.run();
 
 		// Check if PIN login was successful
@@ -215,9 +213,6 @@ pub fn init_ui() {
 			log::error!("PIN login failed or timed out");
 		}
 	} else {
-		// Create a new setup wizard screen with LCD and TouchScreen
-		let lcd_guard = LCD.lock().unwrap();
-		let touch_guard = TOUCH.lock().unwrap();
 		let setup_screen = SetupWizardScreen::new(&lcd_guard, &touch_guard);
 		let setup_result = setup_screen.run();
 
@@ -229,10 +224,11 @@ pub fn init_ui() {
 				log::debug!("Bitcoin address: {}", bitcoin_address);
 
 				// Now show the home screen
-				let tft = lcd_guard.clone();
-				let touch = touch_guard.clone();
-				let mut home_screen =
-					HomeScreen::new(tft, touch, bitcoin_address.clone());
+				let mut home_screen = HomeScreen::new(
+					&lcd_guard,
+					&touch_guard,
+					bitcoin_address.clone(),
+				);
 				home_screen.display();
 			}
 			_ => {

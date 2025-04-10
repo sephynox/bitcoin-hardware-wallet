@@ -106,9 +106,6 @@ impl<'a> PinCreationScreen<'a> {
 					}
 				}
 			}
-
-			// Small delay to prevent CPU hogging
-			unsafe { crate::delay_ms(10) };
 		}
 	}
 
@@ -149,9 +146,6 @@ impl<'a> PinCreationScreen<'a> {
 					}
 				}
 			}
-
-			// Small delay to prevent CPU hogging
-			unsafe { crate::delay_ms(10) };
 		}
 	}
 

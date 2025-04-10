@@ -1,6 +1,6 @@
 use bdk_wallet::{
-	bitcoin::{Address, Network},
-	keys::bip39::Mnemonic,
+	bitcoin::{secp256k1::Secp256k1, Address, Network},
+	keys::{bip39::Mnemonic, DerivableKey, ExtendedKey},
 	KeychainKind, Wallet as BdkWallet,
 };
 use hex;
@@ -49,8 +49,11 @@ impl BitcoinWallet {
 
 impl super::super::Wallet for BitcoinWallet {
 	fn from_mnemonic(mnemonic_phrase: &str) -> Self {
-		// Parse the mnemonic to validate it
-		let _mnemonic = match Mnemonic::parse(mnemonic_phrase) {
+		// Use testnet for development
+		let network = NETWORK;
+
+		// Parse the mnemonic
+		let mnemonic = match Mnemonic::parse(mnemonic_phrase) {
 			Ok(m) => m,
 			Err(e) => {
 				log::error!("Failed to parse mnemonic: {}", e);
@@ -58,16 +61,39 @@ impl super::super::Wallet for BitcoinWallet {
 			}
 		};
 
-		// Use testnet for development
-		let network = NETWORK;
+		// Generate the extended key from the mnemonic
+		log::debug!("Generating extended key from mnemonic");
+		let xkey: ExtendedKey = match mnemonic.into_extended_key() {
+			Ok(xk) => xk,
+			Err(e) => {
+				log::error!("Failed to generate extended key: {}", e);
+				panic!("Failed to generate extended key: {}", e);
+			}
+		};
 
-		// For testing purposes, use hardcoded descriptors with valid checksums
-		// These are standard BIP84 descriptors for testnet
-		let external_descriptor = "wpkh([00000000/84h/1h/0h]tpubDC5FSnBiZDMmhiuCmWAYsLwgLYrrT9rAqvTySfuCCrgsWz8wxMXUS9Tb9iVMvcRbvFcAHGkMD5Kx8koh4GquNGNTfohfk7pgjhaPCdXpoba/0/*)";
-		let internal_descriptor = "wpkh([00000000/84h/1h/0h]tpubDC5FSnBiZDMmhiuCmWAYsLwgLYrrT9rAqvTySfuCCrgsWz8wxMXUS9Tb9iVMvcRbvFcAHGkMD5Kx8koh4GquNGNTfohfk7pgjhaPCdXpoba/1/*)";
+		// Convert to xprv
+		let xprv = match xkey.into_xprv(network) {
+			Some(xp) => xp,
+			None => {
+				log::error!("Failed to convert to xprv");
+				panic!("Failed to convert to xprv");
+			}
+		};
 
-		// Note: In a production environment, we would derive these descriptors from the mnemonic
-		// But for now, we'll use hardcoded values to simplify the implementation
+		// Create a secp context
+		let secp = Secp256k1::new();
+
+		// Create descriptors using BIP84 derivation paths
+		log::debug!("Creating descriptors using BIP84 derivation paths");
+		let fingerprint = xprv.fingerprint(&secp);
+
+		// External descriptor uses path m/84'/1'/0'/0/* (for receiving addresses)
+		let external_descriptor =
+			format!("wpkh([{}/84h/1h/0h]{}/*)", fingerprint, xprv);
+
+		// Internal descriptor uses path m/84'/1'/0'/1/* (for change addresses)
+		let internal_descriptor =
+			format!("wpkh([{}/84h/1h/0h]{}/1/*)", fingerprint, xprv);
 
 		log::debug!("External descriptor: {}", external_descriptor);
 		log::debug!("Internal descriptor: {}", internal_descriptor);
@@ -122,18 +148,60 @@ impl super::super::Wallet for BitcoinWallet {
 			return Err("Invalid mnemonic phrase - incorrect PIN".to_string());
 		}
 
-		// For PIN validation, just return a dummy wallet without creating a real one
-		// This avoids the memory allocation issue
+		// Now create a real wallet from the mnemonic
 		let network = NETWORK;
 
-		// Create a minimal wallet structure without actually initializing BDK
-		let wallet = BdkWallet::create(
-			"wpkh(tpubD6NzVbkrYhZ4WaWSyoBvQwbpLkojyoTZPRsgXELWz3Popb3qkjcJyJUGLnL4qHHoQvao8ESaAstxYSnhyswJ76uZPStJRJCTKvosUCJZL5B/0/*)",
-			"wpkh(tpubD6NzVbkrYhZ4WaWSyoBvQwbpLkojyoTZPRsgXELWz3Popb3qkjcJyJUGLnL4qHHoQvao8ESaAstxYSnhyswJ76uZPStJRJCTKvosUCJZL5B/1/*)"
-		)
-		.network(network)
-		.create_wallet_no_persist()
-		.expect("Failed to create minimal wallet");
+		// Parse the mnemonic
+		let mnemonic = match Mnemonic::parse(&mnemonic_phrase) {
+			Ok(m) => m,
+			Err(e) => {
+				return Err(format!("Failed to parse mnemonic: {}", e));
+			}
+		};
+
+		// Generate the extended key from the mnemonic
+		log::debug!("Generating extended key from mnemonic");
+		let xkey: ExtendedKey = match mnemonic.into_extended_key() {
+			Ok(xk) => xk,
+			Err(e) => {
+				return Err(format!("Failed to generate extended key: {}", e));
+			}
+		};
+
+		// Convert to xprv
+		let xprv = match xkey.into_xprv(network) {
+			Some(xp) => xp,
+			None => {
+				return Err("Failed to convert to xprv".to_string());
+			}
+		};
+
+		// Create a secp context
+		let secp = Secp256k1::new();
+
+		// Create descriptors using BIP84 derivation paths
+		log::debug!("Creating descriptors using BIP84 derivation paths");
+		let fingerprint = xprv.fingerprint(&secp);
+
+		// External descriptor uses path m/84'/1'/0'/0/* (for receiving addresses)
+		let external_descriptor =
+			format!("wpkh([{}/84h/1h/0h]{}/*)", fingerprint, xprv);
+
+		// Internal descriptor uses path m/84'/1'/0'/1/* (for change addresses)
+		let internal_descriptor =
+			format!("wpkh([{}/84h/1h/0h]{}/1/*)", fingerprint, xprv);
+
+		// Create the wallet
+		let wallet =
+			match BdkWallet::create(external_descriptor, internal_descriptor)
+				.network(network)
+				.create_wallet_no_persist()
+			{
+				Ok(w) => w,
+				Err(e) => {
+					return Err(format!("Failed to create wallet: {}", e));
+				}
+			};
 
 		Ok(Self {
 			wallet,

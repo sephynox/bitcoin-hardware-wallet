@@ -91,9 +91,6 @@ impl<'a> WordCountSelector<'a> {
 					}
 				}
 			}
-
-			// Small delay to prevent CPU hogging
-			unsafe { crate::delay_ms(20) };
 		}
 	}
 

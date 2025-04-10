@@ -1,3 +1,5 @@
+use std::sync::MutexGuard;
+
 use font_awesome::chars as fa;
 
 use crate::drivers::lcd::TFT;
@@ -6,17 +8,21 @@ use crate::ui::colors::*;
 use crate::ui::settings::SettingsScreen;
 
 /// Home screen for the wallet application
-pub struct HomeScreen {
-	tft: TFT,
-	touch: TouchScreen,
+pub struct HomeScreen<'a> {
+	lcd: &'a MutexGuard<'a, TFT>,
+	touch: &'a MutexGuard<'a, TouchScreen>,
 	bitcoin_address: String,
 }
 
-impl HomeScreen {
+impl<'a> HomeScreen<'a> {
 	/// Create a new home screen
-	pub fn new(tft: TFT, touch: TouchScreen, bitcoin_address: String) -> Self {
+	pub fn new(
+		lcd: &'a MutexGuard<'a, TFT>,
+		touch: &'a MutexGuard<'a, TouchScreen>,
+		bitcoin_address: String,
+	) -> Self {
 		Self {
-			tft,
+			lcd,
 			touch,
 			bitcoin_address,
 		}
@@ -25,15 +31,15 @@ impl HomeScreen {
 	/// Display the home screen and handle user interactions
 	pub fn display(&mut self) {
 		// Clear the screen
-		self.tft.fill_screen(COLOR_BACKGROUND);
+		self.lcd.fill_screen(COLOR_BACKGROUND);
 
 		// Draw the title
-		self.tft.set_text_color(COLOR_TEXT);
-		self.tft.set_text_size(3);
+		self.lcd.set_text_color(COLOR_TEXT);
+		self.lcd.set_text_size(3);
 		self.draw_text("Bitcoin Wallet", 80, 50);
 
 		// Draw the Bitcoin address
-		self.tft.set_text_size(2);
+		self.lcd.set_text_size(2);
 		self.draw_text("Your Bitcoin Address:", 40, 100);
 
 		// Split the address into two lines if it's too long
@@ -76,44 +82,65 @@ impl HomeScreen {
 			COLOR_BUTTON,
 		);
 
+		// Draw a message at the bottom of the screen
+		self.lcd.set_text_color(COLOR_TEXT);
+		self.lcd.set_text_size(2);
+		self.draw_text("Touch a button to continue", 100, 480);
+
 		// Handle touch events
 		self.handle_touch_events();
 	}
 
 	/// Handle touch events for the home screen
 	fn handle_touch_events(&mut self) {
-		loop {
-			let mut x = 0;
-			let mut y = 0;
-			if self.touch.touched(&mut x, &mut y) {
-				// Check which button was pressed
-				if self.is_button_pressed(x, y, 40, 220, 200, 100) {
-					// Settings button pressed
-					self.show_settings();
-					break;
-				} else if self.is_button_pressed(x, y, 260, 220, 200, 100) {
-					// Send button pressed
-					self.show_send();
-					break;
-				} else if self.is_button_pressed(x, y, 40, 340, 200, 100) {
-					// Receive button pressed
-					self.show_receive();
-					break;
-				} else if self.is_button_pressed(x, y, 260, 340, 200, 100) {
-					// History button pressed
-					self.show_history();
-					break;
-				}
+		// Check for a single touch event, then return
+		// This allows the main loop to continue and prevents freezing
+		log::info!("[HOME_SCREEN] Waiting for a touch event");
+
+		// Check if there's already a touch signal (from previous screen)
+		if self.touch.has_signal() {
+			log::info!(
+				"[HOME_SCREEN] Touch signal detected, waiting for release"
+			);
+			// Wait for release to avoid immediate button press
+			while !self.touch.released() {
+				// Short delay
+				unsafe { crate::delay_ms(10) };
 			}
 
-			// Small delay to prevent CPU hogging
-			std::thread::sleep(std::time::Duration::from_millis(50));
+			log::info!("[HOME_SCREEN] Touch released");
+		}
+
+		// Now wait for a new touch
+		let mut x = 0;
+		let mut y = 0;
+		if self.touch.touched(&mut x, &mut y) {
+			log::info!("[HOME_SCREEN] Touch detected at ({}, {})", x, y);
+
+			// Check which button was pressed
+			if self.is_button_pressed(x, y, 40, 220, 200, 100) {
+				// Settings button pressed
+				log::info!("[HOME_SCREEN] Settings button pressed");
+				self.show_settings();
+			} else if self.is_button_pressed(x, y, 260, 220, 200, 100) {
+				// Send button pressed
+				log::info!("[HOME_SCREEN] Send button pressed");
+				self.show_send();
+			} else if self.is_button_pressed(x, y, 40, 340, 200, 100) {
+				// Receive button pressed
+				log::info!("[HOME_SCREEN] Receive button pressed");
+				self.show_receive();
+			} else if self.is_button_pressed(x, y, 260, 340, 200, 100) {
+				// History button pressed
+				log::info!("[HOME_SCREEN] History button pressed");
+				self.show_history();
+			}
 		}
 	}
 
 	/// Helper method to draw text on the screen
 	fn draw_text(&mut self, text: &str, x: i32, y: i32) {
-		self.tft.set_cursor(x as u16, y as u16);
+		self.lcd.set_cursor(x as u16, y as u16);
 		// Convert the text to a C-compatible string
 		let c_text = format!("{}\0", text);
 		unsafe {
@@ -132,10 +159,10 @@ impl HomeScreen {
 		color: u16,
 	) {
 		// Draw the button background
-		self.tft.fill_rect(x as i16, y as i16, w as i16, h as i16, color);
+		self.lcd.fill_rect(x as i16, y as i16, w as i16, h as i16, color);
 
 		// Draw the button border
-		self.tft.draw_rect(
+		self.lcd.draw_rect(
 			x as i16,
 			y as i16,
 			w as i16,
@@ -144,8 +171,8 @@ impl HomeScreen {
 		);
 
 		// Draw the button text
-		self.tft.set_text_color(COLOR_BUTTON_TEXT);
-		self.tft.set_text_size(2);
+		self.lcd.set_text_color(COLOR_BUTTON_TEXT);
+		self.lcd.set_text_size(2);
 
 		// Calculate text position to center it in the button
 		let text_width = text.len() as i32 * 12; // Approximate width based on font size
@@ -166,10 +193,10 @@ impl HomeScreen {
 		color: u16,
 	) {
 		// Draw the button background
-		self.tft.fill_rect(x as i16, y as i16, w as i16, h as i16, color);
+		self.lcd.fill_rect(x as i16, y as i16, w as i16, h as i16, color);
 
 		// Draw the button border
-		self.tft.draw_rect(
+		self.lcd.draw_rect(
 			x as i16,
 			y as i16,
 			w as i16,
@@ -178,13 +205,13 @@ impl HomeScreen {
 		);
 
 		// Draw a gear symbol using Font Awesome
-		self.tft.set_text_color(COLOR_BUTTON_TEXT);
-		self.tft.set_text_size(3);
+		self.lcd.set_text_color(COLOR_BUTTON_TEXT);
+		self.lcd.set_text_size(3);
 		self.draw_text(&fa::COG.to_string(), x + w / 2 - 15, y + h / 4);
 
 		// Draw the button text
-		self.tft.set_text_color(COLOR_BUTTON_TEXT);
-		self.tft.set_text_size(2);
+		self.lcd.set_text_color(COLOR_BUTTON_TEXT);
+		self.lcd.set_text_size(2);
 
 		// Calculate text position to center it in the button
 		let text_width = text.len() as i32 * 12; // Approximate width based on font size
@@ -206,10 +233,10 @@ impl HomeScreen {
 		color: u16,
 	) {
 		// Draw the button background
-		self.tft.fill_rect(x as i16, y as i16, w as i16, h as i16, color);
+		self.lcd.fill_rect(x as i16, y as i16, w as i16, h as i16, color);
 
 		// Draw the button border
-		self.tft.draw_rect(
+		self.lcd.draw_rect(
 			x as i16,
 			y as i16,
 			w as i16,
@@ -218,13 +245,13 @@ impl HomeScreen {
 		);
 
 		// Draw the icon using Font Awesome
-		self.tft.set_text_color(COLOR_BUTTON_TEXT);
-		self.tft.set_text_size(3);
+		self.lcd.set_text_color(COLOR_BUTTON_TEXT);
+		self.lcd.set_text_size(3);
 		self.draw_text(icon, x + w / 2 - 15, y + h / 4);
 
 		// Draw the button text
-		self.tft.set_text_color(COLOR_BUTTON_TEXT);
-		self.tft.set_text_size(2);
+		self.lcd.set_text_color(COLOR_BUTTON_TEXT);
+		self.lcd.set_text_size(2);
 
 		// Calculate text position to center it in the button
 		let text_width = text.len() as i32 * 12; // Approximate width based on font size
@@ -253,8 +280,7 @@ impl HomeScreen {
 	/// Show the settings screen
 	fn show_settings(&mut self) {
 		// Create a settings screen
-		let mut settings_screen =
-			SettingsScreen::new(self.tft.clone(), self.touch.clone());
+		let mut settings_screen = SettingsScreen::new(&self.lcd, &self.touch);
 
 		// Display the settings screen
 		settings_screen.display();
@@ -266,11 +292,11 @@ impl HomeScreen {
 	/// Show the send screen
 	fn show_send(&mut self) {
 		// Clear the screen
-		self.tft.fill_screen(COLOR_BACKGROUND);
+		self.lcd.fill_screen(COLOR_BACKGROUND);
 
 		// Draw the title
-		self.tft.set_text_color(COLOR_TEXT);
-		self.tft.set_text_size(3);
+		self.lcd.set_text_color(COLOR_TEXT);
+		self.lcd.set_text_size(3);
 		self.draw_text("Send Bitcoin", 80, 50);
 
 		// Draw a back button
@@ -287,20 +313,17 @@ impl HomeScreen {
 					break;
 				}
 			}
-
-			// Small delay to prevent CPU hogging
-			std::thread::sleep(std::time::Duration::from_millis(50));
 		}
 	}
 
 	/// Show the receive screen
 	fn show_receive(&mut self) {
 		// Clear the screen
-		self.tft.fill_screen(COLOR_BACKGROUND);
+		self.lcd.fill_screen(COLOR_BACKGROUND);
 
 		// Draw the title
-		self.tft.set_text_color(COLOR_TEXT);
-		self.tft.set_text_size(3);
+		self.lcd.set_text_color(COLOR_TEXT);
+		self.lcd.set_text_size(3);
 		self.draw_text("Receive Bitcoin", 80, 50);
 
 		// Draw a back button
@@ -317,20 +340,17 @@ impl HomeScreen {
 					break;
 				}
 			}
-
-			// Small delay to prevent CPU hogging
-			std::thread::sleep(std::time::Duration::from_millis(50));
 		}
 	}
 
 	/// Show the history screen
 	fn show_history(&mut self) {
 		// Clear the screen
-		self.tft.fill_screen(COLOR_BACKGROUND);
+		self.lcd.fill_screen(COLOR_BACKGROUND);
 
 		// Draw the title
-		self.tft.set_text_color(COLOR_TEXT);
-		self.tft.set_text_size(3);
+		self.lcd.set_text_color(COLOR_TEXT);
+		self.lcd.set_text_size(3);
 		self.draw_text("Transaction History", 40, 50);
 
 		// Draw a back button
@@ -347,9 +367,6 @@ impl HomeScreen {
 					break;
 				}
 			}
-
-			// Small delay to prevent CPU hogging
-			std::thread::sleep(std::time::Duration::from_millis(50));
 		}
 	}
 }

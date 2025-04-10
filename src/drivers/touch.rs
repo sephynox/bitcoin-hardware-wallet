@@ -194,11 +194,6 @@ impl TouchScreen {
 
 		// Main test loop
 		while !test_completed {
-			unsafe {
-				// Small delay to prevent CPU hogging
-				delay_ms(10);
-			}
-
 			// Check for timeout
 			if unsafe { crate::millis() - start_time > timeout_ms } {
 				test_completed = true;
