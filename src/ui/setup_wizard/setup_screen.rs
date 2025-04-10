@@ -9,6 +9,7 @@ use crate::core::Wallet;
 use crate::drivers::lcd::TFT;
 use crate::drivers::sd_card::SDCard;
 use crate::drivers::touch::TouchScreen;
+use crate::ui::components::loading_screen::LoadingScreen;
 
 use super::pin_creation::PinCreationScreen;
 use super::seed_phrase_display::{SeedPhraseDisplay, SetupResult};
@@ -85,16 +86,41 @@ impl<'a> SetupWizardScreen<'a> {
 						// If PIN creation was successful, generate a Bitcoin address
 						match pin_result {
 							SetupResult::PinCreated(mnemonic, pin) => {
-								// Generate a Bitcoin address from the mnemonic
-								// For now, we'll just use a placeholder address
+								// Show loading screen while we perform the final setup steps
+								let mut loading_screen = LoadingScreen::new(
+									self.lcd,
+									"Generating Bitcoin wallet...",
+								);
+								loading_screen.display();
+
+								// Animate the spinner for a few frames
+								loading_screen.animate(8);
+
+								// Update message and generate Bitcoin address
+								loading_screen.update_message(
+									"Generating Bitcoin address...",
+								);
+								loading_screen.animate(8);
 								let bitcoin_address =
 									self.generate_bitcoin_address(&mnemonic);
 
-								// Encrypt and store the mnemonic with the PIN
+								// Update message and encrypt/store the mnemonic
+								loading_screen.update_message(
+									"Encrypting and storing seed phrase...",
+								);
+								loading_screen.animate(8);
 								self.store_encrypted_mnemonic(&mnemonic, &pin);
 
-								// Mark setup as complete
+								// Update message and mark setup as complete
+								loading_screen
+									.update_message("Finalizing setup...");
+								loading_screen.animate(8);
 								SDCard::mark_setup_complete();
+
+								// Show completion message
+								loading_screen
+									.update_message("Setup complete!");
+								loading_screen.animate(16);
 
 								// Return the Bitcoin address
 								SetupResult::SetupComplete(bitcoin_address)

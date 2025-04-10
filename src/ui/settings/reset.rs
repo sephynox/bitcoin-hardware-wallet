@@ -89,24 +89,17 @@ impl ResetScreen {
 		self.draw_text("Resetting...", 80, 200);
 
 		// Delete the setup_completed file
-		if let Err(e) = fs::remove_file("/.setup_completed") {
-			log::warn!("Failed to delete .setup_completed file: {}", e);
+		if let Err(e) = fs::remove_file(crate::constants::SETUP_FILE) {
+			log::warn!("Failed to delete setup file: {}", e);
 		} else {
-			log::info!("Deleted .setup_completed file");
+			log::info!("Deleted setup file");
 		}
 
 		// Delete the .mnemonic file
-		if let Err(e) = fs::remove_file("/.mnemonic") {
-			log::warn!("Failed to delete .mnemonic file: {}", e);
+		if let Err(e) = fs::remove_file(crate::constants::MNEMONIC_FILE) {
+			log::warn!("Failed to delete encrypted key file: {}", e);
 		} else {
-			log::info!("Deleted .mnemonic file");
-		}
-
-		// Delete any encrypted wallet files
-		if let Err(e) = fs::remove_file("encrypted_wallet.dat") {
-			log::warn!("Failed to delete encrypted_wallet.dat file: {}", e);
-		} else {
-			log::info!("Deleted encrypted_wallet.dat file");
+			log::info!("Deleted encrypted key file");
 		}
 
 		// Display a "Reset Complete" message

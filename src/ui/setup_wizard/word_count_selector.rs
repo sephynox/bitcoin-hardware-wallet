@@ -21,6 +21,8 @@ pub enum MnemonicType {
 pub struct WordCountSelector<'a> {
 	lcd: &'a MutexGuard<'a, TFT>,
 	touch: &'a MutexGuard<'a, TouchScreen>,
+	/// Whether setup is already complete
+	setup_complete: bool,
 }
 
 impl<'a> WordCountSelector<'a> {
@@ -40,7 +42,14 @@ impl<'a> WordCountSelector<'a> {
 		lcd: &'a MutexGuard<'a, TFT>,
 		touch: &'a MutexGuard<'a, TouchScreen>,
 	) -> Self {
-		Self { lcd, touch }
+		// Check if setup is complete once during initialization
+		let setup_complete = super::utils::is_setup_complete();
+
+		Self {
+			lcd,
+			touch,
+			setup_complete,
+		}
 	}
 
 	/// Runs the word count selector screen
@@ -71,8 +80,10 @@ impl<'a> WordCountSelector<'a> {
 						return MnemonicType::Words12;
 					}
 
-					// Check if cancel button was pressed
-					if self.is_button_pressed(2, touch_x, touch_y) {
+					// Check if cancel button was pressed (only if setup is already complete)
+					if self.setup_complete
+						&& self.is_button_pressed(2, touch_x, touch_y)
+					{
 						// Highlight the button
 						self.draw_button(2, true);
 						unsafe { crate::delay_ms(200) }; // Visual feedback
@@ -101,7 +112,11 @@ impl<'a> WordCountSelector<'a> {
 			// Draw the buttons
 			self.draw_button(0, false); // 24-word button
 			self.draw_button(1, false); // 12-word button
-			self.draw_button(2, false); // Cancel button
+
+			// Only draw the cancel button if setup is already complete
+			if self.setup_complete {
+				self.draw_button(2, false); // Cancel button
+			}
 		});
 	}
 

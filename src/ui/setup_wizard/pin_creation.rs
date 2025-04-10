@@ -74,6 +74,9 @@ impl<'a> PinCreationScreen<'a> {
 		// Create a new PIN pad component
 		let mut pin_pad = PinPad::new(self.lcd, self.touch, "Create a PIN");
 
+		// Draw the PIN pad UI first
+		pin_pad.draw_ui();
+
 		// Draw a rectangular cancel button at the bottom of the screen
 		self.draw_cancel_button();
 
@@ -96,12 +99,16 @@ impl<'a> PinCreationScreen<'a> {
 						// Return cancelled
 						return None;
 					}
+
+					// Check if a PIN pad button was pressed
+					if let Some(pin) = pin_pad.handle_touch(touch_x, touch_y) {
+						return Some(pin);
+					}
 				}
 			}
 
-			// Now check for PIN pad result
-			let pin = pin_pad.run();
-			return Some(pin);
+			// Small delay to prevent CPU hogging
+			unsafe { crate::delay_ms(10) };
 		}
 	}
 
@@ -110,6 +117,9 @@ impl<'a> PinCreationScreen<'a> {
 		// Create a new PIN pad component
 		let mut pin_pad = PinPad::new(self.lcd, self.touch, "Confirm your PIN");
 
+		// Draw the PIN pad UI first
+		pin_pad.draw_ui();
+
 		// Draw a rectangular cancel button at the bottom of the screen
 		self.draw_cancel_button();
 
@@ -132,12 +142,16 @@ impl<'a> PinCreationScreen<'a> {
 						// Return cancelled
 						return None;
 					}
+
+					// Check if a PIN pad button was pressed
+					if let Some(pin) = pin_pad.handle_touch(touch_x, touch_y) {
+						return Some(pin);
+					}
 				}
 			}
 
-			// Now check for PIN pad result
-			let pin = pin_pad.run();
-			return Some(pin);
+			// Small delay to prevent CPU hogging
+			unsafe { crate::delay_ms(10) };
 		}
 	}
 

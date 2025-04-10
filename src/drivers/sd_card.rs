@@ -1,5 +1,7 @@
 use std::sync::atomic::{AtomicBool, Ordering};
 
+use crate::ui::setup_wizard::utils::set_setup_complete;
+
 // SD Card driver module
 //
 // This module provides a safe Rust interface to the SD card hardware.
@@ -79,15 +81,8 @@ impl SDCard {
 	/// Creates the .setup_completed file to indicate that setup is complete
 	pub fn mark_setup_complete() -> bool {
 		// Create the .setup_completed file
-		if SDCard::create_file("/.setup_completed") {
-			// Write a simple message to the file
-			let data = "Setup completed successfully";
-			let result = SDCard::write_bytes(data.as_bytes());
-
-			// Close the file
-			SDCard::close_file();
-
-			return result;
+		if let Ok(()) = set_setup_complete() {
+			return true;
 		} else {
 			return false;
 		}

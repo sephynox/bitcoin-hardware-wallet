@@ -1,322 +1,359 @@
-//! PIN Pad Component
-//!
-//! This module provides a reusable PIN pad component for entering PINs.
-
 use std::sync::MutexGuard;
 
 use crate::drivers::lcd::TFT;
 use crate::drivers::touch::TouchScreen;
+use crate::utils::colors::{BLACK, WHITE};
 
-/// Button dimensions and positions
-const BUTTON_RADIUS: i16 = 40;
-const BUTTON_SPACING: i16 = 20;
-const BUTTON_START_X: i16 = 140; // Adjusted for better horizontal centering
-const BUTTON_START_Y: i16 = 250; // More space between PIN input and buttons
+// Constants for the PIN pad
+const BUTTON_RADIUS: u16 = 45; // Increased from 30
+const BUTTON_SPACING_X: u16 = 120; // Increased from 100
+const BUTTON_SPACING_Y: u16 = 120; // Increased from 100
+const BUTTON_START_X: u16 = 120; // Adjusted from 140
+const BUTTON_START_Y: u16 = 200;
+const PIN_DISPLAY_Y: u16 = 100;
+const PIN_DOT_RADIUS: u16 = 10;
+const PIN_DOT_SPACING: u16 = 30;
 
-/// PIN display dimensions
-const PIN_DISPLAY_X: i16 = 100; // Centered for 480px width display
-const PIN_DISPLAY_Y: i16 = 120;
-const PIN_DISPLAY_WIDTH: i16 = 280;
-const PIN_DISPLAY_HEIGHT: i16 = 50;
-const PIN_DOT_RADIUS: i16 = 10;
-const PIN_DOT_SPACING: i16 = 30;
+// Colors
+const COLOR_BACKGROUND: u16 = BLACK;
+const COLOR_TEXT: u16 = WHITE;
+const COLOR_BUTTON: u16 = 0x4A49; // Dark gray
+const COLOR_BUTTON_PRESSED: u16 = 0x7BEF; // Light gray
+const COLOR_PIN_DOT: u16 = WHITE;
+const COLOR_PIN_DOT_EMPTY: u16 = 0x4A49; // Dark gray
 
-/// Colors
-const COLOR_BACKGROUND: u16 = 0x0000; // Black
-const COLOR_BUTTON: u16 = 0x18E3; // Dark blue
-const COLOR_BUTTON_PRESSED: u16 = 0x3186; // Light blue
-const COLOR_BUTTON_TEXT: u16 = 0xFFFF; // White
-const COLOR_PIN_DISPLAY: u16 = 0x1082; // Dark gray
-const COLOR_PIN_DOT: u16 = 0xFFFF; // White
-const COLOR_TITLE: u16 = 0xFFFF; // White
+// Button labels
+const BUTTON_LABELS: [&str; 12] = [
+	"1", "2", "3", "4", "5", "6", "7", "8", "9", "Del", "0", "Ok",
+];
 
-/// Maximum PIN length
+// Button functions
+// 0-8: digits 1-9
+// 9: Del button
+// 10: digit 0
+// 11: Ok button
+
+// Maximum PIN length
 const MAX_PIN_LENGTH: usize = 8;
 
 /// PIN Pad Component
 pub struct PinPad<'a> {
-    lcd: &'a MutexGuard<'a, TFT>,
-    touch: &'a MutexGuard<'a, TouchScreen>,
-    pin: String,
-    button_pressed: Option<u8>,
-    title: String,
+	lcd: &'a MutexGuard<'a, TFT>,
+	touch: &'a MutexGuard<'a, TouchScreen>,
+	pin: String,
+	title: String,
+	button_pressed: Option<u8>,
 }
 
 impl<'a> PinPad<'a> {
-    /// Create a new PIN pad component
-    pub fn new(
-        lcd: &'a MutexGuard<'a, TFT>,
-        touch: &'a MutexGuard<'a, TouchScreen>,
-        title: &str,
-    ) -> Self {
-        Self {
-            lcd,
-            touch,
-            pin: String::new(),
-            button_pressed: None,
-            title: title.to_string(),
-        }
-    }
+	/// Create a new PIN pad
+	pub fn new(
+		lcd: &'a MutexGuard<'a, TFT>,
+		touch: &'a MutexGuard<'a, TouchScreen>,
+		title: &str,
+	) -> Self {
+		Self {
+			lcd,
+			touch,
+			pin: String::new(),
+			button_pressed: None,
+			title: title.to_string(),
+		}
+	}
 
-    /// Run the PIN pad component
-    ///
-    /// Returns the entered PIN when the user presses the Enter button
-    pub fn run(&mut self) -> String {
-        // Draw the initial UI
-        self.draw_ui();
+	/// Check if a button was pressed
+	pub fn check_button_press(&self, touch_x: i32, touch_y: i32) -> Option<u8> {
+		// Check if any button is pressed
+		let num_buttons = 12; // Only 12 buttons (0-9, delete, enter)
+		for digit in 0..num_buttons {
+			let (button_x, button_y) = self.get_button_position(digit);
+			if self.touch.is_button_pressed(
+				button_x as i32,
+				button_y as i32,
+				(BUTTON_RADIUS * 2) as i32,
+				(BUTTON_RADIUS * 2) as i32,
+				touch_x,
+				touch_y,
+			) {
+				return Some(digit);
+			}
+		}
 
-        // Variables to track UI update state
-        let mut need_to_update_button = false;
-        let mut need_to_update_pin = false;
-        let mut button_to_update: Option<u8> = None;
-        let mut button_pressed_state = false;
+		None
+	}
 
-        // Main loop
-        loop {
-            // First phase: Check for touch events without updating the display
+	/// Handle a touch event
+	pub fn handle_touch(
+		&mut self,
+		touch_x: i32,
+		touch_y: i32,
+	) -> Option<String> {
+		// Check if a button was pressed
+		let button_index = self.check_button_press(touch_x, touch_y);
 
-            // Check if touch is released and a button was previously pressed
-            if self.button_pressed.is_some() && !self.touch.has_signal() {
-                // Touch released, update the button to normal state
-                button_to_update = self.button_pressed;
-                button_pressed_state = false;
-                need_to_update_button = true;
-                self.button_pressed = None;
-            }
+		if let Some(index) = button_index {
+			// Highlight the button
+			self.draw_button(index, true);
 
-            if self.touch.has_signal() {
-                if let Some((touch_x, touch_y)) = self.touch.get_touch() {
-                    // Check if any button is pressed
-                    let num_buttons = 12; // Only 12 buttons (0-9, delete, enter)
-                    for digit in 0..num_buttons {
-                        let (button_x, button_y) = self.get_button_position(digit);
-                        if self.touch.is_button_pressed(
-                            button_x as i32,
-                            button_y as i32,
-                            (BUTTON_RADIUS * 2) as i32,
-                            (BUTTON_RADIUS * 2) as i32,
-                            touch_x,
-                            touch_y,
-                        ) {
-                            // Only log and process if this is a new button press
-                            if self.button_pressed != Some(digit) {
-                                self.button_pressed = Some(digit);
-                                button_to_update = Some(digit);
-                                button_pressed_state = true;
-                                need_to_update_button = true;
+			// Wait a bit for visual feedback
+			unsafe { crate::delay_ms(100) };
 
-                                // Process the button press
-                                match digit {
-                                    0..=9 => {
-                                        // Add digit to PIN if not at max length
-                                        if self.pin.len() < MAX_PIN_LENGTH {
-                                            self.pin.push_str(&digit.to_string());
-                                            need_to_update_pin = true;
-                                        }
-                                    }
-                                    10 => {
-                                        // Delete last digit from PIN
-                                        if !self.pin.is_empty() {
-                                            self.pin.pop();
-                                            need_to_update_pin = true;
-                                        }
-                                    }
-                                    11 => {
-                                        // Enter button - return the PIN if not empty
-                                        if !self.pin.is_empty() {
-                                            return self.pin.clone();
-                                        }
-                                    }
-                                    _ => {}
-                                }
-                            }
-                            break;
-                        }
-                    }
-                }
-            }
+			// Restore the button
+			self.draw_button(index, false);
 
-            // Second phase: Update the display if needed
-            // Use a single transaction for all updates to minimize screen corruption
-            if need_to_update_button || need_to_update_pin {
-                // Use LCD transaction to ensure proper synchronization
-                TFT::draw_transaction(|| {
-                    // Update button if needed
-                    if need_to_update_button && button_to_update.is_some() {
-                        self.draw_button(button_to_update.unwrap(), button_pressed_state);
-                        need_to_update_button = false;
-                    }
+			// Process the button press
+			match index {
+				0..=8 => {
+					// Number buttons 1-9 - add to PIN if not at max length
+					if self.pin.len() < MAX_PIN_LENGTH {
+						// Add the digit (1-9) to the PIN
+						self.pin.push_str(&(index + 1).to_string());
+						self.draw_pin();
+					}
+				}
+				9 => {
+					// Delete button - remove the last character from the PIN
+					if !self.pin.is_empty() {
+						self.pin.pop();
+						self.draw_pin();
+					}
+				}
+				10 => {
+					// Number button 0 - add to PIN if not at max length
+					if self.pin.len() < MAX_PIN_LENGTH {
+						self.pin.push_str("0");
+						self.draw_pin();
+					}
+				}
+				11 => {
+					// Enter button - return the PIN if not empty
+					if !self.pin.is_empty() {
+						return Some(self.pin.clone());
+					}
+				}
+				_ => {}
+			}
+		}
 
-                    // Update PIN display if needed
-                    if need_to_update_pin {
-                        self.draw_pin();
-                        need_to_update_pin = false;
-                    }
-                });
-            }
-        }
-    }
+		None
+	}
 
-    /// Draw the UI
-    fn draw_ui(&mut self) {
-        // Use LCD transaction to ensure proper synchronization
-        TFT::draw_transaction(|| {
-            // Clear the screen
-            self.lcd.fill_screen(COLOR_BACKGROUND);
+	/// Run the PIN pad component
+	///
+	/// Returns the entered PIN when the user presses the Enter button
+	/// Returns None if the operation should be cancelled
+	pub fn run(&mut self) -> Option<String> {
+		// Draw the initial UI
+		self.draw_ui();
 
-            // Draw the title
-            self.lcd.set_text_color(COLOR_TITLE);
-            self.lcd.set_text_size(3);
-            
-            // Calculate text position to center it
-            let title_width = self.title.len() as i16 * 18; // Approximate width of text
-            let title_x = (480 - title_width) / 2;
-            
-            self.lcd.set_cursor(title_x as u16, 50);
-            self.lcd.print_text(&self.title);
+		// Variables to track UI update state
+		let mut button_to_update: Option<u8> = None;
+		let mut button_pressed_state = false;
+		let mut need_to_update_button = false;
 
-            // Draw the PIN display area
-            self.lcd.fill_rect(
-                PIN_DISPLAY_X,
-                PIN_DISPLAY_Y,
-                PIN_DISPLAY_WIDTH,
-                PIN_DISPLAY_HEIGHT,
-                COLOR_PIN_DISPLAY,
-            );
+		// Main loop
+		loop {
+			// Check if we need to update a button
+			if need_to_update_button {
+				if let Some(digit) = button_to_update {
+					self.draw_button(digit, button_pressed_state);
+				}
+				need_to_update_button = false;
+			}
 
-            // Draw the PIN dots (empty)
-            self.draw_pin();
+			// Check for touch events
+			if self.touch.has_signal() {
+				// Check if touch is pressed or released
+				let mut touch_x: i32 = 0;
+				let mut touch_y: i32 = 0;
+				if self.touch.touched(&mut touch_x, &mut touch_y) {
+					// Touch pressed, check if a button is pressed
+					if self.button_pressed.is_none() {
+						if let Some((touch_x, touch_y)) = self.touch.get_touch()
+						{
+							// Check if any button is pressed
+							let num_buttons = 12; // Only 12 buttons (0-9, delete, enter)
+							for digit in 0..num_buttons {
+								let (button_x, button_y) =
+									self.get_button_position(digit);
+								if self.touch.is_button_pressed(
+									button_x as i32,
+									button_y as i32,
+									(BUTTON_RADIUS * 2) as i32,
+									(BUTTON_RADIUS * 2) as i32,
+									touch_x,
+									touch_y,
+								) {
+									// Button pressed, update the UI
+									button_to_update = Some(digit);
+									button_pressed_state = true;
+									need_to_update_button = true;
+									self.button_pressed = Some(digit);
+									break;
+								}
+							}
+						}
+					}
+				} else {
+					// Touch released, check if a button was pressed
+					if let Some(digit) = self.button_pressed {
+						// Button released, update the UI
+						button_to_update = Some(digit);
+						button_pressed_state = false;
+						need_to_update_button = true;
 
-            // Draw the number buttons (0-9)
-            for digit in 0..10 {
-                self.draw_button(digit, false);
-            }
+						// Process the button press
+						match digit {
+							0..=9 => {
+								// Number button - add to PIN if not at max length
+								if self.pin.len() < MAX_PIN_LENGTH {
+									self.pin.push_str(&digit.to_string());
+									self.draw_pin();
+								}
+							}
+							10 => {
+								// Clear button - clear the PIN
+								self.pin.clear();
+								self.draw_pin();
+							}
+							11 => {
+								// Enter button - return the PIN if not empty
+								if !self.pin.is_empty() {
+									return Some(self.pin.clone());
+								}
+							}
+							_ => {}
+						}
 
-            // Draw the delete button (10)
-            self.draw_button(10, false);
+						// Reset the button pressed state
+						self.button_pressed = None;
+					}
+				}
+			}
 
-            // Draw the enter button (11)
-            self.draw_button(11, false);
-        });
-    }
+			// Small delay to prevent CPU hogging
+			unsafe { crate::delay_ms(10) };
+		}
+	}
 
-    /// Draw a button
-    fn draw_button(&mut self, digit: u8, pressed: bool) {
-        let (x, y) = self.get_button_position(digit);
-        let color = if pressed {
-            COLOR_BUTTON_PRESSED
-        } else {
-            COLOR_BUTTON
-        };
+	/// Draw the UI
+	pub fn draw_ui(&mut self) {
+		// Use LCD transaction to ensure proper synchronization
+		TFT::draw_transaction(|| {
+			// Clear the screen
+			self.lcd.fill_screen(COLOR_BACKGROUND);
 
-        // Draw the button background (circle)
-        self.lcd.fill_circle(x, y, BUTTON_RADIUS, color);
+			// Draw the title
+			self.lcd.set_text_color(COLOR_TEXT);
+			self.lcd.set_text_size(2);
+			self.lcd.set_cursor((480 - self.title.len() as u16 * 12) / 2, 50);
+			self.lcd.print_text(&self.title);
 
-        // Draw the button border (circle outline)
-        self.lcd.draw_circle(x, y, BUTTON_RADIUS, COLOR_BUTTON_TEXT);
+			// Draw the PIN display
+			self.draw_pin();
 
-        // Draw the button text
-        self.lcd.set_text_color(COLOR_BUTTON_TEXT);
-        self.lcd.set_text_size(3);
+			// Draw the buttons
+			for digit in 0..12 {
+				self.draw_button(digit, false);
+			}
+		});
+	}
 
-        // Center text in the circle
-        let text_x = x - 8; // Adjust for text width
-        let text_y = y - 12; // Adjust for text height
+	/// Draw the PIN display
+	pub fn draw_pin(&mut self) {
+		// Draw without a transaction (the caller should handle transactions)
+		// Clear the PIN display area
+		self.lcd.fill_rect(
+			0,
+			(PIN_DISPLAY_Y - PIN_DOT_RADIUS) as i16,
+			480,
+			(PIN_DOT_RADIUS * 2) as i16,
+			COLOR_BACKGROUND,
+		);
 
-        // Convert i16 to u16 for set_cursor
-        let text_x_u16 = text_x as u16;
-        let text_y_u16 = text_y as u16;
+		// Calculate the starting position for the PIN dots
+		let total_width = MAX_PIN_LENGTH as u16 * PIN_DOT_SPACING;
+		let start_x = (480 - total_width) / 2 + PIN_DOT_SPACING / 2;
 
-        match digit {
-            0..=9 => {
-                // Number button
-                self.lcd.set_cursor(text_x_u16, text_y_u16);
-                self.lcd.print_text(&digit.to_string());
-            }
-            10 => {
-                // Delete button
-                // Ensure we don't underflow when converting to u16
-                let del_x = if text_x >= 15 { text_x - 15 } else { 0 };
-                self.lcd.set_cursor(del_x as u16, text_y_u16);
-                self.lcd.print_text("DEL");
-            }
-            11 => {
-                // Enter button
-                // Ensure we don't underflow when converting to u16
-                let ok_x = if text_x >= 10 { text_x - 10 } else { 0 };
-                self.lcd.set_cursor(ok_x as u16, text_y_u16);
-                self.lcd.print_text("OK");
-            }
-            _ => {}
-        }
-    }
+		// Draw the PIN dots
+		for i in 0..MAX_PIN_LENGTH {
+			let x = start_x + i as u16 * PIN_DOT_SPACING;
+			let y = PIN_DISPLAY_Y;
+			let color = if i < self.pin.len() {
+				COLOR_PIN_DOT
+			} else {
+				COLOR_PIN_DOT_EMPTY
+			};
+			self.lcd.fill_circle(
+				x as i16,
+				y as i16,
+				PIN_DOT_RADIUS as i16,
+				color,
+			);
+		}
+	}
 
-    /// Draw the PIN dots
-    fn draw_pin(&mut self) {
-        // Clear the PIN display area
-        self.lcd.fill_rect(
-            PIN_DISPLAY_X,
-            PIN_DISPLAY_Y,
-            PIN_DISPLAY_WIDTH,
-            PIN_DISPLAY_HEIGHT,
-            COLOR_PIN_DISPLAY,
-        );
+	/// Draw a button
+	pub fn draw_button(&mut self, digit: u8, pressed: bool) {
+		let (x, y) = self.get_button_position(digit);
+		let color = if pressed {
+			COLOR_BUTTON_PRESSED
+		} else {
+			COLOR_BUTTON
+		};
 
-        // Calculate the starting position for the dots
-        let total_width = (MAX_PIN_LENGTH as i16 - 1) * PIN_DOT_SPACING + PIN_DOT_RADIUS * 2;
-        let start_x = PIN_DISPLAY_X + (PIN_DISPLAY_WIDTH - total_width) / 2 + 10;
-        let center_y = PIN_DISPLAY_Y + PIN_DISPLAY_HEIGHT / 2;
+		// Draw the button without a transaction (the caller should handle transactions)
+		// Draw the button
+		self.lcd.fill_circle(x as i16, y as i16, BUTTON_RADIUS as i16, color);
 
-        // Draw the dots
-        for i in 0..MAX_PIN_LENGTH {
-            let x = start_x + (i as i16) * PIN_DOT_SPACING;
+		// Draw the button label
+		self.lcd.set_text_color(COLOR_TEXT);
+		self.lcd.set_text_size(3); // Increased from 2
 
-            if i < self.pin.len() {
-                // Filled dot for entered PIN digits
-                self.lcd.fill_circle(x, center_y, PIN_DOT_RADIUS, COLOR_PIN_DOT);
-            } else {
-                // Empty dot for remaining PIN digits
-                self.lcd.draw_circle(x, center_y, PIN_DOT_RADIUS, COLOR_PIN_DOT);
-            }
-        }
-    }
+		// Adjust text position based on label length
+		let label = BUTTON_LABELS[digit as usize];
+		let text_width = label.len() as u16 * 9; // Approximate width per character (increased for larger text)
+		let text_x = x.saturating_sub(text_width / 2);
+		let text_y = y - 12; // Adjusted for larger text
 
-    /// Get the position of a button
-    fn get_button_position(&self, digit: u8) -> (i16, i16) {
-        // Calculate the diameter plus spacing for grid alignment
-        let grid_unit = BUTTON_RADIUS * 2 + BUTTON_SPACING;
+		self.lcd.set_cursor(text_x, text_y);
+		self.lcd.print_text(label);
+	}
 
-        match digit {
-            0 => {
-                // The 0 button is in the middle of the bottom row
-                // Align with the grid of the 1-9 buttons
-                let x = BUTTON_START_X + grid_unit;
-                let y = BUTTON_START_Y + 3 * grid_unit;
-                (x, y)
-            }
-            1..=9 => {
-                // Buttons 1-9 are in a grid
-                let row = (digit - 1) / 3;
-                let col = (digit - 1) % 3;
-
-                let x = BUTTON_START_X + col as i16 * grid_unit;
-                let y = BUTTON_START_Y + row as i16 * grid_unit;
-
-                (x, y)
-            }
-            10 => {
-                // Delete button (left of 0)
-                let x = BUTTON_START_X;
-                let y = BUTTON_START_Y + 3 * grid_unit;
-                (x, y)
-            }
-            11 => {
-                // Enter button (right of 0)
-                let x = BUTTON_START_X + 2 * grid_unit;
-                let y = BUTTON_START_Y + 3 * grid_unit;
-                (x, y)
-            }
-            _ => (0, 0),
-        }
-    }
+	/// Get the position of a button
+	fn get_button_position(&self, digit: u8) -> (u16, u16) {
+		match digit {
+			0 => (BUTTON_START_X, BUTTON_START_Y),
+			1 => (BUTTON_START_X + BUTTON_SPACING_X, BUTTON_START_Y),
+			2 => (BUTTON_START_X + BUTTON_SPACING_X * 2, BUTTON_START_Y),
+			3 => (BUTTON_START_X, BUTTON_START_Y + BUTTON_SPACING_Y),
+			4 => (
+				BUTTON_START_X + BUTTON_SPACING_X,
+				BUTTON_START_Y + BUTTON_SPACING_Y,
+			),
+			5 => (
+				BUTTON_START_X + BUTTON_SPACING_X * 2,
+				BUTTON_START_Y + BUTTON_SPACING_Y,
+			),
+			6 => (BUTTON_START_X, BUTTON_START_Y + BUTTON_SPACING_Y * 2),
+			7 => (
+				BUTTON_START_X + BUTTON_SPACING_X,
+				BUTTON_START_Y + BUTTON_SPACING_Y * 2,
+			),
+			8 => (
+				BUTTON_START_X + BUTTON_SPACING_X * 2,
+				BUTTON_START_Y + BUTTON_SPACING_Y * 2,
+			),
+			9 => (BUTTON_START_X, BUTTON_START_Y + BUTTON_SPACING_Y * 3),
+			10 => (
+				BUTTON_START_X + BUTTON_SPACING_X,
+				BUTTON_START_Y + BUTTON_SPACING_Y * 3,
+			),
+			11 => (
+				BUTTON_START_X + BUTTON_SPACING_X * 2,
+				BUTTON_START_Y + BUTTON_SPACING_Y * 3,
+			),
+			_ => (0, 0),
+		}
+	}
 }

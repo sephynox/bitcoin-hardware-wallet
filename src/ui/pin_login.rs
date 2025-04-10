@@ -25,12 +25,14 @@ impl PinLoginScreen {
 		// Create a new PIN pad component
 		let mut pin_pad = PinPad::new(&lcd_guard, &touch_guard, "Enter PIN");
 
-		// Draw a rectangular cancel button at the bottom of the screen
-		self.draw_cancel_button(&lcd_guard);
+		// Draw the PIN pad UI
+		pin_pad.draw_ui();
+
+		// No need for state variables as we're using the PinPad component's state
 
 		// Main loop
 		loop {
-			// Check for touch events first
+			// Check for touch events
 			if touch_guard.has_signal() {
 				let mut touch_x: i32 = 0;
 				let mut touch_y: i32 = 0;
@@ -47,12 +49,17 @@ impl PinLoginScreen {
 						// Return cancelled
 						return None;
 					}
+
+					// Check if a PIN pad button was pressed
+					let result = pin_pad.handle_touch(touch_x, touch_y);
+
+					// Process the result
+					match result {
+						Some(entered_pin) => return Some(entered_pin), // PIN was entered
+						None => {} // No action or PIN not complete yet
+					}
 				}
 			}
-
-			// Now check for PIN pad result
-			let pin = pin_pad.run();
-			return Some(pin);
 		}
 	}
 

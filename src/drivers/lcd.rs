@@ -245,6 +245,25 @@ impl TFT {
 		}
 	}
 
+	/// Draws a string at the specified coordinates
+	pub fn draw_string(
+		&self,
+		text: &str,
+		x: i16,
+		y: i16,
+		size: u32,
+		color: u16,
+		_bg_color: u16, // Background color (unused in current implementation)
+	) {
+		// Save current text settings
+		self.set_text_color(color);
+		self.set_text_size(size as u8);
+		self.set_cursor(x as u16, y as u16);
+
+		// Print the text
+		self.print_text(text);
+	}
+
 	/// Gets the width of the display
 	pub fn get_width(&self) -> u16 {
 		unsafe { lcd_get_width() as u16 }
@@ -296,6 +315,27 @@ impl TFT {
 			// Draw a single pixel using a line of length 1
 			lcd_draw_line(x, y, x, y, color as u32);
 		}
+	}
+
+	/// Draws a string centered at the specified coordinates
+	pub fn draw_string_center(
+		&self,
+		text: &str,
+		x: i16,
+		y: i16,
+		size: u32,
+		color: u16,
+		bg_color: u16,
+	) {
+		// Calculate the width of the text
+		let char_width = 6 * size; // Approximate width of each character
+		let text_width = text.len() as i16 * char_width as i16;
+
+		// Calculate the starting x position to center the text
+		let start_x = x - (text_width / 2);
+
+		// Draw the text
+		self.draw_string(text, start_x, y, size, color, bg_color);
 	}
 
 	/// Run a display test to verify the LCD is working correctly
