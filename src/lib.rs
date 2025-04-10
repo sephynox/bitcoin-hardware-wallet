@@ -8,7 +8,6 @@ use std::mem::MaybeUninit;
 use std::sync::{Arc, Mutex};
 use std::thread;
 
-use crate::drivers::lcd::TFT;
 use ui::setup_wizard::SetupResult;
 
 use lazy_static::lazy_static;
@@ -19,6 +18,7 @@ use esp_println::logger::init_logger;
 
 use log::LevelFilter;
 
+use ui::home::HomeScreen;
 use ui::pin_login::PinLoginScreen;
 use ui::setup_wizard::utils::is_setup_complete;
 use ui::setup_wizard::SetupWizardScreen;
@@ -226,58 +226,12 @@ pub fn init_ui() {
 				log::debug!("Setup completed successfully");
 				log::debug!("Bitcoin address: {}", bitcoin_address);
 
-				// Display the Bitcoin address on the screen
-				TFT::draw_transaction(|| {
-					// Clear the screen
-					lcd_guard.fill_screen(0x0000); // Black
-
-					// Draw the title
-					lcd_guard.set_text_color(0xFFFF); // White
-					lcd_guard.set_text_size(3);
-					lcd_guard.set_cursor(80, 100);
-					lcd_guard.print_text("Setup Complete!");
-
-					// Draw the Bitcoin address
-					lcd_guard.set_text_size(2);
-					lcd_guard.set_cursor(40, 200);
-					lcd_guard.print_text("Your Bitcoin Address:");
-
-					// Split the address into two lines if it's too long
-					if bitcoin_address.len() > 20 {
-						let (first_half, second_half) =
-							bitcoin_address.split_at(bitcoin_address.len() / 2);
-						lcd_guard.set_cursor(40, 250);
-						lcd_guard.print_text(first_half);
-						lcd_guard.set_cursor(40, 280);
-						lcd_guard.print_text(second_half);
-					} else {
-						lcd_guard.set_cursor(40, 250);
-						lcd_guard.print_text(&bitcoin_address);
-					}
-
-					// Draw a message
-					lcd_guard.set_cursor(40, 350);
-					lcd_guard.print_text("Your wallet is ready to use!");
-
-					// Wait for a touch to continue
-					lcd_guard.set_cursor(40, 400);
-					lcd_guard.print_text("Tap anywhere to continue");
-				});
-
-				// Wait for a touch to continue
-				loop {
-					if touch_guard.has_signal() {
-						let mut touch_x: i32 = 0;
-						let mut touch_y: i32 = 0;
-
-						if touch_guard.touched(&mut touch_x, &mut touch_y) {
-							break;
-						}
-					}
-
-					// Small delay to prevent CPU hogging
-					unsafe { delay_ms(20) };
-				}
+				// Now show the home screen
+				let tft = lcd_guard.clone();
+				let touch = touch_guard.clone();
+				let mut home_screen =
+					HomeScreen::new(tft, touch, bitcoin_address.clone());
+				home_screen.display();
 			}
 			_ => {
 				log::debug!("Setup was not completed");

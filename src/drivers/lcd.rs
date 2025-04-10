@@ -10,7 +10,7 @@ extern "C" {
 	fn lcd_set_text_color(color: u32);
 	fn lcd_set_text_size(size: u32);
 	fn lcd_set_cursor(x: u32, y: u32);
-	fn lcd_print_text(text: *const u8);
+	pub fn lcd_print_text(text: *const u8);
 	fn lcd_begin_transaction();
 	fn lcd_end_transaction();
 	fn lcd_draw_rgb_bitmap(x: i16, y: i16, bitmap: *const u16, w: i16, h: i16);

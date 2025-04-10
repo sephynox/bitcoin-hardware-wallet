@@ -79,7 +79,7 @@ impl SDCard {
 	/// Creates the .setup_completed file to indicate that setup is complete
 	pub fn mark_setup_complete() -> bool {
 		// Create the .setup_completed file
-		if SDCard::create_file(".setup_completed") {
+		if SDCard::create_file("/.setup_completed") {
 			// Write a simple message to the file
 			let data = "Setup completed successfully";
 			let result = SDCard::write_bytes(data.as_bytes());

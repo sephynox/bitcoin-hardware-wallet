@@ -7,5 +7,5 @@ pub trait Wallet {
 	/// Create a new wallet from an existing encrypted mnemonic phrase
 	fn from_encrypted_seed(seed: &str, passphrase: &str) -> Self;
 	/// Encrypt the wallet using a BIP38 passphrase
-	fn encrypt(&self, passphrase: &str);
+	fn encrypt(&self, passphrase: &str) -> String;
 }

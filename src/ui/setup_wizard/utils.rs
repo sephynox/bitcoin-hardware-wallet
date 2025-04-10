@@ -7,7 +7,7 @@ pub fn is_setup_complete() -> bool {
 
 	// Check if the .setup_completed file exists
 	let setup_complete =
-		drivers::sd_card::SDCard::file_exists(".setup_completed");
+		drivers::sd_card::SDCard::file_exists("/.setup_completed");
 
 	// Log the result
 	if setup_complete {
@@ -32,6 +32,6 @@ pub fn set_setup_complete(complete: bool) {
 	} else {
 		// Remove the setup file from the SD card
 		log::debug!("Marking setup as incomplete");
-		drivers::sd_card::SDCard::remove_file(".setup_completed");
+		drivers::sd_card::SDCard::remove_file("/.setup_completed");
 	}
 }

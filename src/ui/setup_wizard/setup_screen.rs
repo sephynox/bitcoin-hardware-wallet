@@ -56,13 +56,20 @@ impl<'a> SetupWizardScreen<'a> {
 		// If the user cancelled or there was an error, return the result
 		match display_result {
 			SetupResult::Generated(mnemonic) => {
-				// Show the seed phrase verification screen
-				let seed_verification = SeedPhraseVerification::new(
-					self.lcd,
-					self.touch,
-					mnemonic.clone(),
-				);
-				let verification_result = seed_verification.run();
+				// Check if we should skip verification
+				let verification_result = if super::constants::SKIP_VERIFICATION
+				{
+					log::debug!("Skipping seed phrase verification due to SKIP_VERIFICATION=true");
+					SetupResult::Verified
+				} else {
+					// Show the seed phrase verification screen
+					let seed_verification = SeedPhraseVerification::new(
+						self.lcd,
+						self.touch,
+						mnemonic.clone(),
+					);
+					seed_verification.run()
+				};
 
 				// If verification was successful, show the PIN creation screen
 				match verification_result {
@@ -106,10 +113,7 @@ impl<'a> SetupWizardScreen<'a> {
 	fn generate_bitcoin_address(&self, mnemonic_str: &str) -> String {
 		// In a real implementation, we would derive a Bitcoin address from the mnemonic
 		// For now, we'll just return a placeholder address
-		log::debug!(
-			"Generating Bitcoin address from mnemonic: {}",
-			mnemonic_str
-		);
+		log::debug!("Generating Bitcoin address from mnemonic",);
 
 		// Parse the mnemonic
 		let mut wallet = BitcoinWallet::from_mnemonic(mnemonic_str);
@@ -125,7 +129,11 @@ impl<'a> SetupWizardScreen<'a> {
 		log::debug!("Storing mnemonic");
 		log::debug!("PIN: {}", pin);
 
+		// Encrypt the mnemonic with the PIN
+		let encrypted_mnemonic =
+			BitcoinWallet::from_mnemonic(mnemonic).encrypt(pin);
+
 		// Store the mnemonic in a file
-		SDCard::write_file(".mnemonic", mnemonic.as_bytes());
+		SDCard::write_file("/.mnemonic", encrypted_mnemonic.as_bytes());
 	}
 }
