@@ -1,21 +1,24 @@
-use crate::drivers::psram::{PsramBuffer, PSRAM};
-use crate::{LCD, TOUCH};
-use slint::platform::software_renderer::{MinimalSoftwareWindow, Rgb565Pixel};
-use slint::platform::{Platform, PlatformError, WindowEvent};
-
 use std::rc::Rc;
 use std::time::Duration;
 
+use slint::platform::software_renderer::{MinimalSoftwareWindow, Rgb565Pixel};
+use slint::platform::{Platform, PlatformError, WindowEvent};
+
+use crate::drivers::psram::PsramBuffer;
+use crate::{LCD, TOUCH};
+
 extern "C" {
-	fn delay_ms(ms: u32);
 	fn millis() -> u32;
-	fn esp_twdt_reset();
 }
 
 // Buffer dimensions for ESP32 display
 const DISPLAY_WIDTH: usize = 480;
 const DISPLAY_HEIGHT: usize = 800;
 const DISPLAY_PIXEL_COUNT: usize = DISPLAY_WIDTH * DISPLAY_HEIGHT;
+
+// Display refresh rate settings
+const DISPLAY_FPS_TARGET: u32 = 15; // Target frames per second
+const FRAME_TIME_MS: u32 = 1000 / DISPLAY_FPS_TARGET; // Time per frame in milliseconds
 
 /// A simple backend adapter for Slint to work with our ESP32 display
 /// Complete rewrite to match the working ESP32 example
@@ -73,47 +76,34 @@ impl Platform for ESP32Backend {
 	}
 
 	fn run_event_loop(&self) -> Result<(), PlatformError> {
-		log::info!("Starting Slint event loop with infinite loop pattern");
-
-		// Initialize the LCD
-		let lcd = LCD.lock().unwrap();
-		log::debug!("LCD initialized, now running event loop");
-
-		// Clear the screen to black
-		lcd.fill_screen(0x0000);
-
-		// Drop the LCD lock for now - we'll reacquire it when needed
-		drop(lcd);
+		log::debug!("Starting Slint event loop with infinite loop pattern");
 
 		// Track touch state
 		let mut last_position = slint::LogicalPosition::default();
 		let mut touch_down = false;
-		let mut frame_count = 0;
 
-		// Allocate PSRAM buffer for framebuffer
-		log::info!("Allocating PSRAM framebuffer");
-		let psram = PSRAM::new();
-		let psram_found = psram.is_found();
-		let esp_idf_available = psram.available_size();
+		// Allocate PSRAM buffer for framebuffer and drawing buffer
+		log::info!("Allocating PSRAM buffers");
 
-		log::info!(
-			"PSRAM: Found={}, ESP-IDF={}KB",
-			psram_found,
-			esp_idf_available / 1024
-		);
-
-		// Log framebuffer size requirements
-		let framebuffer_bytes =
-			DISPLAY_PIXEL_COUNT * std::mem::size_of::<Rgb565Pixel>();
-		log::info!("Framebuffer requires {}KB PSRAM", framebuffer_bytes / 1024);
-
-		// Create the PSRAM buffer for the framebuffer
+		// Create the PSRAM buffer for the Slint framebuffer
 		let mut psram_buffer = match PsramBuffer::new(DISPLAY_PIXEL_COUNT) {
 			Some(buffer) => buffer,
 			None => {
-				log::error!("Failed to allocate PSRAM buffer!");
+				log::error!("Failed to allocate PSRAM for Slint framebuffer!");
 				return Err(PlatformError::Other(
-					"PSRAM allocation failed".into(),
+					"PSRAM allocation for framebuffer failed".into(),
+				));
+			}
+		};
+
+		// OPTIMIZATION: Allocate the drawing buffer ONCE and reuse it
+		// This prevents allocating/deallocating large buffers on every frame
+		let mut drawing_buffer = match PsramBuffer::new(DISPLAY_PIXEL_COUNT) {
+			Some(buffer) => buffer,
+			None => {
+				log::error!("Failed to allocate PSRAM for drawing buffer!");
+				return Err(PlatformError::Other(
+					"PSRAM allocation for drawing buffer failed".into(),
 				));
 			}
 		};
@@ -121,27 +111,39 @@ impl Platform for ESP32Backend {
 		// Get framebuffer slice with proper type
 		let framebuffer: &mut [Rgb565Pixel] = psram_buffer.as_slice_mut();
 
+		// Get drawing buffer with u16 type for LCD
+		let drawing_buffer_slice: &mut [u16] = drawing_buffer.as_slice_mut();
+
 		// Initialize framebuffer to black
 		for i in 0..DISPLAY_PIXEL_COUNT {
 			framebuffer[i] = Rgb565Pixel(0);
+			drawing_buffer_slice[i] = 0; // Also initialize drawing buffer
 		}
 
-		log::info!("Starting main event loop");
+		let lcd_guard = LCD.lock().unwrap();
+		let touch_guard = TOUCH.lock().unwrap();
+
+		// Clear the screen to black
+		lcd_guard.fill_screen(0x0000);
+
+		// For frame timing - single variable for both animations and drawing
+		let mut last_frame_time = unsafe { millis() };
 
 		// Main event loop - infinite loop matching the ESP32 example
 		loop {
-			// Reset the watchdog timer
-			unsafe {
-				esp_twdt_reset();
-			}
-
-			// Update timers and animations - critical for Slint
-			slint::platform::update_timers_and_animations();
-
-			// Process touch events - similar to ESP32 example
-			let mut touch_guard = TOUCH.lock().unwrap();
+			// Process touch events every loop iteration
 			let mut x = 0;
 			let mut y = 0;
+
+			// OPTIMIZATION: Add frame throttling using configured FPS target
+			let current_time = unsafe { millis() };
+			let time_since_last_frame =
+				current_time.wrapping_sub(last_frame_time);
+
+			if time_since_last_frame >= FRAME_TIME_MS {
+				// Update Slint animations at the target frame rate
+				slint::platform::update_timers_and_animations();
+			}
 
 			if touch_guard.touched(&mut x, &mut y) {
 				// Convert touch coordinates to Slint position
@@ -174,97 +176,45 @@ impl Platform for ESP32Backend {
 				touch_down = false;
 			}
 
-			// Don't need the touch guard anymore
-			drop(touch_guard);
+			// Throttle drawing to the target FPS
+			if time_since_last_frame >= FRAME_TIME_MS {
+				// Draw the scene if needed with MAXIMUM speed
+				self.window.draw_if_needed(|renderer| {
+					// Render the scene directly to framebuffer
+					let regions = renderer.render(framebuffer, DISPLAY_WIDTH);
 
-			// Draw the scene if needed - matching ESP32 example approach
-			self.window.draw_if_needed(|renderer| {
-				// Render the scene directly to framebuffer
-				let regions = renderer.render(framebuffer, DISPLAY_WIDTH);
+					// If there's any content to draw (regions > 0), proceed with full-screen drawing
+					if regions.iter().count() > 0 {
+						for i in (0..DISPLAY_PIXEL_COUNT).step_by(4) {
+							// Handle remaining pixels at the end (in case PIXEL_COUNT isn't divisible by 4)
+							let end = (i + 4).min(DISPLAY_PIXEL_COUNT);
 
-				// Count regions for diagnostics
-				let region_count = regions.iter().count();
-
-				// Only log every 10 frames to reduce noise
-				if frame_count % 10 == 0 {
-					log::info!(
-						"Frame {}: {} regions to update",
-						frame_count,
-						region_count
-					);
-				}
-
-				// If no regions, we're done
-				if region_count == 0 {
-					return;
-				}
-
-				// Get LCD for drawing
-				let lcd_guard = LCD.lock().unwrap();
-
-				// Process each region that needs updating
-				for (origin, size) in regions.iter() {
-					// Extract region coordinates
-					let x_start = origin.x.max(0) as usize;
-					let y_start = origin.y.max(0) as usize;
-					let width = size.width as usize;
-					let height = size.height as usize;
-
-					// Skip invalid regions
-					if x_start >= DISPLAY_WIDTH || y_start >= DISPLAY_HEIGHT {
-						continue;
-					}
-
-					// Adjust width and height to stay within bounds
-					let width = width.min(DISPLAY_WIDTH - x_start);
-					let height = height.min(DISPLAY_HEIGHT - y_start);
-
-					// Process the region line by line - matching example but using our draw method
-					for y_offset in 0..height {
-						let y = y_start + y_offset;
-
-						// Create a line buffer for this segment
-						let mut line_buffer = vec![0u16; width];
-
-						// Fill line buffer with pixel data
-						for x_offset in 0..width {
-							let x = x_start + x_offset;
-							let buffer_index = y * DISPLAY_WIDTH + x;
-
-							// Get pixel from framebuffer
-							let rgb565 = framebuffer[buffer_index].0;
-
-							// Convert to big-endian for ESP32 LCD
-							let pixel_be = ((rgb565 & 0xff) << 8)
-								| ((rgb565 & 0xff00) >> 8);
-							line_buffer[x_offset] = pixel_be;
+							// Process each pixel in this block
+							for j in i..end {
+								let rgb565 = framebuffer[j].0;
+								drawing_buffer_slice[j] =
+									((rgb565 & 0xff) << 8)
+										| ((rgb565 & 0xff00) >> 8);
+							}
 						}
 
-						// Draw this line to the LCD
-						lcd_guard.draw_rgb_bitmap(
-							x_start as i16,
-							y as i16,
-							&line_buffer,
-							width as i16,
-							1,
-						);
+						// Protect display drawing with transaction
+						crate::drivers::lcd::TFT::draw_transaction(|| {
+							// Draw the ENTIRE screen at once with a single operation
+							lcd_guard.draw_rgb_bitmap(
+								0,
+								0,
+								&drawing_buffer_slice,
+								DISPLAY_WIDTH as i16,
+								DISPLAY_HEIGHT as i16,
+							);
+						});
 					}
-				}
-			});
+				});
 
-			// Increment frame counter
-			frame_count += 1;
-
-			// Simple frame rate control to avoid thrashing the CPU
-			if !self.window.has_active_animations() {
-				unsafe {
-					delay_ms(10); // Small delay when no animations
-				}
+				// Update last frame time
+				last_frame_time = current_time;
 			}
 		}
-	}
-
-	fn debug_log(&self, arguments: std::fmt::Arguments) {
-		log::debug!("{}", arguments);
 	}
 }

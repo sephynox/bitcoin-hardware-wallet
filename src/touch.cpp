@@ -60,10 +60,9 @@ bool touch_has_signal()
     int x = 0, y = 0;
     bool touched = false;
 
-    // Disable interrupts during touch reading to prevent display corruption
-    noInterrupts();
+    // Get touch data without disabling interrupts to prevent display distortion
+    // Using direct call without interrupt disabling
     touched = lcd.getTouch(&x, &y);
-    interrupts();
 
     if (touched && x >= 0 && y >= 0 && x < lcd.width() && y < lcd.height())
     {
@@ -94,10 +93,8 @@ bool touch_touched()
     int x, y;
     bool touched = false;
 
-    // Disable interrupts during touch reading to prevent display corruption
-    noInterrupts();
+    // Get touch data without disabling interrupts
     touched = lcd.getTouch(&x, &y);
-    interrupts();
 
     // Only consider touches that are well within the screen bounds
     if (touched && x >= 10 && y >= 10 && x < lcd.width() - 10 && y < lcd.height() - 10)
@@ -129,10 +126,8 @@ bool touch_released()
     int x = 0, y = 0;
     bool currently_touched = false;
 
-    // Disable interrupts during touch reading to prevent display corruption
-    noInterrupts();
+    // Get touch data without disabling interrupts
     currently_touched = lcd.getTouch(&x, &y);
-    interrupts();
 
     // Only consider valid touch coordinates
     if (currently_touched && (x < 0 || y < 0 || x >= lcd.width() || y >= lcd.height()))
@@ -222,10 +217,8 @@ bool touch_get_point(int *x, int *y)
     bool touched = false;
     int temp_x = 0, temp_y = 0;
 
-    // Disable interrupts during touch reading to prevent display corruption
-    noInterrupts();
+    // Get touch data without disabling interrupts
     touched = lcd.getTouch(&temp_x, &temp_y);
-    interrupts();
 
     // Only consider touches that are well within the screen bounds
     if (touched && temp_x >= 10 && temp_y >= 10 && temp_x < lcd.width() - 10 && temp_y < lcd.height() - 10)
@@ -269,10 +262,8 @@ int touch_get_points(int *x_array, int *y_array, int max_points)
     int x = 0, y = 0;
     bool touched = false;
 
-    // Disable interrupts during touch reading to prevent display corruption
-    noInterrupts();
+    // Get touch data without disabling interrupts
     touched = lcd.getTouch(&x, &y);
-    interrupts();
 
     // Only consider touches that are well within the screen bounds
     if (touched && x >= 10 && y >= 10 && x < lcd.width() - 10 && y < lcd.height() - 10)

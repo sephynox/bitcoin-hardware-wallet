@@ -58,7 +58,7 @@ LGFX::LGFX(void)
         cfg.pin_vsync = GPIO_NUM_41;
         cfg.pin_hsync = GPIO_NUM_40;
         cfg.pin_pclk = GPIO_NUM_39;
-        cfg.freq_write = 21000000;
+        cfg.freq_write = 15000000; // Reduced from 21MHz to 15MHz for better stability
 
         cfg.hsync_polarity = 0;
         cfg.hsync_front_porch = 8;
@@ -90,14 +90,14 @@ LGFX::LGFX(void)
         cfg.y_min = 0;
         cfg.y_max = 480;
         cfg.pin_int = -1;
-        cfg.bus_shared = false;
+        cfg.bus_shared = true;
         cfg.offset_rotation = 0;
 
         cfg.i2c_port = I2C_NUM_0;
         cfg.pin_sda = GPIO_NUM_15;
         cfg.pin_scl = GPIO_NUM_16;
         cfg.pin_rst = -1;
-        cfg.freq = 400000;
+        cfg.freq = 100000;   // Reduced from 400kHz to 100kHz for more reliable bus sharing
         cfg.i2c_addr = 0x5D; // 0x5D , 0x14
 
         _touch_instance.config(cfg);
@@ -116,6 +116,11 @@ extern "C"
 
 void driver_setup_lcd()
 {
+    // Initialize I2C first for touch controller and TCA9534
+    Wire.begin(15, 16);
+
+    delay(100); // Give I2C time to stabilize
+
     // Initialize with more detailed error checking
     if (!lcd.begin())
     {
@@ -135,11 +140,7 @@ void driver_setup_lcd()
     lcd.init();
     lcd.initDMA();
 
-    delay(500);
-
-    Wire.begin(15, 16);
-
-    delay(50);
+    delay(100);
 
     ioex.attach(Wire);
     ioex.setDeviceAddress(0x18);

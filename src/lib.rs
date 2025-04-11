@@ -376,5 +376,6 @@ pub extern "C" fn system_loop() -> i32 {
 	// The code beyond this point should never be reached in normal operation
 	// since run_event_loop contains an infinite loop
 	log::warn!("system_loop reached after event loop - this is unexpected");
+
 	0
 }
