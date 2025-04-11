@@ -1,16 +1,15 @@
-//! Seed Phrase Display Screen
+//! Seed Phrase Display Screen using Slint
 //!
 //! This screen displays the generated seed phrase to the user.
 
-use std::sync::MutexGuard;
+use lazy_static::lazy_static;
+use slint::ComponentHandle;
+use std::sync::Mutex;
 
-use crate::drivers::lcd::TFT;
 use crate::drivers::random;
-use crate::drivers::touch::TouchScreen;
-
 use bdk_wallet::keys::bip39::Mnemonic;
 
-use super::constants;
+use crate::ui::SlintSeedPhraseDisplay;
 
 /// Result of the setup wizard
 #[derive(Debug, Clone, PartialEq)]
@@ -22,47 +21,83 @@ pub enum SetupResult {
 	Cancelled,
 }
 
-/// Seed Phrase Display Screen
-pub struct SeedPhraseDisplay<'a> {
-	lcd: &'a MutexGuard<'a, TFT>,
-	touch: &'a MutexGuard<'a, TouchScreen>,
+// Store the user's selection in a global
+lazy_static! {
+	static ref DISPLAY_RESULT: Mutex<Option<SetupResult>> = Mutex::new(None);
+}
+
+/// Seed Phrase Display Screen using Slint
+pub struct SlintSeedDisplay {
+	ui: SlintSeedPhraseDisplay,
 	mnemonic: String,
 	word_count: u16,
 }
 
-impl<'a> SeedPhraseDisplay<'a> {
-	// Constants for seed phrase display
-	const TITLE_X: i16 = 20;
-	const TITLE_Y: i16 = 50;
-	const WORD_START_X: i16 = 40;
-	const WORD_START_Y: i16 = 180; // Increased to make room for instruction message
-	const WORD_SPACING_Y: i16 = 40;
-	const WORD_COLUMN_WIDTH: i16 = 200;
-	// Button dimensions
-	const BUTTON_HEIGHT: i16 = 60;
-	const BUTTON_Y: i16 = 700; // Near bottom of screen
-
-	const CONTINUE_BUTTON_WIDTH: i16 = 180;
-	const CONTINUE_BUTTON_X: i16 = 280; // Right side
-
-	const BACK_BUTTON_WIDTH: i16 = 180;
-	const BACK_BUTTON_X: i16 = 20; // Left side
-
+impl SlintSeedDisplay {
 	/// Creates a new seed phrase display screen
-	pub fn new(
-		lcd: &'a MutexGuard<'a, TFT>,
-		touch: &'a MutexGuard<'a, TouchScreen>,
-		word_count: u16,
-	) -> Self {
+	pub fn new(word_count: u16) -> Result<Self, slint::PlatformError> {
+		// Reset the result
+		if let Ok(mut result) = DISPLAY_RESULT.lock() {
+			*result = None;
+		}
+
 		// Generate a new mnemonic
 		let mnemonic = Self::generate_mnemonic(word_count);
+		let mnemonic_string = mnemonic.to_string();
 
-		Self {
-			lcd,
-			touch,
-			mnemonic: mnemonic.to_string(),
+		// Split the mnemonic into words for the UI
+		let words: Vec<String> =
+			mnemonic_string.split_whitespace().map(|w| w.to_string()).collect();
+
+		// Create the UI - Slint components don't take constructor parameters
+		// We need to instantiate the UI and then set properties
+		let ui = SlintSeedPhraseDisplay::new()?;
+
+		// Set the words and word count properties
+		let shared_words: Vec<slint::SharedString> =
+			words.into_iter().map(|w| w.into()).collect();
+		ui.set_words(slint::ModelRc::from(shared_words.as_slice()));
+		ui.set_word_count(word_count as i32);
+
+		// Set up callbacks
+		ui.on_continue_clicked({
+			let mnemonic = mnemonic_string.clone();
+			move || {
+				log::debug!("Continue button clicked");
+				if let Ok(mut result) = DISPLAY_RESULT.lock() {
+					*result = Some(SetupResult::Generated(mnemonic.clone()));
+				}
+			}
+		});
+
+		ui.on_back_clicked(|| {
+			log::debug!("Back button clicked");
+			if let Ok(mut result) = DISPLAY_RESULT.lock() {
+				*result = Some(SetupResult::Cancelled);
+			}
+		});
+
+		Ok(Self {
+			ui,
+			mnemonic: mnemonic_string,
 			word_count,
-		}
+		})
+	}
+
+	/// Run the display UI and return the user's selection
+	pub fn run(&self) -> Result<SetupResult, slint::PlatformError> {
+		// Show and run the UI
+		self.ui.run()?;
+
+		// Return the selected value or default to Cancelled
+		let result = if let Ok(result) = DISPLAY_RESULT.lock() {
+			result.clone().unwrap_or(SetupResult::Cancelled)
+		} else {
+			log::error!("Failed to lock result mutex");
+			SetupResult::Cancelled
+		};
+
+		Ok(result)
 	}
 
 	/// Generates a new mnemonic with the specified word count
@@ -130,194 +165,35 @@ impl<'a> SeedPhraseDisplay<'a> {
 			}
 		}
 	}
+}
+
+/// The traditional API for compatibility with existing code
+pub struct SeedPhraseDisplay {
+	word_count: u16,
+}
+
+impl SeedPhraseDisplay {
+	/// Creates a new seed phrase display screen
+	/// This maintains API compatibility with the old implementation
+	pub fn new(word_count: u16) -> Self {
+		Self { word_count }
+	}
 
 	/// Runs the seed phrase display screen
+	/// This launches the Slint UI and returns the user's selection
 	pub fn run(&self) -> SetupResult {
-		// Draw the screen
-		self.draw();
-
-		// Wait for user input
-		loop {
-			if self.touch.has_signal() {
-				let mut touch_x: i32 = 0;
-				let mut touch_y: i32 = 0;
-
-				if self.touch.touched(&mut touch_x, &mut touch_y) {
-					// Check if continue button was pressed
-					if self.is_continue_button_pressed(touch_x, touch_y) {
-						// Highlight the button
-						self.draw_continue_button(true);
-						unsafe { crate::delay_ms(200) }; // Visual feedback
-						self.draw_continue_button(false);
-
-						// Return verified to proceed to the next step
-						return SetupResult::Generated(self.mnemonic.clone());
-					}
-
-					// Check if back button was pressed
-					if self.is_back_button_pressed(touch_x, touch_y) {
-						// Highlight the button
-						self.draw_back_button(true);
-						unsafe { crate::delay_ms(200) }; // Visual feedback
-						self.draw_back_button(false);
-
-						// Return cancelled to go back to the word count selection
-						return SetupResult::Cancelled;
-					}
+		match SlintSeedDisplay::new(self.word_count) {
+			Ok(display) => match display.run() {
+				Ok(result) => result,
+				Err(e) => {
+					log::error!("Error running seed phrase display: {}", e);
+					SetupResult::Cancelled
 				}
+			},
+			Err(e) => {
+				log::error!("Failed to create SlintSeedDisplay: {}", e);
+				SetupResult::Cancelled
 			}
 		}
-	}
-
-	/// Draw the seed phrase display screen
-	fn draw(&self) {
-		TFT::draw_transaction(|| {
-			self.lcd.fill_screen(constants::COLOR_BACKGROUND);
-
-			// Draw the title
-			self.lcd.set_text_color(constants::COLOR_TITLE);
-			self.lcd.set_text_size(3);
-			self.lcd.set_cursor(Self::TITLE_X as u16, Self::TITLE_Y as u16);
-			self.lcd.print_text("Your Seed Phrase");
-
-			// Draw the instruction message
-			self.lcd.set_text_size(2);
-			self.lcd
-				.set_cursor(Self::TITLE_X as u16, (Self::TITLE_Y + 40) as u16);
-			self.lcd.print_text("Please securely backup seed words");
-
-			// Draw the seed phrase
-			self.lcd.set_text_size(2);
-			self.lcd.set_text_color(constants::COLOR_TITLE);
-
-			// Split the mnemonic into words
-			let words: Vec<&str> = self.mnemonic.split_whitespace().collect();
-			log::debug!("Split mnemonic into {} words", words.len());
-
-			// Draw the words
-			self.lcd.set_text_size(2);
-			self.lcd.set_text_color(constants::COLOR_TITLE);
-
-			// Adjust layout based on word count
-			if self.word_count == 24 {
-				// For 24 words: 2 columns with 12 words each
-				let words_per_column = 12;
-
-				for (i, word) in words.iter().enumerate() {
-					let column = i / words_per_column;
-					let row = i % words_per_column;
-
-					let x = Self::WORD_START_X
-						+ column as i16 * Self::WORD_COLUMN_WIDTH;
-					let y =
-						Self::WORD_START_Y + row as i16 * Self::WORD_SPACING_Y;
-
-					// Draw word number
-					self.lcd.set_cursor(x as u16, y as u16);
-					self.lcd.print_text(&format!("{:2}. {}", i + 1, word));
-				}
-			} else {
-				// For 12 words: 2 columns with 6 words each, but with more spacing
-				let words_per_column = 6;
-				let word_spacing_y = Self::WORD_SPACING_Y * 2; // Double the spacing for better readability
-
-				for (i, word) in words.iter().enumerate() {
-					let column = i / words_per_column;
-					let row = i % words_per_column;
-
-					let x = Self::WORD_START_X
-						+ column as i16 * Self::WORD_COLUMN_WIDTH;
-					let y = Self::WORD_START_Y + row as i16 * word_spacing_y;
-
-					// Draw word number
-					self.lcd.set_cursor(x as u16, y as u16);
-					self.lcd.print_text(&format!("{:2}. {}", i + 1, word));
-				}
-			}
-
-			// Draw the continue button
-			self.draw_continue_button(false);
-
-			// Draw the back button
-			self.draw_back_button(false);
-		});
-	}
-
-	/// Draws the continue button
-	fn draw_continue_button(&self, pressed: bool) {
-		let button_color = if pressed {
-			constants::COLOR_BUTTON_PRESSED
-		} else {
-			constants::COLOR_BUTTON
-		};
-
-		// Draw the button background
-		self.lcd.fill_rect(
-			Self::CONTINUE_BUTTON_X,
-			Self::BUTTON_Y,
-			Self::CONTINUE_BUTTON_WIDTH,
-			Self::BUTTON_HEIGHT,
-			button_color,
-		);
-
-		// Draw the button text
-		self.lcd.set_text_color(constants::COLOR_BUTTON_TEXT);
-		self.lcd.set_text_size(2);
-		self.lcd.set_cursor(
-			(Self::CONTINUE_BUTTON_X + 20) as u16,
-			(Self::BUTTON_Y + (Self::BUTTON_HEIGHT / 2) - 8) as u16,
-		);
-		self.lcd.print_text("Continue");
-	}
-
-	/// Draws the back button
-	fn draw_back_button(&self, pressed: bool) {
-		let button_color = if pressed {
-			constants::COLOR_BUTTON_PRESSED
-		} else {
-			constants::COLOR_BUTTON
-		};
-
-		// Draw the button background
-		self.lcd.fill_rect(
-			Self::BACK_BUTTON_X,
-			Self::BUTTON_Y,
-			Self::BACK_BUTTON_WIDTH,
-			Self::BUTTON_HEIGHT,
-			button_color,
-		);
-
-		// Draw the button text
-		self.lcd.set_text_color(constants::COLOR_BUTTON_TEXT);
-		self.lcd.set_text_size(2);
-		self.lcd.set_cursor(
-			(Self::BACK_BUTTON_X + 50) as u16,
-			(Self::BUTTON_Y + (Self::BUTTON_HEIGHT / 2) - 8) as u16,
-		);
-		self.lcd.print_text("Back");
-	}
-
-	/// Checks if the continue button was pressed
-	fn is_continue_button_pressed(&self, touch_x: i32, touch_y: i32) -> bool {
-		self.touch.is_button_pressed(
-			Self::CONTINUE_BUTTON_X as i32,
-			Self::BUTTON_Y as i32,
-			Self::CONTINUE_BUTTON_WIDTH as i32,
-			Self::BUTTON_HEIGHT as i32,
-			touch_x,
-			touch_y,
-		)
-	}
-
-	/// Checks if the back button was pressed
-	fn is_back_button_pressed(&self, touch_x: i32, touch_y: i32) -> bool {
-		self.touch.is_button_pressed(
-			Self::BACK_BUTTON_X as i32,
-			Self::BUTTON_Y as i32,
-			Self::BACK_BUTTON_WIDTH as i32,
-			Self::BUTTON_HEIGHT as i32,
-			touch_x,
-			touch_y,
-		)
 	}
 }

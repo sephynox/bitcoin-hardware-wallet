@@ -1,0 +1,143 @@
+export component SlintSeedPhraseDisplay inherits Window {
+    width: 480px;
+    height: 800px;
+    background: #1a1a1a;
+
+	// Callback properties
+	callback continue-clicked();
+    callback back-clicked();
+
+	// Properties
+	in-out property <[string]> words: [];
+    in-out property <int> word-count: 24; // 12 or 24
+
+	VerticalLayout {
+        padding: 16px;
+        spacing: 12px;
+
+		// Title section
+		Rectangle {
+            height: 120px;
+
+			// Title
+			Text {
+                text: "Your Seed Phrase";
+                color: white;
+                font-size: 28px;
+                font-weight: 700;
+                x: 20px;
+                y: 50px;
+            }
+
+			// Instruction message
+			Text {
+                text: "Please securely backup seed words";
+                color: white;
+                font-size: 16px;
+                x: 20px;
+                y: 90px;
+            }
+        }
+
+		// Seed phrase display
+		if word-count == 24: Rectangle {
+            height: 480px;
+
+			// Left column (words 1-12)
+			for index in [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]: Text {
+                property <int> word-index: index;
+                text: (word-index + 1) + ". " + (word-index < words.length ? words[word-index] : "");
+                color: white;
+                font-size: 16px;
+                x: 40px;
+                y: 180px + word-index * 40px;
+            }
+
+			// Right column (words 13-24)
+			for index in [12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23]: Text {
+                property <int> word-index: index;
+                text: (word-index + 1) + ". " + (word-index < words.length ? words[word-index] : "");
+                color: white;
+                font-size: 16px;
+                x: 240px;
+                y: 180px + ((word-index) - 12) * 40px;
+            }
+        }
+
+		// 12-word layout
+		if word-count == 12: Rectangle {
+            height: 480px;
+
+			// Left column (words 1-6)
+			for index in [0, 1, 2, 3, 4, 5]: Text {
+                property <int> word-index: index;
+                text: (word-index + 1) + ". " + (word-index < words.length ? words[word-index] : "");
+                color: white;
+                font-size: 16px;
+                x: 40px;
+                y: 180px + word-index * 80px; // Double spacing for 12-word
+			}
+
+			// Right column (words 7-12)
+			for index in [6, 7, 8, 9, 10, 11]: Text {
+                property <int> word-index: index;
+                text: (word-index + 1) + ". " + (word-index < words.length ? words[word-index] : "");
+                color: white;
+                font-size: 16px;
+                x: 240px;
+                y: 180px + ((word-index) - 6) * 80px; // Double spacing for 12-word
+			}
+        }
+
+		// Buttons at the bottom
+		Rectangle {
+            height: 60px;
+
+			// Back button
+			Rectangle {
+                x: 20px;
+                width: 180px;
+                height: 60px;
+                background: #333333;
+                border-radius: 8px;
+                Text {
+                    text: "Back";
+                    color: white;
+                    font-weight: 600;
+                    font-size: 16px;
+                    x: 50px; // Centered within button
+					y: parent.height / 2 - self.height / 2;
+                }
+
+                TouchArea {
+                    clicked => {
+                        root.back-clicked();
+                    }
+                }
+            }
+
+			// Continue button
+			Rectangle {
+                x: 280px;
+                width: 180px;
+                height: 60px;
+                background: #FF5500;
+                border-radius: 8px;
+                Text {
+                    text: "Continue";
+                    color: white;
+                    font-weight: 600;
+                    font-size: 16px;
+                    x: 20px; // Centered within button
+					y: parent.height / 2 - self.height / 2;
+                }
+
+                TouchArea {
+                    clicked => {
+                        root.continue-clicked();
+                    }
+                }
+            }
+        }
+    }
+}

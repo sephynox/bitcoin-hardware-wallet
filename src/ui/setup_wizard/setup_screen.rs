@@ -34,7 +34,7 @@ impl<'a> SetupWizardScreen<'a> {
 	/// Run the setup wizard
 	pub fn run(&self) -> SetupResult {
 		// First, show the word count selector
-		let word_count_selector = WordCountSelector::new(self.lcd, self.touch);
+		let word_count_selector = WordCountSelector::new();
 		let mnemonic_type = word_count_selector.run();
 
 		// If the user cancelled, return cancelled
@@ -50,8 +50,7 @@ impl<'a> SetupWizardScreen<'a> {
 		};
 
 		// Show the seed phrase display screen
-		let seed_display =
-			SeedPhraseDisplay::new(self.lcd, self.touch, word_count);
+		let seed_display = SeedPhraseDisplay::new(word_count);
 		let display_result = seed_display.run();
 
 		// If the user cancelled or there was an error, return the result

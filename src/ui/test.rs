@@ -3,8 +3,7 @@ use std::sync::Mutex;
 use lazy_static::lazy_static;
 use slint::ComponentHandle;
 
-use super::TestApp;
-use crate::ui::slint_backend::ESP32Backend;
+use crate::ui::TestApp;
 
 lazy_static! {
 	static ref SLINT_UI: Mutex<Option<slint::Weak<TestApp>>> = Mutex::new(None);
@@ -18,28 +17,20 @@ pub struct SlintApp {
 impl SlintApp {
 	/// Create a new App struct that holds the UI and platform.
 	pub fn new() -> Result<Self, slint::PlatformError> {
-		// Create the platform directly
-		log::debug!("Setting global Slint platform");
-		// Manually handle the error instead of using ? to avoid type conversion issues
-		if let Err(e) =
-			slint::platform::set_platform(Box::new(ESP32Backend::new()))
-		{
-			return Err(slint::PlatformError::Other(format!(
-				"Failed to set platform: {}",
-				e
-			)));
-		}
-
 		// Create the UI instance
 		log::debug!("Creating TestApp UI instance");
 		let ui = TestApp::new()?;
 
-		// Store a weak reference to the UI
+		// Store a weak reference to the UI with better error handling
 		let ui_ref = ui.as_weak();
 		if let Ok(mut slint_ui) = SLINT_UI.lock() {
 			log::debug!("Storing weak reference to Slint UI");
 			*slint_ui = Some(ui_ref);
 			log::info!("✅ TestApp reference successfully stored in SLINT_UI");
+		} else {
+			log::error!("Failed to lock SLINT_UI mutex");
+			// Continue without storing the reference
+			// This is better than crashing with unwrap()
 		}
 
 		Ok(Self { ui })

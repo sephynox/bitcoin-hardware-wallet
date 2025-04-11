@@ -4,6 +4,18 @@
 import { ScrollView } from "std-widgets.slint";
 
 export component TestApp inherits Window {
+    // Setup wizard components access properties
+    property <bool> show-word-selector: false;
+    property <bool> show-seed-display: false;
+    property <int> seed-word-count: 24;
+    property <[string]> seed-words: [];
+    
+    // Setup wizard callback handlers
+    callback on-select-words-24();
+    callback on-select-words-12();
+    callback on-cancel();
+    callback on-continue-clicked();
+    callback on-back-clicked();
     width: 480px;
     height: 800px;
     background: #1a1a1a;

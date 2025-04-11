@@ -9,8 +9,6 @@ use std::mem::MaybeUninit;
 use std::sync::{Arc, Mutex};
 use std::thread;
 
-use ui::setup_wizard::SetupResult;
-
 use lazy_static::lazy_static;
 
 use esp_alloc as _;
@@ -19,12 +17,9 @@ use esp_println::logger::init_logger;
 
 use log::LevelFilter;
 
-use ui::home::HomeScreen;
-use ui::pin_login::PinLoginScreen;
-use ui::setup_wizard::utils::is_setup_complete;
-use ui::setup_wizard::SetupWizardScreen;
 use ui::slint_backend::ESP32Backend;
 use ui::test::SlintApp;
+use utils::helpers;
 
 extern "C" {
 	fn debug_println(level: u8, msg: *const u8);
@@ -62,12 +57,6 @@ lazy_static! {
 	pub static ref FLASH_LED: Arc<Mutex<drivers::flash::FlashLED>> = {
 		log::debug!("Initializing global FlashLED instance");
 		Arc::new(Mutex::new(drivers::flash::FlashLED::new()))
-	};
-	static ref SLINT_PLATFORM: () = {
-		log::debug!("Initializing Slint platform with ESP32 backend");
-		let backend = ESP32Backend::new();
-		slint::platform::set_platform(Box::new(backend))
-			.expect("Failed to set Slint platform");
 	};
 }
 
@@ -149,6 +138,16 @@ pub fn init_logging() {
 	log::debug!("Logger initialized with esp_println");
 }
 
+pub fn init_slint() {
+	log::debug!("Initializing Slint platform...");
+
+	// Initialize platform
+	slint::platform::set_platform(Box::new(ESP32Backend::new()))
+		.expect("Failed to set Slint platform");
+
+	log::debug!("Slint platform initialized successfully");
+}
+
 #[no_mangle]
 extern "C" fn system_setup() {
 	// Link patches for ESP-IDF
@@ -199,79 +198,29 @@ extern "C" fn system_setup() {
 		touch_screen.test_touch();
 	}
 
-	// Heap already initialized earlier
+	log::debug!("Diagnostics completed.");
 
 	// Run boot animation
 	tft.boot_animation();
 
-	log::info!("Initialization complete");
-}
+	// Drop locks
+	drop(flash_led);
+	drop(touch_screen);
+	drop(tft);
+	drop(sd_card);
+	drop(psram);
 
-/// Initialize and show the PIN login UI
-pub fn init_ui() {
-	let lcd_guard = LCD.lock().unwrap();
-	let touch_guard = TOUCH.lock().unwrap();
-
-	if is_setup_complete() {
-		// Get hardware locks
-		let sdcard_guard = SD_CARD.lock().unwrap();
-
-		// Create a new PIN login screen
-		let mut pin_screen =
-			PinLoginScreen::new(&lcd_guard, &touch_guard, &sdcard_guard);
-		let pin_result = pin_screen.run();
-
-		// Check if PIN login was successful
-		if let Some(_pin) = pin_result {
-			log::debug!("PIN login successful");
-			// The home screen is already displayed by the PIN login screen
-		} else {
-			log::error!("PIN login failed or timed out");
-		}
+	// TEMP Reset
+	if let Ok(_) = helpers::reset_device() {
+		log::debug!("Device reset successfully");
 	} else {
-		let setup_screen = SetupWizardScreen::new(&lcd_guard, &touch_guard);
-		let setup_result = setup_screen.run();
-
-		// Handle the setup result
-		match setup_result {
-			SetupResult::SetupComplete(bitcoin_address) => {
-				// Setup is complete, display the Bitcoin address
-				log::debug!("Setup completed successfully");
-				log::debug!("Bitcoin address: {}", bitcoin_address);
-
-				// Now show the home screen
-				let mut home_screen = HomeScreen::new(
-					&lcd_guard,
-					&touch_guard,
-					bitcoin_address.clone(),
-				);
-				home_screen.display();
-			}
-			_ => {
-				log::debug!("Setup was not completed");
-			}
-		}
+		log::debug!("Failed to reset device");
 	}
-}
 
-/// A generic function to initialize and show a Slint UI component
-pub fn init_slint_ui<T: slint::ComponentHandle>(
-	ui: T,
-) -> Result<T, slint::PlatformError> {
-	log::debug!("Initializing a Slint UI component");
+	// Initialize Slint
+	init_slint();
 
-	// Make sure the Slint platform is initialized
-	let _ = *SLINT_PLATFORM;
-
-	// Show the UI
-	log::debug!("Showing Slint UI");
-	ui.show()?;
-
-	// Initial update
-	slint::platform::update_timers_and_animations();
-
-	log::debug!("Slint UI initialized successfully");
-	Ok(ui)
+	log::info!("Setup process completed.");
 }
 
 #[no_mangle]
@@ -281,65 +230,182 @@ pub extern "C" fn system_loop() -> i32 {
 		esp_twdt_reset();
 	}
 
-	// Create a variable to store the final return code
-	let mut return_code = 0;
+	// This function runs in a loop to handle restarts
+	let mut should_continue = true;
 
-	// Configure a thread with a larger stack size - important for complex UIs
-	let builder = thread::Builder::new()
-		.name("ui_thread".to_string())
-		.stack_size(128 * 1024); // 128KB stack
+	while should_continue {
+		// Reset the watchdog timer for each iteration
+		unsafe {
+			esp_twdt_reset();
+		}
 
-	// Use a std::sync::mpsc channel to communicate errors from the thread
-	let (sender, receiver) = std::sync::mpsc::channel::<i32>();
+		log::info!("Starting UI system loop");
 
-	// Create the thread with the large stack
-	let handle = builder
-		.spawn(move || {
-			// Create a closure to send error status
-			let report_error = |code: i32| {
-				// Try to send the error code, but don't panic if receiver is gone
-				let _ = sender.send(code);
-			};
+		// Configure a thread with a larger stack size - important for complex UIs
+		let builder = thread::Builder::new()
+			.name("ui_thread".to_string())
+			.stack_size(128 * 1024); // 128KB stack
 
-			// Create a new SlintApp instance
-			match SlintApp::new() {
-				Ok(app) => {
-					// Start the event loop - note: this should never return until shutdown
-					// since it contains an infinite loop in the run_event_loop method
-					log::info!("Starting Slint event loop - this will block");
-					if let Err(e) = app.run() {
-						log::error!("Slint event loop failed: {:?}", e);
-						report_error(-1);
-					} else {
-						// This line should never be reached in normal operation
-						log::info!("Slint event loop ended normally");
+		// Use a std::sync::mpsc channel to communicate status from the thread
+		let (sender, receiver) = std::sync::mpsc::channel::<UiThreadStatus>();
+
+		// Create the thread with the large stack
+		let handle = builder
+			.spawn(move || {
+				// Function to report status back to the main thread
+				let report_status = |status: UiThreadStatus| {
+					// Try to send the status, but don't panic if receiver is gone
+					let _ = sender.send(status);
+				};
+
+				// First, check if setup is complete
+				if ui::setup_wizard::utils::is_setup_complete() {
+					// Setup is complete, run the main app
+					log::info!("Setup is complete, running main app UI");
+
+					match SlintApp::new() {
+						Ok(app) => {
+							// Start the main app's event loop
+							log::info!(
+								"Starting Slint main app - this will block"
+							);
+							if let Err(e) = app.run() {
+								log::error!("Slint event loop failed: {:?}", e);
+								// Report error but allow restart
+								report_status(UiThreadStatus::Error);
+							}
+						}
+						Err(e) => {
+							log::error!("Failed to create SlintApp: {:?}", e);
+							// Report error but allow restart
+							report_status(UiThreadStatus::Error);
+						}
+					}
+				} else {
+					// Setup is not complete, run the setup wizard
+					log::info!("Setup not complete, running setup wizard");
+
+					// Create and run the setup wizard
+					let setup_wizard =
+						ui::setup_wizard::SlintSetupWizard::new();
+					match setup_wizard.run() {
+						Ok(result) => {
+							log::info!(
+								"Setup wizard completed with result: {:?}",
+								result
+							);
+
+							// If setup is complete, signal restart to run main app
+							if let ui::setup_wizard::SetupResult::SetupComplete(_) = result {
+								// Setup completed successfully, signal restart
+								log::info!("Setup completed successfully, restarting system loop");
+								report_status(UiThreadStatus::SetupCompleted);
+							} else {
+								// Setup was not completed but didn't error
+								log::info!("Setup not completed but no error, restarting system loop");
+								report_status(UiThreadStatus::Restart);
+							}
+						}
+						Err(e) => {
+							log::error!("Setup wizard failed: {:?}", e);
+							// Report error but allow restart
+							report_status(UiThreadStatus::Error);
+						}
+					}
+				}
+
+				// Thread function properly returns unit type ()
+			})
+			.unwrap();
+
+		// Process status messages from the UI thread
+		let mut thread_status = UiThreadStatus::Running;
+
+		// Wait for any status updates from the thread
+		// Using platform millis() for timing instead of std::time
+		let start_time = unsafe { millis() };
+		let timeout_ms = 100; // Same timeout as before but using platform time
+
+		// Non-blocking polling loop with timeout
+		loop {
+			// Try to receive a message without blocking
+			match receiver.try_recv() {
+				Ok(status) => {
+					thread_status = status;
+					log::debug!("Received thread status: {:?}", thread_status);
+					break; // Got a message, exit the loop
+				}
+				Err(std::sync::mpsc::TryRecvError::Empty) => {
+					// Channel is empty, check if we've reached the timeout
+					let current_time = unsafe { millis() };
+					if current_time.wrapping_sub(start_time) >= timeout_ms {
+						// Timeout reached, exit the loop
+						break;
+					}
+
+					// Short delay to prevent CPU spinning
+					unsafe {
+						delay_ms(10);
 					}
 				}
 				Err(e) => {
-					log::error!("Failed to create SlintApp: {:?}", e);
-					report_error(-1);
+					log::warn!("Error receiving thread status: {:?}", e);
+					// Don't change thread_status in case of error
+					break; // Exit the loop on error
 				}
 			}
+		}
 
-			// Thread function properly returns unit type ()
-		})
-		.unwrap();
+		// Wait for the UI thread to finish
+		match handle.join() {
+			Ok(_) => {
+				log::info!("UI thread completed normally");
 
-	// Check if the thread sent any error codes
-	if let Ok(error_code) = receiver.try_recv() {
-		log::warn!("UI thread reported error code: {}", error_code);
-		return_code = 1;
+				// Decide what to do based on thread status
+				match thread_status {
+					UiThreadStatus::SetupCompleted => {
+						log::info!("Setup completed, restarting system loop");
+						// Continue the outer loop to restart with setup complete
+						should_continue = true;
+					}
+					UiThreadStatus::Restart => {
+						log::info!("UI requested restart");
+						// Continue the outer loop to restart
+						should_continue = true;
+					}
+					UiThreadStatus::Error => {
+						log::warn!("UI thread reported error, restarting");
+						// Continue the outer loop to restart despite error
+						should_continue = true;
+					}
+					UiThreadStatus::Running => {
+						log::info!("UI thread exited without status update, restarting");
+						// Continue the outer loop to restart
+						should_continue = true;
+					}
+				}
+			}
+			Err(e) => {
+				log::error!("UI thread panicked: {:?}", e);
+				// Even on panic, we'll restart
+				should_continue = true;
+			}
+		}
+
+		// Small delay before restarting
+		unsafe {
+			delay_ms(500);
+		}
 	}
 
-	// Wait for the UI thread to finish
-	if let Err(e) = handle.join() {
-		log::error!("UI thread panicked: {:?}", e);
-		return_code = 1;
-	}
+	0
+}
 
-	// The code beyond this point should never be reached in normal operation
-	// since run_event_loop contains an infinite loop
-	log::warn!("system_loop reached after event loop - this is unexpected");
-
-	return_code
+/// Status of the UI thread, used for signaling between threads
+#[derive(Debug, Clone, Copy, PartialEq)]
+enum UiThreadStatus {
+	Running,
+	Error,
+	SetupCompleted,
+	Restart,
 }

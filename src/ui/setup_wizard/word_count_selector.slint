@@ -1,0 +1,108 @@
+export component SlintWordCountSelector inherits Window {
+    width: 480px;
+    height: 800px;
+    background: #1a1a1a;
+
+	// Callback properties
+	callback select-words-24();
+    callback select-words-12();
+    callback cancel();
+
+	// Whether setup is already complete, determines if Cancel button is shown
+	in-out property <bool> setup-complete: false;
+
+    VerticalLayout {
+        padding: 16px;
+        spacing: 30px;
+
+		// Title
+		Rectangle {
+            height: 150px;
+            Text {
+                text: "Create New Wallet";
+                color: #ffffff;
+                font-size: 28px;
+                font-weight: 700;
+                x: 80px;
+                y: 150px;
+            }
+        }
+
+		// Spacer
+		Rectangle {
+            height: 100px;
+        }
+
+		// 24-Words Button
+		Rectangle {
+            height: 60px;
+            width: 240px;
+            background: #FF5500;
+            border-radius: 8px;
+            x: parent.width / 2 - self.width / 2;
+
+            Text {
+                text: "24-Words";
+                color: white;
+                font-weight: 600;
+                font-size: 16px;
+                x: parent.width / 2 - self.width / 2;
+                y: parent.height / 2 - self.height / 2;
+            }
+
+            TouchArea {
+                clicked => {
+                    root.select-words-24();
+                }
+            }
+        }
+
+		// 12-Words Button
+		Rectangle {
+            height: 60px;
+            width: 240px;
+            background: #0066CC;
+            border-radius: 8px;
+            x: parent.width / 2 - self.width / 2;
+
+            Text {
+                text: "12-Words";
+                color: white;
+                font-weight: 600;
+                font-size: 16px;
+                x: parent.width / 2 - self.width / 2;
+                y: parent.height / 2 - self.height / 2;
+            }
+
+            TouchArea {
+                clicked => {
+                    root.select-words-12();
+                }
+            }
+        }
+
+		// Cancel Button (only shown if setup is complete)
+		if setup-complete: Rectangle {
+            height: 60px;
+            width: 240px;
+            background: #333333;
+            border-radius: 8px;
+            x: parent.width / 2 - self.width / 2;
+
+            Text {
+                text: "Cancel";
+                color: white;
+                font-weight: 600;
+                font-size: 16px;
+                x: parent.width / 2 - self.width / 2;
+                y: parent.height / 2 - self.height / 2;
+            }
+
+            TouchArea {
+                clicked => {
+                    root.cancel();
+                }
+            }
+        }
+    }
+}

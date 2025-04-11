@@ -1,13 +1,14 @@
-//! Word Count Selector Screen
+//! Word Count Selector Screen using Slint
 //!
 //! This screen allows the user to select the number of words for their seed phrase.
 
-use std::sync::MutexGuard;
+use lazy_static::lazy_static;
+use slint::ComponentHandle;
+use std::sync::Mutex;
 
-use crate::drivers::lcd::TFT;
-use crate::drivers::touch::TouchScreen;
+use super::utils::is_setup_complete;
 
-use super::constants;
+use crate::ui::SlintWordCountSelector;
 
 /// Result of the setup wizard
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -17,166 +18,98 @@ pub enum MnemonicType {
 	Cancel,
 }
 
-/// Word Count Selector Screen
-pub struct WordCountSelector<'a> {
-	lcd: &'a MutexGuard<'a, TFT>,
-	touch: &'a MutexGuard<'a, TouchScreen>,
-	/// Whether setup is already complete
-	setup_complete: bool,
+// Store the user's selection in a global
+lazy_static! {
+	static ref SELECTOR_RESULT: Mutex<Option<MnemonicType>> = Mutex::new(None);
 }
 
-impl<'a> WordCountSelector<'a> {
-	/// Button dimensions and positions
-	const BUTTON_WIDTH: i16 = 240;
-	const BUTTON_HEIGHT: i16 = 60;
-	const BUTTON_SPACING: i16 = 30;
-	const BUTTON_START_X: i16 = 120; // Centered for 480px width display
-	const BUTTON_START_Y: i16 = 300;
+/// Word Count Selector Screen using Slint
+pub struct SlintWordSelector {
+	ui: SlintWordCountSelector,
+}
 
-	/// Title position
-	const TITLE_X: i16 = 80;
-	const TITLE_Y: i16 = 150;
-
+impl SlintWordSelector {
 	/// Creates a new word count selector screen
-	pub fn new(
-		lcd: &'a MutexGuard<'a, TFT>,
-		touch: &'a MutexGuard<'a, TouchScreen>,
-	) -> Self {
-		// Check if setup is complete once during initialization
-		let setup_complete = super::utils::is_setup_complete();
-
-		Self {
-			lcd,
-			touch,
-			setup_complete,
+	pub fn new() -> Result<Self, slint::PlatformError> {
+		// Reset the result
+		if let Ok(mut result) = SELECTOR_RESULT.lock() {
+			*result = None;
 		}
+
+		// Create the UI
+		let ui = SlintWordCountSelector::new()?;
+
+		// Set up properties
+		let setup_complete = is_setup_complete();
+		ui.set_setup_complete(setup_complete);
+
+		// Set up callbacks
+		ui.on_select_words_24(|| {
+			log::debug!("24-word button clicked");
+			if let Ok(mut result) = SELECTOR_RESULT.lock() {
+				*result = Some(MnemonicType::Words24);
+			}
+		});
+
+		ui.on_select_words_12(|| {
+			log::debug!("12-word button clicked");
+			if let Ok(mut result) = SELECTOR_RESULT.lock() {
+				*result = Some(MnemonicType::Words12);
+			}
+		});
+
+		ui.on_cancel(|| {
+			log::debug!("Cancel button clicked");
+			if let Ok(mut result) = SELECTOR_RESULT.lock() {
+				*result = Some(MnemonicType::Cancel);
+			}
+		});
+
+		Ok(Self { ui })
+	}
+
+	/// Run the selector UI and return the user's selection
+	pub fn run(&self) -> Result<MnemonicType, slint::PlatformError> {
+		// Show and run the UI
+		self.ui.run()?;
+
+		// Return the selected value or default to Cancel
+		let result = if let Ok(result) = SELECTOR_RESULT.lock() {
+			result.unwrap_or(MnemonicType::Cancel)
+		} else {
+			log::error!("Failed to lock result mutex");
+			MnemonicType::Cancel
+		};
+
+		Ok(result)
+	}
+}
+
+/// The traditional API for compatibility with existing code
+pub struct WordCountSelector {}
+
+impl WordCountSelector {
+	/// Creates a new word count selector screen
+	/// This maintains API compatibility with the old implementation
+	pub fn new() -> Self {
+		Self {}
 	}
 
 	/// Runs the word count selector screen
+	/// This launches the Slint UI and returns the user's selection
 	pub fn run(&self) -> MnemonicType {
-		// Draw the screen
-		self.draw();
-
-		// Wait for user input
-		loop {
-			if self.touch.has_signal() {
-				let mut touch_x: i32 = 0;
-				let mut touch_y: i32 = 0;
-
-				if self.touch.touched(&mut touch_x, &mut touch_y) {
-					// Check if 24-word button was pressed
-					if self.is_button_pressed(0, touch_x, touch_y) {
-						// Highlight the button
-						self.draw_button(0, true);
-						unsafe { crate::delay_ms(200) }; // Visual feedback
-						return MnemonicType::Words24;
-					}
-
-					// Check if 12-word button was pressed
-					if self.is_button_pressed(1, touch_x, touch_y) {
-						// Highlight the button
-						self.draw_button(1, true);
-						unsafe { crate::delay_ms(200) }; // Visual feedback
-						return MnemonicType::Words12;
-					}
-
-					// Check if cancel button was pressed (only if setup is already complete)
-					if self.setup_complete
-						&& self.is_button_pressed(2, touch_x, touch_y)
-					{
-						// Highlight the button
-						self.draw_button(2, true);
-						unsafe { crate::delay_ms(200) }; // Visual feedback
-						return MnemonicType::Cancel;
-					}
+		match SlintWordSelector::new() {
+			Ok(selector) => match selector.run() {
+				Ok(result) => result,
+				Err(e) => {
+					log::error!("Error running word count selector: {}", e);
+					MnemonicType::Cancel
 				}
+			},
+			Err(e) => {
+				log::error!("Failed to create SlintWordSelector: {}", e);
+				MnemonicType::Cancel
 			}
 		}
-	}
-
-	/// Draws the word count selector screen
-	fn draw(&self) {
-		TFT::draw_transaction(|| {
-			// Clear the screen
-			self.lcd.fill_screen(constants::COLOR_BACKGROUND);
-
-			// Draw the title
-			self.lcd.set_text_color(constants::COLOR_TITLE);
-			self.lcd.set_text_size(3);
-			self.lcd.set_cursor(Self::TITLE_X as u16, Self::TITLE_Y as u16);
-			self.lcd.print_text("Create New Wallet");
-
-			// Draw the buttons
-			self.draw_button(0, false); // 24-word button
-			self.draw_button(1, false); // 12-word button
-
-			// Only draw the cancel button if setup is already complete
-			if self.setup_complete {
-				self.draw_button(2, false); // Cancel button
-			}
-		});
-	}
-
-	/// Draws a button
-	fn draw_button(&self, button_index: usize, pressed: bool) {
-		let button_y = Self::BUTTON_START_Y
-			+ (button_index as i16
-				* (Self::BUTTON_HEIGHT + Self::BUTTON_SPACING));
-
-		// Draw the button background
-		let button_color = if pressed {
-			constants::COLOR_BUTTON_PRESSED
-		} else {
-			constants::COLOR_BUTTON
-		};
-
-		self.lcd.fill_rect(
-			Self::BUTTON_START_X,
-			button_y,
-			Self::BUTTON_WIDTH,
-			Self::BUTTON_HEIGHT,
-			button_color,
-		);
-
-		// Draw the button text
-		self.lcd.set_text_color(constants::COLOR_BUTTON_TEXT);
-		self.lcd.set_text_size(2);
-
-		let text = match button_index {
-			0 => "24-Words",
-			1 => "12-Words",
-			2 => "Cancel",
-			_ => "",
-		};
-
-		// Center the text in the button
-		let text_width = text.len() as i16 * 12; // Approximate width of text
-		let text_x =
-			Self::BUTTON_START_X + (Self::BUTTON_WIDTH - text_width) / 2;
-		let text_y = button_y + (Self::BUTTON_HEIGHT - 16) / 2; // 16 is approximate height of text
-
-		self.lcd.set_cursor(text_x as u16, text_y as u16);
-		self.lcd.print_text(text);
-	}
-
-	/// Check if a button is pressed
-	fn is_button_pressed(
-		&self,
-		button_index: usize,
-		touch_x: i32,
-		touch_y: i32,
-	) -> bool {
-		let button_y = Self::BUTTON_START_Y
-			+ (button_index as i16
-				* (Self::BUTTON_HEIGHT + Self::BUTTON_SPACING));
-
-		self.touch.is_button_pressed(
-			Self::BUTTON_START_X as i32,
-			button_y as i32,
-			Self::BUTTON_WIDTH as i32,
-			Self::BUTTON_HEIGHT as i32,
-			touch_x,
-			touch_y,
-		)
 	}
 }
