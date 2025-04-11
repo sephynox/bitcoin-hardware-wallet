@@ -244,7 +244,7 @@ pub extern "C" fn system_loop() -> i32 {
 		// Configure a thread with a larger stack size - important for complex UIs
 		let builder = thread::Builder::new()
 			.name("ui_thread".to_string())
-			.stack_size(128 * 1024); // 128KB stack
+			.stack_size(128 * 1024);
 
 		// Use a std::sync::mpsc channel to communicate status from the thread
 		let (sender, receiver) = std::sync::mpsc::channel::<UiThreadStatus>();
@@ -287,29 +287,19 @@ pub extern "C" fn system_loop() -> i32 {
 
 					// Create and run the setup wizard
 					let setup_wizard =
-						ui::setup_wizard::SlintSetupWizard::new();
+						crate::ui::setup_wizard::SetupWizardScreen::new();
 					match setup_wizard.run() {
-						Ok(result) => {
-							log::info!(
-								"Setup wizard completed with result: {:?}",
-								result
-							);
-
-							// If setup is complete, signal restart to run main app
-							if let ui::setup_wizard::SetupResult::SetupComplete(_) = result {
-								// Setup completed successfully, signal restart
-								log::info!("Setup completed successfully, restarting system loop");
-								report_status(UiThreadStatus::SetupCompleted);
-							} else {
-								// Setup was not completed but didn't error
-								log::info!("Setup not completed but no error, restarting system loop");
-								report_status(UiThreadStatus::Restart);
-							}
+						crate::ui::setup_wizard::SetupResult::SetupComplete(
+							_,
+						) => {
+							// Setup completed successfully, signal restart
+							log::info!("Setup completed successfully, restarting system loop");
+							report_status(UiThreadStatus::SetupCompleted);
 						}
-						Err(e) => {
-							log::error!("Setup wizard failed: {:?}", e);
-							// Report error but allow restart
-							report_status(UiThreadStatus::Error);
+						_ => {
+							// Setup was not completed but didn't error
+							log::info!("Setup not completed but no error, restarting system loop");
+							report_status(UiThreadStatus::Restart);
 						}
 					}
 				}

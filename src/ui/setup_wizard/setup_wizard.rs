@@ -1,110 +1,155 @@
 //! Setup Wizard Orchestrator for Slint UI
 //!
 //! This module orchestrates the setup wizard process using Slint UI components.
+//! Uses a state-based approach to handle screen transitions.
+
+use std::sync::Mutex;
+
+use lazy_static::lazy_static;
+use slint::ComponentHandle;
 
 use crate::core::btc::wallet::BitcoinWallet;
+use crate::core::utils::mnemonic;
 use crate::core::Wallet;
 use crate::drivers::sd_card::SDCard;
+use crate::ui::SlintSetupWizard;
 
-use super::seed_phrase_display::{SetupResult, SlintSeedDisplay};
-use super::word_count_selector::{MnemonicType, SlintWordSelector};
+// Store the wizard result in a global
+lazy_static! {
+	static ref WIZARD_RESULT: Mutex<Option<SetupResult>> = Mutex::new(None);
+}
+
+/// Result of the setup wizard
+#[derive(Debug, Clone, PartialEq)]
+pub enum SetupResult {
+	Generated(String),
+	Verified,
+	PinCreated(String, String), // (mnemonic, pin)
+	SetupComplete(String),      // Bitcoin address
+	Cancelled,
+}
 
 /// Slint Setup Wizard Orchestrator
-pub struct SlintSetupWizard {
-	// We don't need LCD or touch references for Slint
-}
-
-impl SlintSetupWizard {
-	/// Create a new Slint setup wizard orchestrator
-	pub fn new() -> Self {
-		Self {}
-	}
-
-	/// Run the setup wizard process
-	pub fn run(&self) -> Result<SetupResult, slint::PlatformError> {
-		// First, ensure the Slint platform is initialized
-		log::debug!("Starting setup wizard flow");
-
-		// Now create the word count selector
-		let word_selector = SlintWordSelector::new()?;
-		let mnemonic_type = word_selector.run()?;
-
-		// If the user cancelled, return cancelled
-		if mnemonic_type == MnemonicType::Cancel {
-			log::info!("Setup cancelled at word count selection");
-			return Ok(SetupResult::Cancelled);
-		}
-
-		// Generate a mnemonic phrase based on the selected word count
-		let word_count = match mnemonic_type {
-			MnemonicType::Words12 => 12,
-			MnemonicType::Words24 => 24,
-			_ => {
-				log::warn!("Unexpected mnemonic type, defaulting to 24 words");
-				24
-			}
-		};
-
-		log::info!("Word count selected: {}", word_count);
-
-		// Show the seed phrase display screen
-		let seed_display = SlintSeedDisplay::new(word_count)?;
-		let display_result = seed_display.run()?;
-
-		// If the user cancelled or there was an error, return the result
-		match display_result {
-			SetupResult::Generated(mnemonic) => {
-				log::info!("Seed phrase generated successfully");
-
-				// In a complete implementation, we would continue with:
-				// 1. Seed phrase verification
-				// 2. PIN creation
-				// 3. Bitcoin address generation
-				// 4. Storage of encrypted mnemonic
-
-				// For now, just generate a Bitcoin address
-				let bitcoin_address = self.generate_bitcoin_address(&mnemonic);
-
-				// Mark setup as complete
-				SDCard::mark_setup_complete();
-
-				Ok(SetupResult::SetupComplete(bitcoin_address))
-			}
-			_ => Ok(display_result),
-		}
-	}
-
-	/// Generate a Bitcoin address from a mnemonic phrase
-	fn generate_bitcoin_address(&self, mnemonic_str: &str) -> String {
-		log::debug!("Generating Bitcoin address from mnemonic");
-
-		// Parse the mnemonic
-		let mut wallet = BitcoinWallet::from_mnemonic(mnemonic_str);
-		let address = wallet.get_new_address().unwrap();
-
-		address.to_string()
-	}
-}
-
-/// Traditional API for compatibility with existing code
 pub struct SetupWizardScreen {}
 
 impl SetupWizardScreen {
 	/// Create a new setup wizard screen
-	/// This maintains API compatibility with the old implementation
 	pub fn new() -> Self {
 		Self {}
 	}
 
 	/// Run the setup wizard
-	/// This launches the Slint UI and returns the result
 	pub fn run(&self) -> SetupResult {
-		let wizard = SlintSetupWizard::new();
+		// Reset the result
+		if let Ok(mut result) = WIZARD_RESULT.lock() {
+			*result = None;
+		}
 
-		match wizard.run() {
-			Ok(result) => result,
+		// Create the UI
+		match SlintSetupWizard::new() {
+			Ok(ui) => {
+				// Set up properties
+				let setup_complete = super::utils::is_setup_complete();
+				ui.set_setup_complete(setup_complete);
+
+				// Set up callbacks
+				let ui_weak = ui.as_weak();
+
+				// Word count selected callback
+				ui.on_word_count_selected(move |word_count| {
+					if let Some(ui) = ui_weak.upgrade() {
+						// Generate a mnemonic
+						let mnemonic =
+							mnemonic::generate_mnemonic(word_count as u16);
+						let mnemonic_string = mnemonic.to_string();
+
+						// Split the mnemonic into words for the UI
+						let words: Vec<String> = mnemonic_string
+							.split_whitespace()
+							.map(|w| w.to_string())
+							.collect();
+
+						// Set the words property
+						let shared_words: Vec<slint::SharedString> =
+							words.into_iter().map(|w| w.into()).collect();
+						ui.set_words(slint::ModelRc::from(
+							shared_words.as_slice(),
+						));
+
+						// Store the mnemonic for later use
+						if let Ok(mut result) = WIZARD_RESULT.lock() {
+							*result =
+								Some(SetupResult::Generated(mnemonic_string));
+						}
+					}
+				});
+
+				// Seed generated callback
+				ui.on_seed_generated(move |_| {
+					if let Ok(result) = WIZARD_RESULT.lock() {
+						if let Some(SetupResult::Generated(mnemonic)) =
+							result.clone()
+						{
+							// Generate a Bitcoin address
+							let mut wallet =
+								BitcoinWallet::from_mnemonic(&mnemonic);
+							let address = wallet.get_new_address().unwrap();
+
+							// Mark setup as complete
+							SDCard::mark_setup_complete();
+
+							// Store the result
+							if let Ok(mut result) = WIZARD_RESULT.lock() {
+								*result = Some(SetupResult::SetupComplete(
+									address.to_string(),
+								));
+							}
+						}
+					}
+				});
+
+				// Cancelled callback
+				ui.on_cancelled(move || {
+					if let Ok(mut result) = WIZARD_RESULT.lock() {
+						*result = Some(SetupResult::Cancelled);
+					}
+				});
+
+				// Run the UI
+				match ui.run() {
+					Ok(_) => {
+						// Return the result
+						if let Ok(result) = WIZARD_RESULT.lock() {
+							match result.clone() {
+								Some(SetupResult::SetupComplete(address)) => {
+									SetupResult::SetupComplete(address)
+								}
+								Some(SetupResult::Cancelled) => {
+									SetupResult::Cancelled
+								}
+								_ => {
+									log::error!(
+										"No valid result from setup wizard"
+									);
+									SetupResult::Cancelled
+								}
+							}
+						} else {
+							log::error!("Failed to lock result mutex");
+							SetupResult::Cancelled
+						}
+					}
+					Err(e) => {
+						log::error!(
+							"Error running Slint setup wizard: {:?}",
+							e
+						);
+						SetupResult::Cancelled
+					}
+				}
+			}
 			Err(e) => {
-				log::error!("Error running Slint setup wizard: {:?}", e);
+				log::error!("Error creating Slint setup wizard: {:?}", e);
 				SetupResult::Cancelled
 			}
 		}

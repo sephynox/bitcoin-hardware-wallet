@@ -1,4 +1,5 @@
 pub mod btc;
+pub mod utils;
 
 /// Wallet trait
 pub trait Wallet {
