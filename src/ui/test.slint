@@ -1,0 +1,21 @@
+// ULTRA SIMPLIFIED TEST COMPONENT
+// Reduced to the absolute minimum to ensure rendering works
+export component TestApp inherits Window {
+    width: 480px;
+    height: 800px;
+    
+    // Simple plain background that fills the entire screen
+    background: #ff0000; // Bright RED - extremely visible
+    
+    // Large central text with maximum contrast
+    Text {
+        x: 0;
+        y: 350px;
+        width: 480px;
+        height: 100px;
+        text: "TEST PATTERN";
+        color: #ffffff; // White text on red
+        font-size: 48px;
+        horizontal-alignment: center;
+    }
+}

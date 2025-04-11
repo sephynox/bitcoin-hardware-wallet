@@ -1,3 +1,4 @@
+use slint_build::CompilerConfiguration;
 use std::env;
 use std::fs::{self, File};
 use std::io::Write;
@@ -124,9 +125,13 @@ fn generate_mod_file(
 
 fn main() -> std::io::Result<()> {
 	// Set the path to the LVGL configuration file
-	println!("cargo:rustc-env=DEP_LV_CONFIG_PATH={}", std::env::current_dir().unwrap().join("lv_conf.h").display());
+	println!(
+		"cargo:rustc-env=DEP_LV_CONFIG_PATH={}",
+		std::env::current_dir().unwrap().join("lv_conf.h").display()
+	);
 
 	println!("cargo:rerun-if-changed=assets");
+	println!("cargo:rerun-if-changed=src/ui/*.slint");
 
 	let out_dir = env::var("OUT_DIR").map_err(|e| {
 		std::io::Error::new(
@@ -162,6 +167,15 @@ fn main() -> std::io::Result<()> {
 	generate_mod_file(out_dir, &image_names)?;
 
 	embuild::espidf::sysenv::output();
+
+	// Compile Slint UI files
+	slint_build::compile_with_config(
+		"src/ui/test.slint",
+		CompilerConfiguration::new().embed_resources(
+			slint_build::EmbedResourcesKind::EmbedForSoftwareRenderer,
+		),
+	)
+	.unwrap();
 
 	Ok(())
 }

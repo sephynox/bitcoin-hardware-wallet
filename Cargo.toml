@@ -62,6 +62,11 @@ version = "0.7.0"
 [dependencies.lazy_static]
 version = "1.4.0"
 
+[dependencies.slint]
+default-features = false
+features = ["compat-1-2", "unsafe-single-threaded", "libm", "renderer-software"]
+
+version = "1.10.0"
 [dependencies.bdk_wallet]
 version = "1.2.0"
 features = ["all-keys"]
@@ -79,3 +84,6 @@ version = "0.2.0"
 
 [build-dependencies.embuild]
 version = "0.33"
+
+[build-dependencies.slint-build]
+version = "1.10.0"

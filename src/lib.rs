@@ -5,6 +5,9 @@ pub mod utils;
 
 mod drivers;
 
+// Include the Slint UI components
+slint::include_modules!();
+
 use std::mem::MaybeUninit;
 use std::sync::{Arc, Mutex};
 use std::thread;
@@ -23,6 +26,7 @@ use ui::home::HomeScreen;
 use ui::pin_login::PinLoginScreen;
 use ui::setup_wizard::utils::is_setup_complete;
 use ui::setup_wizard::SetupWizardScreen;
+use ui::slint_backend::ESP32Backend;
 
 extern "C" {
 	fn debug_println(level: u8, msg: *const u8);
@@ -41,6 +45,10 @@ extern "C" {
 
 // Define a global LCD instance using lazy_static
 lazy_static! {
+	pub static ref PSRAM_DRIVER: Arc<Mutex<drivers::psram::PSRAM>> = {
+		log::debug!("Initializing global PSRAM driver instance");
+		Arc::new(Mutex::new(drivers::psram::PSRAM::new()))
+	};
 	pub static ref LCD: Arc<Mutex<drivers::lcd::TFT>> = {
 		log::debug!("Initializing global LCD instance");
 		Arc::new(Mutex::new(drivers::lcd::TFT::new()))
@@ -56,6 +64,20 @@ lazy_static! {
 	pub static ref FLASH_LED: Arc<Mutex<drivers::flash::FlashLED>> = {
 		log::debug!("Initializing global FlashLED instance");
 		Arc::new(Mutex::new(drivers::flash::FlashLED::new()))
+	};
+
+	// Use lazy_static to initialize the Slint platform once
+	static ref SLINT_PLATFORM: () = {
+		log::debug!("Initializing Slint platform with ESP32 backend");
+		let backend = ESP32Backend::new();
+		slint::platform::set_platform(Box::new(backend))
+			.expect("Failed to set Slint platform");
+	};
+
+	// Store a weak reference to the Slint UI
+	static ref SLINT_UI: Mutex<Option<slint::Weak<TestApp>>> = {
+		log::debug!("Creating Slint UI reference container");
+		Mutex::new(None)
 	};
 }
 
@@ -160,6 +182,7 @@ extern "C" fn system_setup() {
 	log::info!("Starting Alloy Wallet...");
 
 	// Get drivers
+	let psram = PSRAM_DRIVER.lock().unwrap();
 	let sd_card = SD_CARD.lock().unwrap();
 	let tft = LCD.lock().unwrap();
 	let touch_screen = TOUCH.lock().unwrap();
@@ -167,6 +190,9 @@ extern "C" fn system_setup() {
 	// let camera = drivers::camera::Camera::new();
 
 	if constants::RUN_DIAGNOSTICS {
+		// Run PSRAM test
+		psram.test_psram();
+
 		// Run SD card test
 		sd_card.test_sd_card();
 
@@ -238,41 +264,117 @@ pub fn init_ui() {
 	}
 }
 
+/// A generic function to initialize and show a Slint UI component
+pub fn init_slint_ui<T: slint::ComponentHandle>(
+	ui: T,
+) -> Result<T, slint::PlatformError> {
+	log::debug!("Initializing a Slint UI component");
+
+	// Make sure the Slint platform is initialized
+	let _ = *SLINT_PLATFORM;
+
+	// Show the UI
+	log::debug!("Showing Slint UI");
+	ui.show()?;
+
+	// Initial update
+	slint::platform::update_timers_and_animations();
+
+	log::debug!("Slint UI initialized successfully");
+	Ok(ui)
+}
+
+/// Our App struct that holds the UI, following the working example pattern
+pub struct SlintApp {
+	ui: TestApp,
+}
+
+impl SlintApp {
+	/// Create a new App struct that holds the UI and platform.
+	fn new() -> Result<Self, slint::PlatformError> {
+		// Create the platform directly
+		log::debug!("Setting global Slint platform");
+		// Manually handle the error instead of using ? to avoid type conversion issues
+		if let Err(e) =
+			slint::platform::set_platform(Box::new(ESP32Backend::new()))
+		{
+			return Err(slint::PlatformError::Other(format!(
+				"Failed to set platform: {}",
+				e
+			)));
+		}
+
+		// Create the UI instance
+		log::debug!("Creating TestApp UI instance");
+		let ui = TestApp::new()?;
+
+		// Store a weak reference to the UI
+		let ui_ref = ui.as_weak();
+		if let Ok(mut slint_ui) = SLINT_UI.lock() {
+			log::debug!("Storing weak reference to Slint UI");
+			*slint_ui = Some(ui_ref);
+			log::info!("✅ TestApp reference successfully stored in SLINT_UI");
+		}
+
+		Ok(Self { ui })
+	}
+
+	/// Run the app
+	fn run(&self) -> Result<(), slint::PlatformError> {
+		// Run the UI (blocking call)
+		log::info!("Running TestApp UI");
+		self.ui.run()
+	}
+
+	/// Process a single iteration of the event loop
+	fn process_events(&self) {
+		// Update animations
+		slint::platform::update_timers_and_animations();
+	}
+}
+
+/// Global app instance flag
+static mut INITIALIZED: bool = false;
+
 #[no_mangle]
 pub extern "C" fn system_loop() -> i32 {
-	// Reset the watchdog timer at the start of each loop
+	// Reset the watchdog timer
 	unsafe {
 		esp_twdt_reset();
 	}
 
-	log::debug!("Starting system loop...");
-	log::debug!("Creating UI thread with larger stack size");
+	// Initialize app if needed - but only once
+	if unsafe { !INITIALIZED } {
+		log::debug!("Starting UI initialization...");
 
-	// Create a thread with a much larger stack size using the standard Rust API
-	let builder = thread::Builder::new()
-		.name("ui_thread".to_string())
-		.stack_size(64 * 1024); // 64KB stack
-
-	// Spawn the thread with the larger stack size
-	let handle = match builder.spawn(|| {
-		init_ui();
-	}) {
-		Ok(handle) => handle,
-		Err(e) => {
-			log::error!("Failed to spawn UI thread: {}", e);
-			return 0;
+		// Mark as initialized
+		unsafe {
+			INITIALIZED = true;
 		}
-	};
 
-	// Wait for the UI thread to finish
-	match handle.join() {
-		Ok(_) => {
-			log::debug!("UI thread completed successfully");
-			0
-		}
-		Err(e) => {
-			log::error!("UI thread panicked: {:?}", e);
-			1
+		// Create a new SlintApp instance
+		match SlintApp::new() {
+			Ok(app) => {
+				// Start the event loop - note: this should never return until shutdown
+				// since it contains an infinite loop in the run_event_loop method
+				log::info!("Starting Slint event loop - this will block");
+				if let Err(e) = app.run() {
+					log::error!("Slint event loop failed: {:?}", e);
+					return -1;
+				}
+
+				// This line should never be reached in normal operation
+				log::info!("Slint event loop ended normally");
+			}
+			Err(e) => {
+				log::error!("Failed to create SlintApp: {:?}", e);
+				return -1;
+			}
 		}
 	}
+
+	// The code beyond this point should never be reached in normal operation
+	// since run_event_loop contains an infinite loop
+	log::warn!("system_loop reached after event loop - this is unexpected");
+	0
 }
