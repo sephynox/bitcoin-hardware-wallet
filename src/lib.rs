@@ -287,7 +287,7 @@ pub extern "C" fn system_loop() -> i32 {
 	// Configure a thread with a larger stack size - important for complex UIs
 	let builder = thread::Builder::new()
 		.name("ui_thread".to_string())
-		.stack_size(64 * 1024); // 64KB stack
+		.stack_size(128 * 1024); // 128KB stack
 
 	// Use a std::sync::mpsc channel to communicate errors from the thread
 	let (sender, receiver) = std::sync::mpsc::channel::<i32>();
