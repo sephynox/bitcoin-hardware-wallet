@@ -5,9 +5,6 @@ pub mod utils;
 
 mod drivers;
 
-// Include the Slint UI components
-slint::include_modules!();
-
 use std::mem::MaybeUninit;
 use std::sync::{Arc, Mutex};
 use std::thread;
@@ -27,6 +24,7 @@ use ui::pin_login::PinLoginScreen;
 use ui::setup_wizard::utils::is_setup_complete;
 use ui::setup_wizard::SetupWizardScreen;
 use ui::slint_backend::ESP32Backend;
+use ui::test::SlintApp;
 
 extern "C" {
 	fn debug_println(level: u8, msg: *const u8);
@@ -65,19 +63,11 @@ lazy_static! {
 		log::debug!("Initializing global FlashLED instance");
 		Arc::new(Mutex::new(drivers::flash::FlashLED::new()))
 	};
-
-	// Use lazy_static to initialize the Slint platform once
 	static ref SLINT_PLATFORM: () = {
 		log::debug!("Initializing Slint platform with ESP32 backend");
 		let backend = ESP32Backend::new();
 		slint::platform::set_platform(Box::new(backend))
 			.expect("Failed to set Slint platform");
-	};
-
-	// Store a weak reference to the Slint UI
-	static ref SLINT_UI: Mutex<Option<slint::Weak<TestApp>>> = {
-		log::debug!("Creating Slint UI reference container");
-		Mutex::new(None)
 	};
 }
 
@@ -284,58 +274,6 @@ pub fn init_slint_ui<T: slint::ComponentHandle>(
 	Ok(ui)
 }
 
-/// Our App struct that holds the UI, following the working example pattern
-pub struct SlintApp {
-	ui: TestApp,
-}
-
-impl SlintApp {
-	/// Create a new App struct that holds the UI and platform.
-	fn new() -> Result<Self, slint::PlatformError> {
-		// Create the platform directly
-		log::debug!("Setting global Slint platform");
-		// Manually handle the error instead of using ? to avoid type conversion issues
-		if let Err(e) =
-			slint::platform::set_platform(Box::new(ESP32Backend::new()))
-		{
-			return Err(slint::PlatformError::Other(format!(
-				"Failed to set platform: {}",
-				e
-			)));
-		}
-
-		// Create the UI instance
-		log::debug!("Creating TestApp UI instance");
-		let ui = TestApp::new()?;
-
-		// Store a weak reference to the UI
-		let ui_ref = ui.as_weak();
-		if let Ok(mut slint_ui) = SLINT_UI.lock() {
-			log::debug!("Storing weak reference to Slint UI");
-			*slint_ui = Some(ui_ref);
-			log::info!("✅ TestApp reference successfully stored in SLINT_UI");
-		}
-
-		Ok(Self { ui })
-	}
-
-	/// Run the app
-	fn run(&self) -> Result<(), slint::PlatformError> {
-		// Run the UI (blocking call)
-		log::info!("Running TestApp UI");
-		self.ui.run()
-	}
-
-	/// Process a single iteration of the event loop
-	fn process_events(&self) {
-		// Update animations
-		slint::platform::update_timers_and_animations();
-	}
-}
-
-/// Global app instance flag
-static mut INITIALIZED: bool = false;
-
 #[no_mangle]
 pub extern "C" fn system_loop() -> i32 {
 	// Reset the watchdog timer
@@ -343,39 +281,65 @@ pub extern "C" fn system_loop() -> i32 {
 		esp_twdt_reset();
 	}
 
-	// Initialize app if needed - but only once
-	if unsafe { !INITIALIZED } {
-		log::debug!("Starting UI initialization...");
+	// Create a variable to store the final return code
+	let mut return_code = 0;
 
-		// Mark as initialized
-		unsafe {
-			INITIALIZED = true;
-		}
+	// Configure a thread with a larger stack size - important for complex UIs
+	let builder = thread::Builder::new()
+		.name("ui_thread".to_string())
+		.stack_size(64 * 1024); // 64KB stack
 
-		// Create a new SlintApp instance
-		match SlintApp::new() {
-			Ok(app) => {
-				// Start the event loop - note: this should never return until shutdown
-				// since it contains an infinite loop in the run_event_loop method
-				log::info!("Starting Slint event loop - this will block");
-				if let Err(e) = app.run() {
-					log::error!("Slint event loop failed: {:?}", e);
-					return -1;
+	// Use a std::sync::mpsc channel to communicate errors from the thread
+	let (sender, receiver) = std::sync::mpsc::channel::<i32>();
+
+	// Create the thread with the large stack
+	let handle = builder
+		.spawn(move || {
+			// Create a closure to send error status
+			let report_error = |code: i32| {
+				// Try to send the error code, but don't panic if receiver is gone
+				let _ = sender.send(code);
+			};
+
+			// Create a new SlintApp instance
+			match SlintApp::new() {
+				Ok(app) => {
+					// Start the event loop - note: this should never return until shutdown
+					// since it contains an infinite loop in the run_event_loop method
+					log::info!("Starting Slint event loop - this will block");
+					if let Err(e) = app.run() {
+						log::error!("Slint event loop failed: {:?}", e);
+						report_error(-1);
+					} else {
+						// This line should never be reached in normal operation
+						log::info!("Slint event loop ended normally");
+					}
 				}
+				Err(e) => {
+					log::error!("Failed to create SlintApp: {:?}", e);
+					report_error(-1);
+				}
+			}
 
-				// This line should never be reached in normal operation
-				log::info!("Slint event loop ended normally");
-			}
-			Err(e) => {
-				log::error!("Failed to create SlintApp: {:?}", e);
-				return -1;
-			}
-		}
+			// Thread function properly returns unit type ()
+		})
+		.unwrap();
+
+	// Check if the thread sent any error codes
+	if let Ok(error_code) = receiver.try_recv() {
+		log::warn!("UI thread reported error code: {}", error_code);
+		return_code = 1;
+	}
+
+	// Wait for the UI thread to finish
+	if let Err(e) = handle.join() {
+		log::error!("UI thread panicked: {:?}", e);
+		return_code = 1;
 	}
 
 	// The code beyond this point should never be reached in normal operation
 	// since run_event_loop contains an infinite loop
 	log::warn!("system_loop reached after event loop - this is unexpected");
 
-	0
+	return_code
 }

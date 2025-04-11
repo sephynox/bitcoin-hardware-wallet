@@ -58,7 +58,7 @@ LGFX::LGFX(void)
         cfg.pin_vsync = GPIO_NUM_41;
         cfg.pin_hsync = GPIO_NUM_40;
         cfg.pin_pclk = GPIO_NUM_39;
-        cfg.freq_write = 15000000; // Reduced from 21MHz to 15MHz for better stability
+        cfg.freq_write = 14000000; // Reduced from 21MHz to 14MHz for better stability
 
         cfg.hsync_polarity = 0;
         cfg.hsync_front_porch = 8;

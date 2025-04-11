@@ -5,11 +5,7 @@ pub mod pin_login;
 pub mod settings;
 pub mod setup_wizard;
 pub mod slint_backend;
+pub mod test;
 
-pub trait Screen<T> {
-	/// Display the screen UI
-	fn display(&mut self);
-
-	/// Run the screen logic and return the result
-	fn run(&mut self) -> Option<T>;
-}
+// Include the Slint UI components
+slint::include_modules!();

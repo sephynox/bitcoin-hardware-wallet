@@ -17,7 +17,7 @@ const DISPLAY_HEIGHT: usize = 800;
 const DISPLAY_PIXEL_COUNT: usize = DISPLAY_WIDTH * DISPLAY_HEIGHT;
 
 // Display refresh rate settings
-const DISPLAY_FPS_TARGET: u32 = 15; // Target frames per second
+const DISPLAY_FPS_TARGET: u32 = 18; // Target frames per second
 const FRAME_TIME_MS: u32 = 1000 / DISPLAY_FPS_TARGET; // Time per frame in milliseconds
 
 /// A simple backend adapter for Slint to work with our ESP32 display

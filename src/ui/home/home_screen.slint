@@ -1,0 +1,227 @@
+// Home screen UI for Bitcoin wallet
+import { Button, VerticalBox } from "std-widgets.slint";
+
+// Define custom styles for our wallet application
+global Colors {
+    // Use the same colors as in the current implementation
+    out property <color> background: #000000;
+    out property <color> text: #ffffff;
+    out property <color> button: #2F4F4F;
+    out property <color> buttonText: #ffffff;
+    out property <color> buttonBorder: #32CD32;
+}
+
+// Callback interface for home screen actions
+export component HomeScreenUi inherits Window {
+    // Properties that can be set from Rust
+    in property <string> bitcoin-address: "bc1q...";
+    
+    // Callbacks that will be connected to Rust functions
+    callback settings-clicked();
+    callback send-clicked();
+    callback receive-clicked();
+    callback history-clicked();
+    width: 480px;
+    height: 800px;
+    background: Colors.background;
+    VerticalBox {
+        padding: 10px;
+        spacing: 10px;
+        
+        // Title area
+        Rectangle {
+            height: 80px;
+            Text {
+                text: "Bitcoin Wallet";
+                font-size: 28px;
+                color: Colors.text;
+                horizontal-alignment: center;
+                vertical-alignment: center;
+                width: 100%;
+                height: 100%;
+            }
+        }
+        
+        // Bitcoin address display
+        Rectangle {
+            height: 120px;
+            VerticalBox {
+                padding: 5px;
+                Rectangle {
+                    height: 40px;
+                    Text {
+                        text: "Your Bitcoin Address:";
+                        font-size: 20px;
+                        color: Colors.text;
+                        horizontal-alignment: left;
+                        vertical-alignment: center;
+                        width: 100%;
+                        height: 100%;
+                    }
+                }
+
+                Rectangle {
+                    height: 60px;
+                    Text {
+                        // Display address with word wrapping
+                        text: root.bitcoin-address;
+                        font-size: 16px;
+                        color: Colors.text;
+                        horizontal-alignment: left;
+                        vertical-alignment: center;
+                        width: 100%;
+                        height: 100%;
+                        wrap: word-wrap;
+                    }
+                }
+            }
+        }
+        
+        // Grid of buttons (2x2)
+        GridLayout {
+            spacing: 10px;
+            padding: 10px;
+            Row {
+                // Settings button
+                Rectangle {
+                    border-radius: 8px;
+                    border-width: 2px;
+                    border-color: Colors.buttonBorder;
+                    background: Colors.button;
+                    height: 100px;
+                    VerticalBox {
+                        padding: 10px;
+                        // Use Unicode gear symbol for settings
+                        Text {
+                            text: "⚙️";
+                            font-size: 28px;
+                            horizontal-alignment: center;
+                        }
+
+                        Text {
+                            text: "Settings";
+                            font-size: 18px;
+                            color: Colors.buttonText;
+                            horizontal-alignment: center;
+                        }
+                    }
+
+                    TouchArea {
+                        clicked => {
+                            root.settings-clicked();
+                        }
+                    }
+                }
+                
+                // Send button
+                Rectangle {
+                    border-radius: 8px;
+                    border-width: 2px;
+                    border-color: Colors.buttonBorder;
+                    background: Colors.button;
+                    height: 100px;
+                    VerticalBox {
+                        padding: 10px;
+                        // Use Unicode paper plane symbol for send
+                        Text {
+                            text: "📤";
+                            font-size: 28px;
+                            horizontal-alignment: center;
+                        }
+
+                        Text {
+                            text: "Send";
+                            font-size: 18px;
+                            color: Colors.buttonText;
+                            horizontal-alignment: center;
+                        }
+                    }
+
+                    TouchArea {
+                        clicked => {
+                            root.send-clicked();
+                        }
+                    }
+                }
+            }
+
+            Row {
+                // Receive button
+                Rectangle {
+                    border-radius: 8px;
+                    border-width: 2px;
+                    border-color: Colors.buttonBorder;
+                    background: Colors.button;
+                    height: 100px;
+                    VerticalBox {
+                        padding: 10px;
+                        // Use Unicode download symbol for receive
+                        Text {
+                            text: "📥";
+                            font-size: 28px;
+                            horizontal-alignment: center;
+                        }
+
+                        Text {
+                            text: "Receive";
+                            font-size: 18px;
+                            color: Colors.buttonText;
+                            horizontal-alignment: center;
+                        }
+                    }
+
+                    TouchArea {
+                        clicked => {
+                            root.receive-clicked();
+                        }
+                    }
+                }
+                
+                // History button
+                Rectangle {
+                    border-radius: 8px;
+                    border-width: 2px;
+                    border-color: Colors.buttonBorder;
+                    background: Colors.button;
+                    height: 100px;
+                    VerticalBox {
+                        padding: 10px;
+                        // Use Unicode history symbol
+                        Text {
+                            text: "🕒";
+                            font-size: 28px;
+                            horizontal-alignment: center;
+                        }
+
+                        Text {
+                            text: "History";
+                            font-size: 18px;
+                            color: Colors.buttonText;
+                            horizontal-alignment: center;
+                        }
+                    }
+
+                    TouchArea {
+                        clicked => {
+                            root.history-clicked();
+                        }
+                    }
+                }
+            }
+        }
+        
+        // Bottom message
+        Rectangle {
+            height: 60px;
+            Text {
+                text: "Touch a button to continue";
+                font-size: 16px;
+                color: Colors.text;
+                horizontal-alignment: center;
+                vertical-alignment: center;
+                width: 100%;
+                height: 100%;
+            }
+        }
+    }
+}
