@@ -1,27 +1,8 @@
 import { SlintWordCountSelector } from "word_count_selector.slint";
 import { SlintSeedPhraseDisplay } from "seed_phrase_display.slint";
 import { SlintSeedVerification } from "seed_verification.slint";
-
-// Setup wizard screen types
-export enum ScreenType {
-    WordSelector,
-    SeedDisplay,
-    SeedVerification,
-    PinCreation,
-    Complete
-}
-
-// Setup wizard event types
-export enum EventType {
-    NextScreen,
-    PreviousScreen,
-    WordCountSelected,
-    SeedGenerated,
-    SeedVerified,
-    PinCreated,
-    SetupComplete,
-    Cancelled
-}
+import { EventType } from "common.slint";
+import { ScreenType } from "common.slint";
 
 // Global handler for setup wizard events
 export global SetupWizardHandler {

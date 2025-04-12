@@ -1,14 +1,4 @@
-// Import the EventType enum
-export enum EventType {
-    NextScreen,
-    PreviousScreen,
-    WordCountSelected,
-    SeedGenerated,
-    SeedVerified,
-    PinCreated,
-    SetupComplete,
-    Cancelled
-}
+import { EventType } from "common.slint";
 
 export component SlintWordCountSelector {
     // Whether setup is already complete, determines if Cancel button is shown
