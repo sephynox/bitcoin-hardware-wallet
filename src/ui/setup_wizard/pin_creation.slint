@@ -1,5 +1,5 @@
 // PIN Creation screen for the setup wizard
-import { SlintPinPad, EventType as PinPadEventType } from "../components/pin_pad.slint";
+import { SlintPinPad, PinPadEventType } from "../components/pin_pad.slint";
 import { EventType } from "common.slint";
 import { PopupDialog } from "../components/popup_dialog.slint";
 
@@ -24,17 +24,8 @@ export component SlintPinCreation {
     private property <int> pin-length: 0;
     private property <int> confirm-pin-length: 0;
 
-    // Function to count PIN digits by checking each character
-    function count-pin-digits(pin: string) -> int {
-        // We'll count the digits by checking if each position has a valid digit
-        // This is more accurate than our previous placeholder
-        if (pin != "") {
-            // We can't directly get string length, but we can check if it's non-empty
-            // The pin-length is tracked by the pin pad component
-            return 6; // For testing, assume PIN is valid length
-        }
-        return 0;
-    }
+    // We no longer need this function since we get the PIN length directly from the PIN pad
+    // The PIN pad component now exposes a pin-length property that we can use
 
     // Callbacks
     callback event-occurred(EventType, string);
@@ -44,26 +35,12 @@ export component SlintPinCreation {
     // Min PIN length required
     private property <int> min-pin-length: 6;
 
-    // Error dialog for validation errors
-    error-dialog := PopupDialog {
-        screen-width: 480px;
-        screen-height: 800px;
-        is-visible: false;
-        is-error: true;
-
-        // Handle close event
-        close() => {
-            self.is-visible = false;
-        }
-    }
-
     // State change handler functions
     function check-pin-valid() -> bool {
         return pin-length >= min-pin-length;
     }
     function go-to-confirm() {
-        // Update pin-length using our counting function
-        pin-length = count-pin-digits(pin);
+        // PIN length is already updated from the PIN pad
 
         if (check-pin-valid()) {
             current-state = PinCreationState.Confirm;
@@ -77,10 +54,7 @@ export component SlintPinCreation {
         }
     }
     function verify-pins() {
-        // Update confirm-pin-length using our counting function
-        confirm-pin-length = count-pin-digits(confirm-pin);
-
-        if (pin == confirm-pin) {
+        if (pin == confirm-pin && pin != "") {
             // Check if PIN is valid length
             if (check-pin-valid()) {
                 current-state = PinCreationState.Success;
@@ -102,12 +76,8 @@ export component SlintPinCreation {
             error-dialog.is-error = true;
             error-dialog.is-visible = true;
 
-            // Clear pins and restart
-            pin = "";
-            confirm-pin = "";
-            pin-length = 0;
-            confirm-pin-length = 0;
-            current-state = PinCreationState.Create;
+            // Show the error dialog and let the user dismiss it
+            // We'll handle the reset in the error-dialog's close callback
         }
     }
     function restart() {
@@ -154,15 +124,28 @@ export component SlintPinCreation {
             }
 
             // PIN Pad
-            SlintPinPad {
+            create-pin-pad := SlintPinPad {
                 entered-pin <=> root.pin;
                 show-cancel-button: root.setup-complete;
+
+                // Store the PIN length directly from the PIN pad
+                // We'll access this in the event handler
 
                 // Event handlers
                 event-occurred(event-type, data) => {
                     if (event-type == PinPadEventType.PinEntered) {
+                        // Store the PIN length from the PIN pad
+                        root.pin-length = self.pin-length;
+
                         // Now check if the PIN is valid and proceed
                         root.go-to-confirm();
+                    } else if (event-type == PinPadEventType.InvalidPin) {
+                        // Handle invalid PIN (empty PIN)
+                        error-message = "PIN cannot be empty";
+                        error-dialog.title = "Invalid PIN";
+                        error-dialog.message = error-message;
+                        error-dialog.is-error = true;
+                        error-dialog.is-visible = true;
                     } else if (event-type == PinPadEventType.Cancelled) {
                         root.back-pressed();
                     }
@@ -257,15 +240,25 @@ export component SlintPinCreation {
             }
 
             // PIN Pad for confirmation
-            SlintPinPad {
+            confirm-pin-pad := SlintPinPad {
                 entered-pin <=> root.confirm-pin;
                 show-cancel-button: true;
 
                 // Event handlers
                 event-occurred(event-type, data) => {
                     if (event-type == PinPadEventType.PinEntered) {
+                        // Store the confirm PIN length from the PIN pad
+                        root.confirm-pin-length = self.pin-length;
+
                         // Now verify the PINs
                         root.verify-pins();
+                    } else if (event-type == PinPadEventType.InvalidPin) {
+                        // Handle invalid PIN (empty PIN)
+                        error-message = "PIN cannot be empty";
+                        error-dialog.title = "Invalid PIN";
+                        error-dialog.message = error-message;
+                        error-dialog.is-error = true;
+                        error-dialog.is-visible = true;
                     } else if (event-type == PinPadEventType.Cancelled) {
                         // First reset the state
                         root.restart();
@@ -417,6 +410,28 @@ export component SlintPinCreation {
                         }
                     }
                 }
+            }
+        }
+    }
+
+    // Error dialog for validation errors
+    error-dialog := PopupDialog {
+        screen-width: 480px;
+        screen-height: 800px;
+        is-visible: false;
+        is-error: true;
+
+        // Handle close event
+        close() => {
+            self.is-visible = false;
+
+            // If we're showing a PIN mismatch error, reset the PINs
+            if (self.title == "PIN Mismatch") {
+                pin = "";
+                confirm-pin = "";
+                pin-length = 0;
+                confirm-pin-length = 0;
+                current-state = PinCreationState.Create;
             }
         }
     }

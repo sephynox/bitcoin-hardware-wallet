@@ -262,8 +262,6 @@ impl SetupWizardWindow {
 				"Generating mnemonic...".into(),
 			);
 
-			log::debug!("Test delay..");
-
 			let state_ptr = Arc::clone(&state_ptr);
 			slint::Timer::single_shot(
 				// Small delay to allow UI to update
