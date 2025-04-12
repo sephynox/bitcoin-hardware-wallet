@@ -2,6 +2,8 @@
 //!
 //! This module provides a safe Rust interface to the ESP32's hardware random number generator.
 
+#![allow(dead_code)]
+
 extern "C" {
 	// ESP-IDF random functions
 	fn esp_random() -> u32;

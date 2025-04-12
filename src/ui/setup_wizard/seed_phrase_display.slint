@@ -384,7 +384,6 @@ export component SlintSeedPhraseDisplay {
                         TouchArea {
                             clicked => {
                                 root.event-occurred(EventType.PreviousScreen, "");
-    // Event is handled by the parent component
                             }
                         }
                     }
@@ -409,7 +408,6 @@ export component SlintSeedPhraseDisplay {
                                 // Store the mnemonic in the root component
                                 // We can't use join in Slint, so we'll pass the event and let Rust handle it
                                 root.event-occurred(EventType.SeedGenerated, "");
-    // Event is handled by the parent component
                             }
                         }
                     }

@@ -286,8 +286,8 @@ pub extern "C" fn system_loop() -> i32 {
 					log::info!("Setup not complete, running setup wizard");
 
 					// Create and run the setup wizard
-					let setup_wizard =
-						crate::ui::setup_wizard::SetupWizardScreen::new();
+					let mut setup_wizard =
+						crate::ui::setup_wizard::SetupWizardWindow::new();
 					match setup_wizard.run() {
 						crate::ui::setup_wizard::SetupResult::SetupComplete(
 							_,

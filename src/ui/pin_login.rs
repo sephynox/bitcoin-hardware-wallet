@@ -7,7 +7,6 @@ use std::sync::MutexGuard;
 use sha2::{Digest, Sha256};
 
 use crate::core::btc::wallet::BitcoinWallet;
-use crate::core::Wallet;
 use crate::drivers::lcd::TFT;
 use crate::drivers::sd_card::SDCard;
 use crate::drivers::touch::TouchScreen;
@@ -351,7 +350,7 @@ impl<'a> PinLoginScreen<'a> {
 		log::debug!("Creating wallet from mnemonic");
 		log::debug!("Deriving Bitcoin address");
 
-		let mut wallet = BitcoinWallet::from_mnemonic(&mnemonic);
+		let mut wallet = BitcoinWallet::from(mnemonic.as_str());
 		// Get the first receiving address
 		let bitcoin_address = match wallet.get_new_address() {
 			Ok(address) => address.to_string(),
