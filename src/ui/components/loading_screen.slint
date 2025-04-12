@@ -1,79 +1,79 @@
-// Loading screen component with custom simple animation
-// No external imports needed
+//! Loading screen component with custom simple animation
+//! No external imports needed
 
-// Colors for loading screen
-global LoadingColors {
-    out property <color> overlay: #00000080; // Semi-transparent black
-    out property <color> text: #ffffff;
-    out property <color> dot: #007bff;
-}
-
-// Loading screen component with overlay, text and simple dots animation
+/// Loading screen component with overlay, text and simple dots animation
 export component SlintLoadingScreen {
-    // Properties
-    in property <string> title: "Loading...";
-    in property <string> message: "Calculating thingamajigs...";
+    in-out property <string> title: "Loading...";
+    in-out property <string> message: "Calculating thingamajigs...";
+    in-out property <bool> is-visible: false;
 
     // By default, the loading screen is hidden
-    visible: false;
-    
+    in property <length> screen-width: 480px;
+    in property <length> screen-height: 800px;
+
+    z: 100; // Ensure the loading screen is on top
+
     // Full-screen overlay to dim the background
     Rectangle {
-        width: 100%;
-        height: 100%;
-        background: LoadingColors.overlay;
-        
+        width: root.screen-width;
+        height: root.screen-height;
+        visible: root.is-visible;
+        background: #000000aa;
+
+        // Prevent clicks from reaching the background
+        TouchArea { }
+
         // Center content container
         VerticalLayout {
             alignment: center;
             spacing: 30px;
             padding: 20px;
-            
+
             // Title text
             Text {
                 text: root.title;
-                color: LoadingColors.text;
+                color: #ffffff;
                 font-size: 24px;
                 font-weight: 700;
                 horizontal-alignment: center;
             }
-            
+
             // Message text (if provided)
             if (root.message != ""): Text {
                 text: root.message;
-                color: LoadingColors.text;
+                color: #ffffff;
                 font-size: 16px;
                 horizontal-alignment: center;
                 wrap: word-wrap;
                 max-width: 400px;
             }
-            
+
             // Custom loading animation with dots
             HorizontalLayout {
                 alignment: center;
                 spacing: 10px;
                 height: 40px;
-                
+
                 // Three loading dots with staggered pulsing animation
                 for i in [0, 1, 2]: Rectangle {
                     width: 12px;
                     height: 12px;
                     border-radius: 6px;
-                    
+
                     // Base color for all dots
-                    background: LoadingColors.dot;
-                    
+                    background: #007bff;
+
                     // Each dot has its own opacity animation
                     animate opacity {
                         duration: 1000ms;
                         iteration-count: 9999;
                         easing: ease-in-out;
                         direction: alternate;
-                        
+
                         // Start each dot at a different opacity
                         delay: i * 300ms;
                     }
-                    
+
                     // Initial opacity set based on dot position
                     opacity: 0.3;
                 }

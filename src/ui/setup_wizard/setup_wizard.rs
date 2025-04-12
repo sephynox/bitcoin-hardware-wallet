@@ -12,7 +12,6 @@ use slint::{ComponentHandle, SharedString};
 use crate::core::btc::wallet::BitcoinWallet;
 use crate::core::utils::mnemonic;
 use crate::core::Wallet;
-use crate::delay_ms;
 use crate::ui::{ScreenType, SlintSetupWizard};
 
 /// Enum for tracking setup wizard steps
@@ -293,8 +292,16 @@ impl SetupWizardWindow {
 						let mut mutex_guard =
 							state_ptr.try_lock().expect("Failed to lock mutex");
 
-						// Set the current step
-						mutex_guard.set_step(SetupStep::SeedDisplay);
+						// Show loading screen during mnemonic generation
+						ui.invoke_show_loading_screen(
+							"Please wait...".into(),
+							"Generating mnemonic...".into(),
+						);
+
+						// TEST only - add a delay to see the loading screen
+						unsafe {
+							crate::delay_ms(2000);
+						}
 
 						if let Ok(words) =
 							mutex_guard.generate_mnemonic(count as u16)
@@ -309,10 +316,15 @@ impl SetupWizardWindow {
 							ui.set_words(slint::ModelRc::from(
 								shared_words.as_slice(),
 							));
-
 							// Set the current screen to seed display
 							ui.set_current_screen(ScreenType::SeedDisplay);
 						}
+
+						// Hide loading screen
+						ui.invoke_hide_loading_screen();
+
+						// Set the current step
+						mutex_guard.set_step(SetupStep::SeedDisplay);
 					}
 				});
 
@@ -457,18 +469,18 @@ impl SetupWizardWindow {
 							} else {
 								// Check if verification is complete
 								if mutex_guard.is_verification_complete() {
+									// Show loading screen during wallet generation
+									ui.invoke_show_loading_screen(
+										"Please wait...".into(),
+										"Generating extending key from mnemonic...".into()
+									);
+
 									// All words verified, mark as complete
 									mutex_guard.set_verification_complete(true);
 
 									if let Some(mnemonic_string) =
 										&mutex_guard.mnemonic_string
 									{
-										// Show loading screen during wallet generation
-										ui.invoke_show_loading_screen(
-											"Please wait...".into(),
-											"Generating extending key from mnemonic...".into()
-										);
-
 										// Create a wallet from the mnemonic
 										let mut wallet = BitcoinWallet::from(
 											mnemonic_string.as_str(),
@@ -487,21 +499,16 @@ impl SetupWizardWindow {
 												SetupStep::PinCreation,
 											);
 
-											// Store the result
-											drop(mutex_guard);
-
-											// Hide loading screen
-											ui.invoke_hide_loading_screen();
-
 											// Go to PIN creation screen
 											ui.set_current_screen(
 												ScreenType::PinCreation,
 											);
-
-											return;
 										}
 
 										drop(mutex_guard);
+
+										// Hide loading screen
+										ui.invoke_hide_loading_screen();
 
 										return;
 									}

@@ -37,10 +37,6 @@ export component SlintSetupWizard inherits Window {
     property <string> popup-message: "";
     property <string> popup-subtext: "";
     property <bool> popup-message-is-error: false;
-    property <string> loading-screen-title: "Loading...";
-    property <string> loading-screen-message: "";
-    property <bool> loading-screen-visible: false;
-
     // Callbacks
     callback word-count-selected(int);
     callback seed-generated();
@@ -59,13 +55,15 @@ export component SlintSetupWizard inherits Window {
 
     // Show or hide the loading screen with the specified title
     public function show-loading-screen(title: string, message: string) {
-        root.loading-screen-title = title;
-        root.loading-screen-message = message;
-        root.loading-screen-visible = true;
+        loading-screen.title = title;
+        loading-screen.message = message;
+        loading-screen.is-visible = true;
     }
 
     public function hide-loading-screen() {
-        root.loading-screen-visible = false;
+        loading-screen.title = "Loading...";
+        loading-screen.message = "";
+        loading-screen.is-visible = false;
     }
 
     // State to manage which screen is shown
@@ -93,12 +91,6 @@ export component SlintSetupWizard inherits Window {
             seed-display-container.visible: false;
             seed-verification-container.visible: false;
             pin-creation-container.visible: true;
-        }
-        loading-screen when root.loading-screen-visible == true: {
-            loading-screen.visible: true;
-        }
-        loading-screen when root.loading-screen-visible == false: {
-            loading-screen.visible: false;
         }
     ]
 
@@ -195,7 +187,6 @@ export component SlintSetupWizard inherits Window {
             event-occurred(event-type, data) => {
                 if (event-type == EventType.SeedVerified) {
                     root.seed-verified();
-                    // Move to PIN creation instead of directly to completion
                     root.current-screen = ScreenType.PinCreation;
                 } else if (event-type == EventType.PreviousScreen) {
                     root.current-screen = ScreenType.SeedDisplay;
@@ -241,15 +232,6 @@ export component SlintSetupWizard inherits Window {
         }
     }
 
-    // Loading screen popup with proper configuration
-    loading-screen := SlintLoadingScreen {
-        width: parent.width;
-        height: parent.height;
-        title: root.loading-screen-title;
-        message: root.loading-screen-message;
-        visible: root.loading-screen-visible;
-    }
-
     // Error message dialog that responds to show-message property
     popup-dialog := PopupDialog {
         screen-width: parent.width;
@@ -263,5 +245,12 @@ export component SlintSetupWizard inherits Window {
         close() => {
             self.is-visible = false;
         }
+    }
+
+    // Loading screen popup with proper configuration
+    loading-screen := SlintLoadingScreen {
+        screen-width: parent.width;
+        screen-height: parent.height;
+        is-visible: false;
     }
 }

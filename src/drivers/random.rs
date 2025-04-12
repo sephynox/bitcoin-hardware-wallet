@@ -1,8 +1,9 @@
 //! Random number generation module
 //!
 //! This module provides a safe Rust interface to the ESP32's hardware random number generator.
-
 #![allow(dead_code)]
+
+use crate::delay_ms;
 
 extern "C" {
 	// ESP-IDF random functions
@@ -41,7 +42,48 @@ pub fn fill_random(buffer: &mut [u8]) {
 	}
 }
 
-/// Get a random u32 using ESP32's hardware RNG
+/// Get a random u32 using ESP32's hardware RNG with increased entropy
+///
+/// This function collects multiple samples from the hardware RNG and combines them
+/// using XOR operations to increase entropy. It uses a constant-time approach by
+/// always iterating 10 times with a small delay between iterations.
 pub fn random_u32() -> u32 {
-	unsafe { esp_random() }
+	// Start with an initial random value
+	let mut result = unsafe { esp_random() };
+
+	// Collect 10 additional samples and XOR them with the result
+	for _ in 0..10 {
+		// Small delay to ensure different entropy sources
+		// This helps ensure we get different values from the hardware RNG
+		unsafe {
+			delay_ms(5);
+		}
+
+		// XOR with a new random sample
+		result ^= unsafe { esp_random() };
+	}
+
+	result
+}
+
+/// Generate a random number in the range [0, max)
+///
+/// This function uses the enhanced random_u32() function to generate a random
+/// number within the specified range. It ensures an unbiased distribution by
+/// rejecting values that would create bias.
+pub fn random_range(max: u32) -> u32 {
+	if max == 0 {
+		return 0;
+	}
+
+	// Calculate the largest multiple of max that fits in u32
+	let limit = std::u32::MAX - (std::u32::MAX % max);
+
+	// Generate random numbers until we get one within the unbiased range
+	loop {
+		let r = random_u32();
+		if r < limit {
+			return r % max;
+		}
+	}
 }
