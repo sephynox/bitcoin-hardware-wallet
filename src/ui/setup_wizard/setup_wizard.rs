@@ -20,6 +20,7 @@ pub enum SetupStep {
 	WordSelection,    // User selects 12 or 24 words
 	SeedDisplay,      // User views generated words
 	SeedVerification, // User verifies knowledge of words
+	PinCreation,      // User creates a PIN
 	SetupComplete,    // Setup process completed
 }
 
@@ -75,6 +76,7 @@ struct SetupState {
 	current_options: Option<Vec<String>>,
 	correct_option_idx: Option<usize>,
 	is_verified: Option<bool>,
+	wallet: Option<Box<dyn Wallet>>,
 }
 
 impl SetupState {
@@ -101,33 +103,145 @@ impl SetupState {
 	}
 
 	/// Generate a mnemonic based on selected word count
-	fn generate_mnemonic(&mut self) -> Result<Vec<String>, String> {
-		if let Some(count) = self.word_count {
-			// Generate mnemonic with selected word count
-			let mnemonic_phrase = mnemonic::generate_mnemonic(count.into());
-			let mnemonic_string = mnemonic_phrase.to_string();
+	fn generate_mnemonic(
+		&mut self,
+		word_count: u16,
+	) -> Result<Vec<String>, String> {
+		// Generate mnemonic with selected word count
+		let mnemonic_phrase = mnemonic::generate_mnemonic(word_count);
+		let mnemonic_string = mnemonic_phrase.to_string();
 
-			// Split into words
-			let words: Vec<String> = mnemonic_string
-				.split_whitespace()
-				.map(|w| w.to_string())
+		// Split into words
+		let words: Vec<String> =
+			mnemonic_string.split_whitespace().map(|w| w.to_string()).collect();
+
+		// Store both formats
+		self.mnemonic = Some(words.clone());
+		self.mnemonic_string = Some(mnemonic_string);
+
+		// Initialize verification map
+		let mut verification = HashMap::new();
+		for word in &words {
+			verification.insert(word.clone(), None);
+		}
+
+		self.word_count = Some(WordCount::try_from(word_count)?);
+		self.word_verification = Some(verification);
+
+		Ok(words)
+	}
+
+	/// Get a random unverified word
+	fn get_next_verification_word(&mut self) -> Result<Option<usize>, String> {
+		if let (Some(mnemonic), Some(verification)) =
+			(&self.mnemonic, &self.word_verification)
+		{
+			// Find all unverified word indices
+			let unverified_indices: Vec<usize> = mnemonic
+				.iter()
+				.enumerate()
+				.filter(|(_, word)| {
+					verification
+						.get(*word)
+						.map_or(true, |status| status.is_none())
+				})
+				.map(|(i, _)| i)
 				.collect();
 
-			// Store both formats
-			self.mnemonic = Some(words.clone());
-			self.mnemonic_string = Some(mnemonic_string);
+			if !unverified_indices.is_empty() {
+				// Select a random unverified word
+				let rnd_idx = crate::drivers::random::random_u32() as usize
+					% unverified_indices.len();
+				let word_idx = unverified_indices[rnd_idx];
 
-			// Initialize verification map
-			let mut verification = HashMap::new();
-			for word in &words {
-				verification.insert(word.clone(), None);
+				// Store the current word index
+				self.current_word_idx = Some(word_idx);
+
+				Ok(Some(word_idx))
+			} else {
+				Ok(None) // All words verified
 			}
-			self.word_verification = Some(verification);
-
-			Ok(words)
 		} else {
-			Err("No word count selected".to_string())
+			Err("No mnemonic or verification map".to_string())
 		}
+	}
+
+	/// Generate verification options for a word
+	fn generate_verification_options(
+		&mut self,
+		word_idx: usize,
+	) -> Option<(Vec<String>, usize)> {
+		if let Some(mnemonic) = &self.mnemonic {
+			if word_idx >= mnemonic.len() {
+				return None;
+			}
+
+			// Get correct word
+			let correct_word = mnemonic[word_idx].clone();
+
+			// Get random incorrect words (all words except the current one)
+			let mut other_words: Vec<String> = mnemonic
+				.iter()
+				.enumerate()
+				.filter(|(i, _)| *i != word_idx)
+				.map(|(_, w)| w.clone())
+				.collect();
+
+			// Shuffle incorrect words
+			for i in (1..other_words.len()).rev() {
+				let j = crate::drivers::random::random_u32() as usize % (i + 1);
+				other_words.swap(i, j);
+			}
+
+			// Take first two incorrect options
+			let mut options = vec![
+				correct_word.clone(),
+				other_words[0].clone(),
+				other_words[1].clone(),
+			];
+
+			// Shuffle all options
+			for i in (1..options.len()).rev() {
+				let j = crate::drivers::random::random_u32() as usize % (i + 1);
+				options.swap(i, j);
+			}
+
+			// Find correct position
+			let correct_idx =
+				options.iter().position(|w| w == &correct_word).unwrap_or(0);
+
+			// Store current verification state
+			self.current_options = Some(options.clone());
+			self.correct_option_idx = Some(correct_idx);
+
+			Some((options, correct_idx))
+		} else {
+			None
+		}
+	}
+
+	/// Check if a verification is complete (all words verified correctly)
+	fn is_verification_complete(&self) -> bool {
+		if let Some(verification) = &self.word_verification {
+			// Check if all words have been verified correctly
+			let all_verified = verification
+				.values()
+				.all(|status| status.map_or(false, |verified| verified));
+
+			all_verified
+		} else {
+			false
+		}
+	}
+
+	/// Set verification complete state
+	fn set_verification_complete(&mut self, complete: bool) {
+		self.is_verified = Some(complete);
+	}
+
+	/// Set the wallet
+	fn set_wallet(&mut self, wallet: Box<dyn Wallet>) {
+		self.wallet = Some(wallet);
 	}
 }
 
@@ -137,6 +251,7 @@ impl Default for SetupState {
 			current_step: SetupStep::WordSelection,
 			previous_step: None,
 			word_count: None,
+			wallet: None,
 			mnemonic: None,
 			mnemonic_string: None,
 			word_verification: None,
@@ -170,12 +285,17 @@ impl SetupWizardWindow {
 				// Set up callbacks for word count selection
 				let ui_weak = ui.as_weak();
 				let state_ptr = Arc::clone(&self.state);
-				ui.on_word_count_selected(move |_| {
+				ui.on_word_count_selected(move |count| {
 					if let Some(ui) = ui_weak.upgrade() {
 						let mut mutex_guard =
 							state_ptr.try_lock().expect("Failed to lock mutex");
 
-						if let Ok(words) = mutex_guard.generate_mnemonic() {
+						// Set the current step
+						mutex_guard.set_step(SetupStep::SeedDisplay);
+
+						if let Ok(words) =
+							mutex_guard.generate_mnemonic(count as u16)
+						{
 							// Convert words to slint SharedString for UI
 							let shared_words: Vec<SharedString> = words
 								.iter()
@@ -207,47 +327,59 @@ impl SetupWizardWindow {
 						mutex_guard.set_step(SetupStep::SeedVerification);
 
 						// Get the next word to verify
-						if let Some(word_idx) =
-							Self::get_next_verification_word(&mut mutex_guard)
-						{
-							// Generate options for this word
-							if let Some((options, correct_idx)) =
-								Self::generate_verification_options(
-									&mut mutex_guard,
-									word_idx,
-								) {
-								// Convert options to SharedString for UI
-								let option_strings: Vec<SharedString> = options
-									.iter()
-									.map(|o| o.clone().into())
-									.collect();
+						// Use match statement for cleaner code flow
+						match mutex_guard.get_next_verification_word() {
+							Ok(Some(word_idx)) => {
+								// Generate options for this word
+								if let Some((options, correct_idx)) =
+									mutex_guard
+										.generate_verification_options(word_idx)
+								{
+									// Convert options to SharedString for UI
+									let option_strings: Vec<SharedString> =
+										options
+											.iter()
+											.map(|o| o.clone().into())
+											.collect();
 
-								// Log the options for verification
-								log::info!(
-									"Setting verification options: {:?}, correct: {}",
-									options,
-									correct_idx
-								);
+									// Log the options for verification
+									log::info!(
+											"Setting verification options: {:?}, correct: {}",
+											options,
+											correct_idx
+										);
 
-								// Initialize verification arrays
-								let (verified, incorrect) =
-									Self::create_verification_arrays(
-										&mutex_guard,
+									// Initialize verification arrays
+									let (verified, incorrect) =
+										Self::create_verification_arrays(
+											&mutex_guard,
+										);
+									let (verified_model, incorrect_model) =
+										Self::bool_arrays_to_slint_models(
+											&verified, &incorrect,
+										);
+
+									// Set properties directly on SlintSetupWizard
+									ui.set_current_word_index(word_idx as i32);
+									ui.set_verification_options(
+										slint::ModelRc::from(
+											option_strings.as_slice(),
+										),
 									);
-								let (verified_model, incorrect_model) =
-									Self::bool_arrays_to_slint_models(
-										&verified, &incorrect,
-									);
-
-								// Set properties directly on SlintSetupWizard
-								ui.set_current_word_index(word_idx as i32);
-								ui.set_verification_options(
-									slint::ModelRc::from(
-										option_strings.as_slice(),
-									),
+									ui.set_verified_words(verified_model);
+									ui.set_incorrect_words(incorrect_model);
+								} else {
+									panic!("Failed to generate verification options");
+								}
+							}
+							Ok(None) => {
+								log::info!("All words have been verified");
+							}
+							Err(e) => {
+								panic!(
+									"Error getting next verification word: {}",
+									e
 								);
-								ui.set_verified_words(verified_model);
-								ui.set_incorrect_words(incorrect_model);
 							}
 						}
 
@@ -321,27 +453,26 @@ impl SetupWizardWindow {
 								// The touch area in the overlay will set show-message to false
 							} else {
 								// Check if verification is complete
-								if Self::is_verification_complete(&mutex_guard)
-								{
+								if mutex_guard.is_verification_complete() {
 									// All words verified, mark as complete
-									mutex_guard.is_verified = Some(true);
+									mutex_guard.set_verification_complete(true);
 
 									// Create a wallet from the mnemonic
 									if let Some(mnemonic_string) =
 										&mutex_guard.mnemonic_string
 									{
-										// Create wallet and get address
 										let mut wallet = BitcoinWallet::from(
 											mnemonic_string.as_str(),
 										);
 
-										// Mark setup as complete
-										super::utils::set_setup_complete().ok();
-
 										// Get a bitcoin address
-										if let Ok(address) =
+										if let Ok(_address) =
 											wallet.get_new_address()
 										{
+											// Create wallet and get address
+											mutex_guard
+												.set_wallet(Box::new(wallet));
+
 											// Store the result
 											drop(mutex_guard);
 
@@ -355,18 +486,17 @@ impl SetupWizardWindow {
 									}
 								} else {
 									// Get next word to verify
-									if let Some(next_word_idx) =
-										Self::get_next_verification_word(
-											&mut mutex_guard,
-										) {
+									if let Ok(Some(next_word_idx)) =
+										mutex_guard.get_next_verification_word()
+									{
 										// Generate options for next word
 										if let Some((
 											next_options,
-											next_correct_idx,
-										)) = Self::generate_verification_options(
-											&mut mutex_guard,
-											next_word_idx,
-										) {
+											_next_correct_idx,
+										)) = mutex_guard
+											.generate_verification_options(
+												next_word_idx,
+											) {
 											// Convert options to SharedString for UI
 											let option_strings: Vec<
 												SharedString,
@@ -421,95 +551,6 @@ impl SetupWizardWindow {
 		}
 	}
 
-	/// Generate verification options for a word
-	fn generate_verification_options(
-		state: &mut SetupState,
-		word_idx: usize,
-	) -> Option<(Vec<String>, usize)> {
-		if let Some(mnemonic) = &state.mnemonic {
-			if word_idx >= mnemonic.len() {
-				return None;
-			}
-
-			// Get correct word
-			let correct_word = mnemonic[word_idx].clone();
-
-			// Get random incorrect words (all words except the current one)
-			let mut other_words: Vec<String> = mnemonic
-				.iter()
-				.enumerate()
-				.filter(|(i, _)| *i != word_idx)
-				.map(|(_, w)| w.clone())
-				.collect();
-
-			// Shuffle incorrect words
-			for i in (1..other_words.len()).rev() {
-				let j = crate::drivers::random::random_u32() as usize % (i + 1);
-				other_words.swap(i, j);
-			}
-
-			// Take first two incorrect options
-			let mut options = vec![
-				correct_word.clone(),
-				other_words[0].clone(),
-				other_words[1].clone(),
-			];
-
-			// Shuffle all options
-			for i in (1..options.len()).rev() {
-				let j = crate::drivers::random::random_u32() as usize % (i + 1);
-				options.swap(i, j);
-			}
-
-			// Find correct position
-			let correct_idx =
-				options.iter().position(|w| w == &correct_word).unwrap_or(0);
-
-			// Store current verification state
-			state.current_options = Some(options.clone());
-			state.correct_option_idx = Some(correct_idx);
-
-			Some((options, correct_idx))
-		} else {
-			None
-		}
-	}
-
-	/// Get a random unverified word
-	fn get_next_verification_word(state: &mut SetupState) -> Option<usize> {
-		if let (Some(mnemonic), Some(verification)) =
-			(&state.mnemonic, &state.word_verification)
-		{
-			// Find all unverified word indices
-			let unverified_indices: Vec<usize> = mnemonic
-				.iter()
-				.enumerate()
-				.filter(|(_, word)| {
-					verification
-						.get(*word)
-						.map_or(true, |status| status.is_none())
-				})
-				.map(|(i, _)| i)
-				.collect();
-
-			if !unverified_indices.is_empty() {
-				// Select a random unverified word
-				let rnd_idx = crate::drivers::random::random_u32() as usize
-					% unverified_indices.len();
-				let word_idx = unverified_indices[rnd_idx];
-
-				// Store the current word index
-				state.current_word_idx = Some(word_idx);
-
-				Some(word_idx)
-			} else {
-				None // All words verified
-			}
-		} else {
-			None // No mnemonic or verification map
-		}
-	}
-
 	/// Create verification tracking arrays for UI
 	fn create_verification_arrays(
 		state: &SetupState,
@@ -548,21 +589,5 @@ impl SetupWizardWindow {
 			slint::ModelRc::from(verified),
 			slint::ModelRc::from(incorrect),
 		)
-	}
-
-	/// Check if a verification is complete (all words verified correctly)
-	fn is_verification_complete(state: &SetupState) -> bool {
-		if let (Some(mnemonic), Some(verification)) =
-			(&state.mnemonic, &state.word_verification)
-		{
-			// Check if all words have been verified correctly
-			let all_verified = verification
-				.values()
-				.all(|status| status.map_or(false, |verified| verified));
-
-			all_verified
-		} else {
-			false
-		}
 	}
 }

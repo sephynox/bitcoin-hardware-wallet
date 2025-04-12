@@ -8,6 +8,7 @@ use sha2::{Digest, Sha256};
 
 use super::constants::NETWORK;
 
+#[derive(Debug)]
 pub struct BitcoinWallet {
 	wallet: BdkWallet,
 	network: Network,
