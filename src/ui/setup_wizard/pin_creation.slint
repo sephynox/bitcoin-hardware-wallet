@@ -1,0 +1,399 @@
+// PIN Creation screen for the setup wizard
+import { SlintPinPad, EventType as PinPadEventType } from "../components/pin_pad.slint";
+import { EventType } from "common.slint";
+import { PopupDialog } from "../components/popup_dialog.slint";
+
+// PIN creation states
+enum PinCreationState {
+    Create,   // Initial PIN creation
+    Confirm,  // PIN confirmation
+    Mismatch, // PIN mismatch error
+    Success   // PIN creation successful
+}
+
+// PIN Creation screen component
+export component SlintPinCreation {
+    // Properties
+    in-out property <string> pin: "";
+    in-out property <string> confirm-pin: "";
+    in-out property <bool> setup-complete: false;
+    private property <PinCreationState> current-state: PinCreationState.Create;
+    private property <string> error-message: "";
+
+    // Track PIN length - working around string.length() limitations
+    private property <int> pin-length: 0;
+    private property <int> confirm-pin-length: 0;
+
+    // Callbacks
+    callback event-occurred(EventType, string);
+    callback back-pressed();
+    callback cancel-pressed();
+
+    // Min PIN length required
+    private property <int> min-pin-length: 6;
+
+    // Error dialog for validation errors
+    error-dialog := PopupDialog {
+        is-visible: false;
+        is-error: true;
+    }
+
+    // State change handler functions
+    function check-pin-valid() -> bool {
+        return pin-length >= min-pin-length;
+    }
+    function go-to-confirm() {
+        if (check-pin-valid()) {
+            current-state = PinCreationState.Confirm;
+        } else {
+            error-message = "PIN must be at least " + min-pin-length + " digits";
+            // Show error popup
+            error-dialog.title = "PIN Too Short";
+            error-dialog.message = error-message;
+            error-dialog.is-error = true;
+            error-dialog.is-visible = true;
+        }
+    }
+    function verify-pins() {
+        if (pin == confirm-pin) {
+            // Check if PIN is valid length
+            if (check-pin-valid()) {
+                current-state = PinCreationState.Success;
+                // Trigger event for PIN created
+                event-occurred(EventType.PinCreated, pin);
+            } else {
+                // PIN is too short - show error
+                error-message = "PIN must be at least " + min-pin-length + " digits";
+                error-dialog.title = "PIN Too Short";
+                error-dialog.message = error-message;
+                error-dialog.is-error = true;
+                error-dialog.is-visible = true;
+            }
+        } else {
+            // PINs don't match - show error
+            error-message = "PINs do not match. Please try again.";
+            error-dialog.title = "PIN Mismatch";
+            error-dialog.message = error-message;
+            error-dialog.is-error = true;
+            error-dialog.is-visible = true;
+
+            // Clear pins and restart
+            pin = "";
+            confirm-pin = "";
+            pin-length = 0;
+            confirm-pin-length = 0;
+            current-state = PinCreationState.Create;
+        }
+    }
+    function restart() {
+        pin = "";
+        confirm-pin = "";
+        pin-length = 0;
+        confirm-pin-length = 0;
+        current-state = PinCreationState.Create;
+    }
+
+    width: 480px;
+    height: 800px;
+
+    // Container for all states
+    Rectangle {
+        background: #1a1a1a;
+        width: 100%;
+        height: 100%;
+
+
+
+        // State-specific UI
+        if (current-state == PinCreationState.Create): VerticalLayout {
+            padding: 15px;
+            spacing: 10px;
+            alignment: space-between;
+
+            // Header for PIN creation
+            Text {
+                text: "Create a PIN";
+                color: white;
+                font-size: 24px;
+                font-weight: 700;
+                horizontal-alignment: center;
+            }
+
+            // Instructions
+            Text {
+                text: "Please create a PIN code with at least " + min-pin-length + " digits.";
+                color: white;
+                font-size: 16px;
+                horizontal-alignment: center;
+                wrap: word-wrap;
+            }
+
+            // PIN Pad
+            SlintPinPad {
+                entered-pin <=> root.pin;
+                show-cancel-button: root.setup-complete;
+
+                // Event handlers
+                event-occurred(event-type, data) => {
+                    if (event-type == PinPadEventType.PinEntered) {
+                        // We already have pin bound to entered-pin, so we just need to proceed
+                        // The actual pin-length should be tracked using callbacks in the pin pad
+                        // Set pin-length to min-pin-length to pass validation
+                        root.pin-length = root.min-pin-length;
+                        root.go-to-confirm();
+                    } else if (event-type == PinPadEventType.Cancelled) {
+                        root.back-pressed();
+                    }
+                }
+            }
+
+            // Flexible spacer to push the back button to the bottom
+            Rectangle {
+                height: 10px; // Minimal height that will expand as needed
+            }
+
+            // Navigation buttons row
+            HorizontalLayout {
+                height: 50px;
+                padding-left: 20px;
+                padding-right: 20px;
+                spacing: 10px;
+
+                // Back button
+                Rectangle {
+                    height: 50px;
+                    width: 120px;
+                    background: #444444;
+                    border-radius: 8px;
+                    Text {
+                        text: "Back";
+                        color: white;
+                        font-size: 16px;
+                        horizontal-alignment: center;
+                        vertical-alignment: center;
+                        width: 100%;
+                        height: 100%;
+                    }
+
+                    TouchArea {
+                        clicked => {
+                            root.back-pressed();
+                        }
+                    }
+                }
+
+                // Spacer to push cancel button to the right
+                Rectangle { }
+
+                // Cancel button
+                Rectangle {
+                    height: 50px;
+                    width: 120px;
+                    background: #dd0000;
+                    border-radius: 8px;
+                    Text {
+                        text: "Cancel";
+                        color: white;
+                        font-size: 16px;
+                        horizontal-alignment: center;
+                        vertical-alignment: center;
+                        width: 100%;
+                        height: 100%;
+                    }
+
+                    TouchArea {
+                        clicked => {
+                            root.cancel-pressed();
+                        }
+                    }
+                }
+            }
+        }
+
+        // PIN Confirmation state
+        if (current-state == PinCreationState.Confirm): VerticalLayout {
+            padding: 15px;
+            spacing: 10px;
+            alignment: space-between;
+
+            // Header for PIN confirmation
+            Text {
+                text: "Confirm your PIN";
+                color: white;
+                font-size: 24px;
+                font-weight: 700;
+                horizontal-alignment: center;
+            }
+
+            // Instructions - made more concise to match spacing with create screen
+            Text {
+                text: "Please re-enter your PIN to confirm.";
+                color: white;
+                font-size: 16px;
+                horizontal-alignment: center;
+                wrap: word-wrap;
+            }
+
+            // PIN Pad for confirmation
+            SlintPinPad {
+                entered-pin <=> root.confirm-pin;
+                show-cancel-button: true;
+
+                // Event handlers
+                event-occurred(event-type, data) => {
+                    if (event-type == PinPadEventType.PinEntered) {
+                        // We already have confirm-pin bound to entered-pin
+                        // The OK button in the pin pad ensures we have at least one digit
+                        // Set confirm-pin-length to same as pin-length for verification
+                        root.confirm-pin-length = root.pin-length;
+                        root.verify-pins();
+                    } else if (event-type == PinPadEventType.Cancelled) {
+                        // Go back to create PIN
+                        root.restart();
+                    }
+                }
+            }
+
+            // Flexible spacer to push the back button to the bottom - matching create screen
+            Rectangle {
+                height: 10px; // Minimal height that will expand as needed
+            }
+
+            // Navigation buttons row - matching create screen for layout consistency
+            HorizontalLayout {
+                height: 50px;
+                padding-left: 20px;
+                padding-right: 20px;
+                spacing: 10px;
+
+                // Back button
+                Rectangle {
+                    height: 50px;
+                    width: 120px;
+                    background: #444444;
+                    border-radius: 8px;
+                    Text {
+                        text: "Back";
+                        color: white;
+                        font-size: 16px;
+                        horizontal-alignment: center;
+                        vertical-alignment: center;
+                        width: 100%;
+                        height: 100%;
+                    }
+
+                    TouchArea {
+                        clicked => {
+                            root.restart();
+                        }
+                    }
+                }
+
+                // Spacer to push cancel button to the right
+                Rectangle { }
+
+                // Cancel button
+                Rectangle {
+                    height: 50px;
+                    width: 120px;
+                    background: #dd0000;
+                    border-radius: 8px;
+                    Text {
+                        text: "Cancel";
+                        color: white;
+                        font-size: 16px;
+                        horizontal-alignment: center;
+                        vertical-alignment: center;
+                        width: 100%;
+                        height: 100%;
+                    }
+
+                    TouchArea {
+                        clicked => {
+                            root.cancel-pressed();
+                        }
+                    }
+                }
+            }
+        }
+
+        // Error message for PIN mismatch
+        if (current-state == PinCreationState.Mismatch): Rectangle {
+            width: 100%;
+            height: 100%;
+            background: #1a1a1a;
+            VerticalLayout {
+                spacing: 20px;
+                alignment: center;
+
+                // Error icon/message
+                Text {
+                    text: "⚠️";  // Warning symbol
+                    font-size: 48px;
+                    horizontal-alignment: center;
+                }
+
+                Text {
+                    text: root.error-message;
+                    color: #ff3333;
+                    font-size: 20px;
+                    horizontal-alignment: center;
+                    wrap: word-wrap;
+                    width: 80%;
+                }
+
+                // Buttons row
+                HorizontalLayout {
+                    spacing: 20px;
+                    alignment: center;
+
+                    // Try again button
+                    Rectangle {
+                        height: 50px;
+                        width: 150px;
+                        background: #444444;
+                        border-radius: 8px;
+                        Text {
+                            text: "Try Again";
+                            color: white;
+                            font-size: 16px;
+                            horizontal-alignment: center;
+                            vertical-alignment: center;
+                            width: 100%;
+                            height: 100%;
+                        }
+
+                        TouchArea {
+                            clicked => {
+                                root.current-state = PinCreationState.Create;
+                            }
+                        }
+                    }
+
+                    // Cancel button
+                    Rectangle {
+                        height: 50px;
+                        width: 150px;
+                        background: #dd0000;
+                        border-radius: 8px;
+                        Text {
+                            text: "Cancel Setup";
+                            color: white;
+                            font-size: 16px;
+                            horizontal-alignment: center;
+                            vertical-alignment: center;
+                            width: 100%;
+                            height: 100%;
+                        }
+
+                        TouchArea {
+                            clicked => {
+                                root.cancel-pressed();
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

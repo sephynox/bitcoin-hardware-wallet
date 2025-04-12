@@ -1,22 +1,21 @@
-// Loading screen component with spinner animation
-import { Spinner } from "std-widgets.slint";
+// Loading screen component with custom simple animation
+// No external imports needed
 
 // Colors for loading screen
 global LoadingColors {
     out property <color> overlay: #00000080; // Semi-transparent black
     out property <color> text: #ffffff;
-    out property <color> spinner: #007bff;
+    out property <color> dot: #007bff;
 }
 
-// Loading screen component with overlay, text and spinner
+// Loading screen component with overlay, text and simple dots animation
 export component SlintLoadingScreen {
     // Properties
     in property <string> title: "Loading...";
-    in property <string> message: "";
-    in-out property <bool> active: true;
-    
-    // Only show when active
-    visible: active;
+    in property <string> message: "Calculating thingamajigs...";
+
+    // By default, the loading screen is hidden
+    visible: false;
     
     // Full-screen overlay to dim the background
     Rectangle {
@@ -49,18 +48,34 @@ export component SlintLoadingScreen {
                 max-width: 400px;
             }
             
-            // Use standard spinner animation
-            Rectangle {
-                height: 50px;
-                width: 50px;
+            // Custom loading animation with dots
+            HorizontalLayout {
+                alignment: center;
+                spacing: 10px;
+                height: 40px;
                 
-                // Standard spinner from std-widgets
-                Spinner {
-                    width: 40px;
-                    height: 40px;
-                    indeterminate: true; // Keep spinning indefinitely
-                    x: (parent.width - self.width) / 2;
-                    y: (parent.height - self.height) / 2;
+                // Three loading dots with staggered pulsing animation
+                for i in [0, 1, 2]: Rectangle {
+                    width: 12px;
+                    height: 12px;
+                    border-radius: 6px;
+                    
+                    // Base color for all dots
+                    background: LoadingColors.dot;
+                    
+                    // Each dot has its own opacity animation
+                    animate opacity {
+                        duration: 1000ms;
+                        iteration-count: 9999;
+                        easing: ease-in-out;
+                        direction: alternate;
+                        
+                        // Start each dot at a different opacity
+                        delay: i * 300ms;
+                    }
+                    
+                    // Initial opacity set based on dot position
+                    opacity: 0.3;
                 }
             }
         }

@@ -12,6 +12,7 @@ use slint::{ComponentHandle, SharedString};
 use crate::core::btc::wallet::BitcoinWallet;
 use crate::core::utils::mnemonic;
 use crate::core::Wallet;
+use crate::delay_ms;
 use crate::ui::{ScreenType, SlintSetupWizard};
 
 /// Enum for tracking setup wizard steps
@@ -77,6 +78,7 @@ struct SetupState {
 	correct_option_idx: Option<usize>,
 	is_verified: Option<bool>,
 	wallet: Option<Box<dyn Wallet>>,
+	pin: Option<String>,
 }
 
 impl SetupState {
@@ -259,6 +261,7 @@ impl Default for SetupState {
 			current_options: None,
 			correct_option_idx: None,
 			is_verified: None,
+			pin: None,
 		}
 	}
 }
@@ -443,9 +446,9 @@ impl SetupWizardWindow {
 
 								ui.invoke_show_popup(
 									"Incorrect Selection!".into(),
-									"Tip: You must select the word in the correct order. \
-									The order presented is random so select the word based \
-									on the word number requested.".into(),
+									"Tip: You must select the correct word in the correct order. \
+									The word verification is conducted in a random order. Take \
+									note of the word number being verified.".into(),
 									true,
 								);
 
@@ -457,10 +460,16 @@ impl SetupWizardWindow {
 									// All words verified, mark as complete
 									mutex_guard.set_verification_complete(true);
 
-									// Create a wallet from the mnemonic
 									if let Some(mnemonic_string) =
 										&mutex_guard.mnemonic_string
 									{
+										// Show loading screen during wallet generation
+										ui.invoke_show_loading_screen(
+											"Please wait...".into(),
+											"Generating extending key from mnemonic...".into()
+										);
+
+										// Create a wallet from the mnemonic
 										let mut wallet = BitcoinWallet::from(
 											mnemonic_string.as_str(),
 										);
@@ -473,16 +482,28 @@ impl SetupWizardWindow {
 											mutex_guard
 												.set_wallet(Box::new(wallet));
 
+											// Move to PIN creation instead of Complete
+											mutex_guard.set_step(
+												SetupStep::PinCreation,
+											);
+
 											// Store the result
 											drop(mutex_guard);
 
-											// Set completed and return to home
+											// Hide loading screen
+											ui.invoke_hide_loading_screen();
+
+											// Go to PIN creation screen
 											ui.set_current_screen(
-												ScreenType::Complete,
+												ScreenType::PinCreation,
 											);
 
 											return;
 										}
+
+										drop(mutex_guard);
+
+										return;
 									}
 								} else {
 									// Get next word to verify
@@ -530,13 +551,87 @@ impl SetupWizardWindow {
 					}
 				});
 
+				// Add pin created callback
+				let state_ptr = Arc::clone(&self.state);
+				let ui_weak = ui.as_weak();
+				ui.on_pin_created(move |pin| {
+					if let Some(ui) = ui_weak.upgrade() {
+						log::info!("PIN created successfully");
+
+						let mut mutex_guard =
+							state_ptr.lock().expect("Failed to lock mutex");
+
+						// Store the PIN in state
+						mutex_guard.pin = Some(pin.to_string());
+
+						// Set the current step
+						mutex_guard.set_step(SetupStep::SetupComplete);
+
+						drop(mutex_guard);
+
+						// Set completed and return to home
+						ui.set_current_screen(ScreenType::Complete);
+					}
+				});
+
+				// Cancelled callback
+				let state_ptr = Arc::clone(&self.state);
+				let ui_weak = ui.as_weak();
+				ui.on_cancelled(move || {
+					if let Some(ui) = ui_weak.upgrade() {
+						log::info!("Setup cancelled by user");
+
+						let mut mutex_guard =
+							state_ptr.lock().expect("Failed to lock mutex");
+
+						// Reset the state completely
+						mutex_guard.reset();
+
+						drop(mutex_guard);
+
+						// Return to word selection screen
+						ui.set_current_screen(ScreenType::WordSelector);
+					}
+				});
+
+				// Create a result channel to communicate the final result
+				let (sender, receiver) =
+					std::sync::mpsc::channel::<SetupResult>();
+
+				// Add a handler for when setup is completed
+				let sender_clone = sender.clone();
+				let state_ptr = Arc::clone(&self.state);
+				ui.on_setup_completed(move || {
+					let mutex_guard =
+						state_ptr.lock().expect("Failed to lock mutex");
+
+					// Get the PIN from state
+					if let Some(pin) = &mutex_guard.pin {
+						// Send the completed result
+						let _ = sender_clone
+							.send(SetupResult::SetupComplete(pin.clone()));
+					}
+				});
+
+				// Add a handler for when setup is cancelled
+				let sender_clone = sender.clone();
+				ui.on_cancelled(move || {
+					// Send the cancelled result
+					let _ = sender_clone.send(SetupResult::Cancelled);
+				});
+
 				// Run the UI (this will block until the UI is closed)
 				match ui.run() {
 					Ok(_) => {
-						// For now, just return cancelled result
-						// In a complete implementation, we would return the appropriate result
-						// based on user actions
-						SetupResult::Cancelled
+						// Try to get the result from the channel
+						match receiver.try_recv() {
+							Ok(result) => result,
+							_ => {
+								// Default to cancelled if no result was sent
+								log::info!("No explicit result received, defaulting to Cancelled");
+								SetupResult::Cancelled
+							}
+						}
 					}
 					Err(e) => {
 						log::error!("Error running UI: {:?}", e);

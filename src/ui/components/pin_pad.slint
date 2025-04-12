@@ -14,7 +14,6 @@ global PinPadColors {
     out property <color> buttonText: #ffffff;
     out property <color> pinDot: #ffffff;
     out property <color> pinDotEmpty: #4A49;
-    out property <color> cancelButton: #dd0000;
 }
 
 // Circular button component for pin pad
@@ -68,7 +67,6 @@ component CircleButton {
 // Main pin pad component
 export component SlintPinPad {
     // Properties
-    in property <string> title: "Enter Pin";
     in-out property <string> entered-pin: "";
     in property <bool> show-cancel-button: false;
     out property <bool> pin-valid: entered-pin != "";
@@ -117,26 +115,13 @@ export component SlintPinPad {
     handle-cancel() => {
         event-occurred(EventType.Cancelled, "");
     }
-    width: 480px;
-    height: 480px; // Increased to accommodate cancel button
-    
+    // Make component fill parent container to help with centering
+    width: 100%;
+    height: 480px;
     VerticalLayout {
+        alignment: center;
         padding: 10px;
         spacing: 15px;
-        
-        // Title
-        Rectangle {
-            height: 40px;
-            Text {
-                text: root.title;
-                font-size: 20px;
-                color: PinPadColors.text;
-                horizontal-alignment: center;
-                vertical-alignment: center;
-                width: 100%;
-                height: 100%;
-            }
-        }
         
         // Pin display (dots)
         Rectangle {
@@ -155,144 +140,124 @@ export component SlintPinPad {
             }
         }
         
-        // Keypad grid - 3x4 arrangement using GridLayout
-        GridLayout {
-            spacing: 15px;
-            padding-left: 50px;
-            padding-right: 50px;
-            padding-top: 10px;
-            padding-bottom: 10px;
-            Row {
+        // Container to center the GridLayout
+        HorizontalLayout {
+            alignment: center;
+            
+            // Keypad grid - 3x4 arrangement using GridLayout
+            GridLayout {
+                // Evenly spaced grid with no extra margins
+                spacing: 15px;
+                padding-top: 10px;
+                padding-bottom: 10px;
+                padding-left: 0px;
+                padding-right: 0px;
                 // Row 1: 1, 2, 3
-                CircleButton {
-                    text: "1";
-                    value: 1;
-                    clicked(value) => {
-                        root.handle-digit(value);
+                Row {
+                    CircleButton {
+                        text: "1";
+                        value: 1;
+                        clicked(value) => {
+                            root.handle-digit(value);
+                        }
+                    }
+
+                    CircleButton {
+                        text: "2";
+                        value: 2;
+                        clicked(value) => {
+                            root.handle-digit(value);
+                        }
+                    }
+
+                    CircleButton {
+                        text: "3";
+                        value: 3;
+                        clicked(value) => {
+                            root.handle-digit(value);
+                        }
                     }
                 }
 
-                CircleButton {
-                    text: "2";
-                    value: 2;
-                    clicked(value) => {
-                        root.handle-digit(value);
-                    }
-                }
-
-                CircleButton {
-                    text: "3";
-                    value: 3;
-                    clicked(value) => {
-                        root.handle-digit(value);
-                    }
-                }
-            }
-
-            Row {
                 // Row 2: 4, 5, 6
-                CircleButton {
-                    text: "4";
-                    value: 4;
-                    clicked(value) => {
-                        root.handle-digit(value);
+                Row {
+                    CircleButton {
+                        text: "4";
+                        value: 4;
+                        clicked(value) => {
+                            root.handle-digit(value);
+                        }
+                    }
+
+                    CircleButton {
+                        text: "5";
+                        value: 5;
+                        clicked(value) => {
+                            root.handle-digit(value);
+                        }
+                    }
+
+                    CircleButton {
+                        text: "6";
+                        value: 6;
+                        clicked(value) => {
+                            root.handle-digit(value);
+                        }
                     }
                 }
 
-                CircleButton {
-                    text: "5";
-                    value: 5;
-                    clicked(value) => {
-                        root.handle-digit(value);
-                    }
-                }
-
-                CircleButton {
-                    text: "6";
-                    value: 6;
-                    clicked(value) => {
-                        root.handle-digit(value);
-                    }
-                }
-            }
-
-            Row {
                 // Row 3: 7, 8, 9
-                CircleButton {
-                    text: "7";
-                    value: 7;
-                    clicked(value) => {
-                        root.handle-digit(value);
+                Row {
+                    CircleButton {
+                        text: "7";
+                        value: 7;
+                        clicked(value) => {
+                            root.handle-digit(value);
+                        }
+                    }
+
+                    CircleButton {
+                        text: "8";
+                        value: 8;
+                        clicked(value) => {
+                            root.handle-digit(value);
+                        }
+                    }
+
+                    CircleButton {
+                        text: "9";
+                        value: 9;
+                        clicked(value) => {
+                            root.handle-digit(value);
+                        }
                     }
                 }
 
-                CircleButton {
-                    text: "8";
-                    value: 8;
-                    clicked(value) => {
-                        root.handle-digit(value);
-                    }
-                }
-
-                CircleButton {
-                    text: "9";
-                    value: 9;
-                    clicked(value) => {
-                        root.handle-digit(value);
-                    }
-                }
-            }
-
-            Row {
                 // Row 4: Del, 0, OK
-                CircleButton {
-                    text: "⌫"; // Using Unicode backspace symbol as fallback for FontAwesome
-                    value: -1;
-                    clicked(value) => {
-                        root.handle-delete();
+                Row {
+                    CircleButton {
+                        text: "⌫"; // Using Unicode backspace symbol as fallback for FontAwesome
+                        value: -1;
+                        clicked(value) => {
+                            root.handle-digit(value);
+                        }
                     }
-                }
 
-                CircleButton {
-                    text: "0";
-                    value: 0;
-                    clicked(value) => {
-                        root.handle-digit(value);
+                    CircleButton {
+                        text: "0";
+                        value: 0;
+                        clicked(value) => {
+                            root.handle-digit(value);
+                        }
                     }
-                }
 
-                CircleButton {
-                    text: "✓"; // Using Unicode check symbol as fallback for FontAwesome
-                    value: -2;
-                    clicked(value) => {
-                        root.handle-ok();
+                    CircleButton {
+                        text: "✓"; // Using Unicode check symbol as fallback for FontAwesome
+                        value: -2;
+                        clicked(value) => {
+                            root.handle-ok();
+                        }
                     }
-                }
-            }
-        }
-        
-        // Cancel button (conditionally shown)
-        if (root.show-cancel-button): Rectangle {
-            height: 50px;
-            width: 140px;
-            border-radius: 8px;
-            background: PinPadColors.cancelButton;
-            x: (parent.width - self.width) / 2;
-            Text {
-                text: "Cancel";
-                color: PinPadColors.text;
-                font-size: 16px;
-                horizontal-alignment: center;
-                vertical-alignment: center;
-                width: 100%;
-                height: 100%;
-            }
-
-            TouchArea {
-                width: 100%;
-                height: 100%;
-                clicked => {
-                    root.handle-cancel();
                 }
             }
         }

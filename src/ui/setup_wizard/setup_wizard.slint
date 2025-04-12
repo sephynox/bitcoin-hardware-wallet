@@ -1,8 +1,10 @@
 import { SlintWordCountSelector } from "word_count_selector.slint";
 import { SlintSeedPhraseDisplay } from "seed_phrase_display.slint";
 import { SlintSeedVerification } from "seed_verification.slint";
-import { EventType } from "common.slint";
-import { ScreenType } from "common.slint";
+import { SlintPinCreation } from "pin_creation.slint";
+import { SlintLoadingScreen } from "../components/loading_screen.slint";
+import { PopupDialog } from "../components/popup_dialog.slint";
+import { EventType, ScreenType } from "common.slint";
 
 // Global handler for setup wizard events
 export global SetupWizardHandler {
@@ -21,7 +23,7 @@ export component SlintSetupWizard inherits Window {
     in-out property <int> word-count: 24;
     in-out property <[string]> words: [];
     in-out property <bool> setup-complete: false;
-    
+
     // Verification properties
     in-out property <int> current-word-index: 0;
     in-out property <[string]> verification-options: ["", "", ""];
@@ -29,22 +31,41 @@ export component SlintSetupWizard inherits Window {
     in-out property <[bool]> incorrect-words: [];
     in-out property <int> verification-selected-option: -1;
 
+    // PIN properties
+    in-out property <string> pin: "";
+
     property <string> popup-message: "";
     property <string> popup-subtext: "";
     property <bool> popup-message-is-error: false;
+    property <string> loading-screen-title: "Loading...";
+    property <string> loading-screen-message: "";
+    property <bool> loading-screen-visible: false;
 
     // Callbacks
     callback word-count-selected(int);
     callback seed-generated();
     callback seed-verified();
+    callback pin-created(string);
     callback option-selected(int);
     callback cancelled();
+    callback setup_completed();
 
     public function show-popup(message: string, subtext: string, is-error: bool) {
         root.popup-message = message;
         root.popup-subtext = subtext;
         root.popup-message-is-error = is-error;
-        popup-dialog.show();
+        popup-dialog.is-visible = true;
+    }
+
+    // Show or hide the loading screen with the specified title
+    public function show-loading-screen(title: string, message: string) {
+        root.loading-screen-title = title;
+        root.loading-screen-message = message;
+        root.loading-screen-visible = true;
+    }
+
+    public function hide-loading-screen() {
+        root.loading-screen-visible = false;
     }
 
     // State to manage which screen is shown
@@ -53,16 +74,31 @@ export component SlintSetupWizard inherits Window {
             word-selector-container.visible: true;
             seed-display-container.visible: false;
             seed-verification-container.visible: false;
+            pin-creation-container.visible: false;
         }
         seed-display when current-screen == ScreenType.SeedDisplay: {
             word-selector-container.visible: false;
             seed-display-container.visible: true;
             seed-verification-container.visible: false;
+            pin-creation-container.visible: false;
         }
         seed-verification when current-screen == ScreenType.SeedVerification: {
             word-selector-container.visible: false;
             seed-display-container.visible: false;
             seed-verification-container.visible: true;
+            pin-creation-container.visible: false;
+        }
+        pin-creation when current-screen == ScreenType.PinCreation: {
+            word-selector-container.visible: false;
+            seed-display-container.visible: false;
+            seed-verification-container.visible: false;
+            pin-creation-container.visible: true;
+        }
+        loading-screen when root.loading-screen-visible == true: {
+            loading-screen.visible: true;
+        }
+        loading-screen when root.loading-screen-visible == false: {
+            loading-screen.visible: false;
         }
     ]
 
@@ -111,6 +147,13 @@ export component SlintSetupWizard inherits Window {
                     root.current-screen = ScreenType.WordSelector;
                 }
             }
+
+            // Handle cancel button
+            cancel-pressed() => {
+                // Cancel the entire setup and go back to word selection
+                root.cancelled();
+                root.current-screen = ScreenType.WordSelector;
+            }
         }
     }
 
@@ -141,10 +184,19 @@ export component SlintSetupWizard inherits Window {
                 root.current-screen = ScreenType.SeedDisplay;
             }
 
+            // Handle cancel button
+            cancel-pressed() => {
+                // Cancel the entire setup and go back to word selection
+                root.cancelled();
+                root.current-screen = ScreenType.WordSelector;
+            }
+
             // Handle events
             event-occurred(event-type, data) => {
                 if (event-type == EventType.SeedVerified) {
                     root.seed-verified();
+                    // Move to PIN creation instead of directly to completion
+                    root.current-screen = ScreenType.PinCreation;
                 } else if (event-type == EventType.PreviousScreen) {
                     root.current-screen = ScreenType.SeedDisplay;
                 }
@@ -152,67 +204,64 @@ export component SlintSetupWizard inherits Window {
         }
     }
 
-    // Error message dialog that responds to show-message property
-    popup-dialog := PopupWindow {
-        close-policy: close-on-click;
-        width: root.width;
-        height: root.height;
-        
-        // Modal overlay
-        Rectangle {
-            width: 100%;
-            height: 100%;
-            background: #00000080; // Black with 50% opacity
-            
-            // Actual popup content
-            Rectangle {
-                x: (parent.width - self.width) / 2;
-                y: (parent.height - self.height) / 2;
-                width: 400px;
-                height: root.popup-subtext != "" ? 240px : 200px; // Adjust height based on subtext
-                background: root.popup-message-is-error ? #dd0000 : #00aa00;
-                border-radius: 8px;
-                VerticalLayout {
-                    padding: 20px;
-                    spacing: 10px;
-                    
-                    // Main message text
-                    Text {
-                        width: 100%;
-                        horizontal-alignment: center;
-                        vertical-alignment: center;
-                        text: root.popup-message;
-                        color: white;
-                        font-size: 20px;
-                        font-weight: 700;
-                    }
-                    
-                    // Optional subtext
-                    if root.popup-subtext != "": Text {
-                        width: 100%;
-                        max-height: 80px;
-                        horizontal-alignment: center;
-                        text: root.popup-subtext;
-                        wrap: word-wrap;
-                        color: white;
-                        font-size: 16px;
-                    }
-                    
-                    // Spacer
-                    Rectangle {
-                        height: 1px;
-                    }
-                    
-                    // Tap to dismiss instruction
-                    Text {
-                        width: 100%;
-                        horizontal-alignment: center;
-                        text: "Tap to dismiss";
-                        color: white;
-                        font-size: 12px;
-                    }
+    // PIN creation screen
+    pin-creation-container := Rectangle {
+        visible: false;
+        width: parent.width;
+        height: parent.height;
+        pin-creation := SlintPinCreation {
+            setup-complete: root.setup-complete;
+            pin <=> root.pin;
+
+            // Handle back button
+            back-pressed() => {
+                // Go back to seed verification screen
+                root.current-screen = ScreenType.SeedVerification;
+            }
+
+            // Handle cancel button
+            cancel-pressed() => {
+                // Cancel the entire setup and go back to word selection
+                root.cancelled();
+                root.current-screen = ScreenType.WordSelector;
+            }
+
+            // Handle events
+            event-occurred(event-type, data) => {
+                if (event-type == EventType.PinCreated) {
+                    // PIN creation successful, store the PIN
+                    root.pin = data;
+                    root.pin-created(data);
+                    // Trigger setup completed callback
+                    root.setup_completed();
+                    // Move to completion
+                    root.current-screen = ScreenType.Complete;
                 }
             }
+        }
+    }
+
+    // Loading screen popup with proper configuration
+    loading-screen := SlintLoadingScreen {
+        width: parent.width;
+        height: parent.height;
+        title: root.loading-screen-title;
+        message: root.loading-screen-message;
+        visible: root.loading-screen-visible;
+    }
+
+    // Error message dialog that responds to show-message property
+    popup-dialog := PopupDialog {
+        screen-width: parent.width;
+        screen-height: parent.height;
+        is-visible: false;
+        is-error: root.popup-message-is-error;
+        title: root.popup-message;
+        message: root.popup-subtext;
+
+        // Handle close event
+        close() => {
+            self.is-visible = false;
         }
     }
 }
