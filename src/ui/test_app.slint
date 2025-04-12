@@ -1,0 +1,15 @@
+// Test application for display testing
+import { SlintTestScreen } from "components/test_screen.slint";
+
+export component SlintTestApp {
+    // Main window properties
+    width: 480px;
+    height: 800px;
+    
+    // Test screen component
+    SlintTestScreen {
+        screen-width: parent.width;
+        screen-height: parent.height;
+        text: "TEST";
+    }
+}

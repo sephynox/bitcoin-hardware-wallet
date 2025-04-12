@@ -79,7 +79,6 @@ export component SlintPinCreation {
     function verify-pins() {
         // Update confirm-pin-length using our counting function
         confirm-pin-length = count-pin-digits(confirm-pin);
-        debug("Confirm PIN length calculated: " + confirm-pin-length);
 
         if (pin == confirm-pin) {
             // Check if PIN is valid length

@@ -224,3 +224,6 @@ impl From<&str> for BitcoinWallet {
 		}
 	}
 }
+
+unsafe impl Send for BitcoinWallet {}
+unsafe impl Sync for BitcoinWallet {}

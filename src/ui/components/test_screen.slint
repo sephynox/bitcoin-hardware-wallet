@@ -1,0 +1,30 @@
+// Simple test component with a red background and centered text
+// This can be used for testing display and rendering capabilities
+
+export component SlintTestScreen {
+    in property <string> text: "TEST";
+    in property <length> screen-width: 480px;
+    in property <length> screen-height: 800px;
+
+    in-out property <bool> is-visible: false;
+    
+    // Full-screen red background
+    Rectangle {
+        width: root.screen-width;
+        height: root.screen-height;
+        visible: root.is-visible;
+        background: #ff0000; // Bright red background
+        
+        // Centered text
+        Text {
+            text: root.text;
+            color: #ffffff; // White text
+            font-size: 48px; // Large font size
+            font-weight: 700; // Bold
+            horizontal-alignment: center;
+            vertical-alignment: center;
+            width: 100%;
+            height: 100%;
+        }
+    }
+}

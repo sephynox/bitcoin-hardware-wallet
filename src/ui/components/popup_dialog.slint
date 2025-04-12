@@ -2,7 +2,6 @@
 // This can be used for error messages, confirmations, etc.
 
 export component PopupDialog {
-    // Properties
     in-out property <string> title: "Message";
     in-out property <string> message: "";
     in-out property <bool> is-visible: false;
@@ -11,7 +10,6 @@ export component PopupDialog {
     in property <length> screen-width: 480px;
     in property <length> screen-height: 800px;
 
-    // Callbacks
     callback close();
     callback confirm();
 
