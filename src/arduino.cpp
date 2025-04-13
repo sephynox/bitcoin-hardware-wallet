@@ -3,6 +3,8 @@
 #include <SPI.h>
 #include <SD.h>
 #include <esp_task_wdt.h>
+#include <esp_spiram.h>
+#include <esp_himem.h>
 #include "stdint.h"
 #include "lcd.h"
 #include "led.h"

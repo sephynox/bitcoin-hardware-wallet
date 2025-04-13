@@ -3,9 +3,8 @@ pub mod core;
 pub mod ui;
 pub mod utils;
 
-mod drivers;
+pub mod drivers;
 
-use std::mem::MaybeUninit;
 use std::sync::{Arc, Mutex};
 use std::thread;
 
@@ -37,6 +36,9 @@ extern "C" {
 	fn esp_twdt_reset();
 }
 
+// We're not using this as a global allocator because it conflicts with esp_alloc
+// Instead, we're configuring ESP-IDF to use PSRAM for its heap in init_heap()
+
 // Define a global LCD instance using lazy_static
 lazy_static! {
 	pub static ref PSRAM_DRIVER: Arc<Mutex<drivers::psram::PSRAM>> = {
@@ -65,16 +67,36 @@ lazy_static! {
 fn init_heap() {
 	log::debug!("Initializing heap with {} bytes...", constants::HEAP_SIZE);
 
-	static mut HEAP: MaybeUninit<[u8; constants::HEAP_SIZE]> =
-		MaybeUninit::uninit();
+	// Initialize PSRAM
+	if !drivers::psram::PsramUtils::init() {
+		panic!("Failed to initialize PSRAM");
+	}
+
+	if !drivers::psram::PsramUtils::is_available() {
+		panic!("PSRAM is not available");
+	}
+
+	let psram_size = drivers::psram::PsramUtils::total_size();
+	log::debug!("PSRAM available: {}KB", psram_size / 1024);
+
+	// Use HEAP_SIZE for the PSRAM allocation
+	log::debug!("Adding {}KB of PSRAM to heap", constants::HEAP_SIZE / 1024);
 
 	unsafe {
-		#[allow(static_mut_refs)]
+		// Allocate PSRAM buffer using ps_malloc
+		let psram_ptr = drivers::psram::ps_malloc(constants::HEAP_SIZE);
+		if psram_ptr.is_null() {
+			panic!("Failed to allocate PSRAM buffer");
+		}
+
+		// Add PSRAM region to ESP-IDF heap
 		esp_alloc::HEAP.add_region(esp_alloc::HeapRegion::new(
-			HEAP.as_mut_ptr() as *mut u8,
+			psram_ptr,
 			constants::HEAP_SIZE,
-			esp_alloc::MemoryCapability::Internal.into(),
+			esp_alloc::MemoryCapability::External.into(),
 		));
+
+		log::debug!("PSRAM added to heap successfully");
 	}
 
 	log::info!("Heap initialized successfully");
@@ -83,7 +105,21 @@ fn init_heap() {
 /// Function to check memory usage and help diagnose memory issues
 pub fn check_memory_usage() {
 	// Print heap information
-	log::debug!("Heap size: {} bytes", constants::HEAP_SIZE);
+	log::debug!("Internal heap size: {} bytes", constants::HEAP_SIZE);
+
+	// Check PSRAM usage if available
+	if drivers::psram::PsramUtils::is_available() {
+		let total_psram = drivers::psram::PsramUtils::total_size();
+		let free_psram = drivers::psram::PsramUtils::available_size();
+		let used_psram = total_psram - free_psram;
+
+		log::info!(
+			"psram:: {}KB total, {}KB used, {}KB free",
+			total_psram / 1024,
+			used_psram / 1024,
+			free_psram / 1024
+		);
+	}
 
 	// Create a small array on the stack to test stack usage
 	let stack_array = [0u8; 128]; // 128 bytes on stack

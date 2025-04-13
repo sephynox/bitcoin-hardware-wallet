@@ -4,10 +4,11 @@ pub const DEBUG_MODE: bool = true;
 pub const DEBUG_MODE: bool = false;
 
 /// Size of the heap in bytes
-pub(crate) const HEAP_SIZE: usize = 128 * 1024;
-pub(crate) const UI_THREAD_STACK_SIZE: usize = 128 * 1024;
+pub(crate) const HEAP_SIZE: usize = 1024 * 1024;
+/// Stack size for the UI thread in bytes
+pub(crate) const UI_THREAD_STACK_SIZE: usize = 256 * 1024;
 
-pub(crate) const RUN_DIAGNOSTICS: bool = false;
+pub(crate) const RUN_DIAGNOSTICS: bool = true;
 
 pub(crate) const SETUP_FILE: &str = "/.setup_completed";
 pub(crate) const MNEMONIC_FILE: &str = "/.mnemonic";

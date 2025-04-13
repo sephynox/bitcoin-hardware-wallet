@@ -46,26 +46,28 @@ export component SlintFinalizeSetup {
                 horizontal-alignment: center;
             }
 
-            // Green circle with checkmark
-            Rectangle {
-                width: 120px;
-                height: 120px;
-                border-radius: 60px;
-                background: #00aa00;
+            // Container for centering the circle
+            HorizontalLayout {
+                alignment: center;
 
-                // Center in parent
-                x: (parent.width - self.width) / 2;
+                // Green circle with checkmark
+                Rectangle {
+                    width: 120px;
+                    height: 120px;
+                    border-radius: 60px;
+                    background: #00aa00;
 
-                // Checkmark using FontAwesome
-                Text {
-                    text: "✓"; // Unicode checkmark character
-                    color: white;
-                    font-size: 80px;
-                    font-weight: 700;
-                    horizontal-alignment: center;
-                    vertical-alignment: center;
-                    width: 100%;
-                    height: 100%;
+                    // Checkmark using FontAwesome
+                    Text {
+                        text: "✓"; // Unicode checkmark character
+                        color: white;
+                        font-size: 80px;
+                        font-weight: 700;
+                        horizontal-alignment: center;
+                        vertical-alignment: center;
+                        width: 100%;
+                        height: 100%;
+                    }
                 }
             }
 

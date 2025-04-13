@@ -10,11 +10,17 @@ extern "C" {
 	pub fn heap_caps_get_free_size(caps: u32) -> usize;
 	pub fn heap_caps_get_total_size(caps: u32) -> usize;
 
+	// ESP-IDF SPIRAM functions
+	pub fn esp_spiram_get_size() -> usize;
+	pub fn esp_spiram_init() -> i32;
+
 	// Arduino-style PSRAM functions
 	pub fn ps_malloc(size: usize) -> *mut u8;
-	pub fn ps_calloc(n: usize, size: usize) -> *mut u8; // Allocates and zeros memory
+	pub fn ps_calloc(n: usize, size: usize) -> *mut u8;
 	pub fn psramInit() -> bool;
 	pub fn psramFound() -> bool;
+
+	pub fn debug_println(level: u8, msg: *const u8);
 }
 
 // SPIRAM capability flag for external RAM
@@ -31,16 +37,30 @@ impl PSRAM {
 	pub fn new() -> Self {
 		// Only initialize once
 		if !PSRAM_INITIALIZED.load(Ordering::Relaxed) {
-			// Initialize PSRAM with Arduino method - simple and reliable
-			unsafe {
-				psramInit();
-			}
-
-			// Set initialization flag
-			PSRAM_INITIALIZED.store(true, Ordering::Relaxed);
+			// Initialize PSRAM
+			PSRAM::init();
 		}
 
 		PSRAM
+	}
+
+	/// Initialize PSRAM
+	pub fn init() -> bool {
+		if PSRAM_INITIALIZED.load(Ordering::Relaxed) {
+			return true;
+		}
+
+		// Initialize PSRAM using ESP-IDF API
+		// let result = unsafe { esp_spiram_init() == 0 };
+		// Initialize PSRAM using Arduino API
+		let result = unsafe { psramInit() };
+
+		if result {
+			PSRAM_INITIALIZED.store(true, Ordering::Relaxed);
+			true
+		} else {
+			false
+		}
 	}
 
 	/// Check if PSRAM is available and working
@@ -107,15 +127,13 @@ impl PSRAM {
 		log::info!("=== PSRAM TEST ===");
 
 		// Initialize PSRAM explicitly for testing
-		unsafe {
-			log::info!("Initializing PSRAM with psramInit()...");
-			let psram_init_result = psramInit();
+		log::debug!("Initializing PSRAM...");
+		let psram_init_result = PSRAM::init();
 
-			if psram_init_result {
-				log::info!("✅ psramInit() returned success");
-			} else {
-				log::warn!("⚠️ psramInit() returned failure");
-			}
+		if psram_init_result {
+			log::debug!("PSRAM initialized successfully");
+		} else {
+			log::warn!("PSRAM initialization failed");
 		}
 
 		// Check ESP-IDF reported PSRAM
@@ -123,7 +141,7 @@ impl PSRAM {
 		let esp_idf_available = self.available_size();
 
 		if esp_idf_available > 0 {
-			log::info!(
+			log::debug!(
 				"ESP-IDF reports {}KB PSRAM ({}KB available)",
 				esp_idf_total / 1024,
 				esp_idf_available / 1024
@@ -149,7 +167,7 @@ impl PSRAM {
 
 		for &size_kb in &test_sizes {
 			let size = size_kb * 1024;
-			log::info!("Testing {}KB allocation...", size_kb);
+			log::debug!("Testing {}KB allocation...", size_kb);
 
 			// Allocate buffer
 			let buffer = self.allocate(size);
@@ -158,7 +176,7 @@ impl PSRAM {
 				continue;
 			}
 
-			log::info!("✅ Successfully allocated {}KB", size_kb);
+			log::debug!("✅ Successfully allocated {}KB", size_kb);
 
 			// Test writing to the buffer
 			unsafe {
@@ -189,7 +207,7 @@ impl PSRAM {
 
 				// Free the buffer
 				self.free(buffer);
-				log::info!("Buffer freed");
+				log::debug!("Buffer freed");
 			}
 		}
 
@@ -217,12 +235,7 @@ impl<T> PsramBuffer<T> {
 		log::info!("Allocating {}KB PSRAM buffer", bytes_needed / 1024);
 
 		// Initialize PSRAM if needed
-		if !PSRAM_INITIALIZED.load(Ordering::Relaxed) {
-			unsafe {
-				psramInit();
-			}
-			PSRAM_INITIALIZED.store(true, Ordering::Relaxed);
-		}
+		PSRAM::init();
 
 		// Allocate from PSRAM using ps_calloc (already zeros memory)
 		unsafe {
@@ -268,6 +281,57 @@ impl<T> Drop for PsramBuffer<T> {
 				heap_caps_free(self.ptr as *mut u8);
 			}
 		}
+	}
+}
+
+/// Utility functions for working with PSRAM
+pub struct PsramUtils;
+
+impl PsramUtils {
+	/// Initialize PSRAM
+	pub fn init() -> bool {
+		PSRAM::init()
+	}
+
+	/// Check if PSRAM is available
+	pub fn is_available() -> bool {
+		unsafe { psramFound() }
+	}
+
+	/// Get total PSRAM size
+	pub fn total_size() -> usize {
+		// First try using the heap capabilities API
+		let size = unsafe { esp_spiram_get_size() };
+
+		// If that returns 0, use a fallback method
+		if size == 0 && Self::is_available() {
+			log::warn!("esp_spiram_get_size returned 0, using fallback");
+
+			// For ESP32-S3, we can assume 8MB if PSRAM is available
+			// This is a fallback and might not be accurate for all configurations
+			return 8 * 1024 * 1024; // 8MB
+		}
+
+		size
+	}
+
+	/// Get available PSRAM size
+	pub fn available_size() -> usize {
+		let free_size = unsafe { heap_caps_get_free_size(MALLOC_CAP_SPIRAM) };
+
+		// If that returns 0 but PSRAM is available, use a fallback
+		if free_size == 0 && Self::is_available() {
+			log::warn!("heap_caps_get_free_size returned 0, using fallback");
+
+			// This is a very rough estimate - we assume most of the PSRAM is free
+			// minus what we've allocated for the heap
+			let total = Self::total_size();
+			if total > crate::constants::HEAP_SIZE {
+				return total - crate::constants::HEAP_SIZE;
+			}
+		}
+
+		free_size
 	}
 }
 
