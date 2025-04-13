@@ -268,7 +268,6 @@ impl SetupWizardWindow {
 
 			let ui = ui_weak.upgrade().expect("Failed to upgrade UI");
 
-			log::debug!("Show loading screen..");
 			// Show loading screen during mnemonic generation
 			ui.invoke_show_loading_screen(
 				"Please wait...".into(),
@@ -297,8 +296,6 @@ impl SetupWizardWindow {
 					ui.set_words(slint::ModelRc::from(shared_words.as_slice()));
 					// Set the current screen to seed display
 					ui.set_current_screen(ScreenType::SeedDisplay);
-
-					log::debug!("Hide loading screen..");
 					// Hide loading screen
 					ui.invoke_hide_loading_screen();
 				},
@@ -557,8 +554,14 @@ impl SetupWizardWindow {
 
 			log::debug!("Seed encrypted successfully!");
 
-			// Close the window
-			SetupWizardWindow::quit();
+			// Small delay for a better experience
+			slint::Timer::single_shot(
+				std::time::Duration::from_millis(2000),
+				move || {
+					// Close the window
+					SetupWizardWindow::quit();
+				},
+			);
 		});
 
 		// Add a handler for when setup is cancelled

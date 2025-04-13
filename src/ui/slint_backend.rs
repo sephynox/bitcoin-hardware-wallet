@@ -22,11 +22,6 @@ const DISPLAY_PIXEL_COUNT: usize = DISPLAY_WIDTH * DISPLAY_HEIGHT;
 /// Touch debounce time in milliseconds
 const TOUCH_DEBOUNCE_MS: u64 = 10;
 
-/// Display refresh rate settings
-const DISPLAY_FPS_TARGET: u64 = 10; // Target frames per second
-/// Time per frame in milliseconds
-const FRAME_TIME_MS: u64 = 1000 / DISPLAY_FPS_TARGET;
-
 /// Atomic flag to signal the event loop to quit
 ///
 /// Note: This is done because `MinimalSoftwareWindow` is not Send/Sync
@@ -152,10 +147,11 @@ impl Platform for ESP32Backend {
 			drawing_buffer_slice[i] = 0; // Also initialize drawing buffer
 		}
 
+		// Get the window scale factor
+		let window_scale_factor = self.window.scale_factor();
+		// Lock LCD and touch screen
 		let lcd_guard = LCD.lock().unwrap();
 		let touch_guard = TOUCH.lock().unwrap();
-		// Track time since last frame
-		let mut time_since_last_frame: u64 = 0;
 		// Track time since last touch event
 		let mut last_touch_time: u64 = 0;
 
@@ -185,7 +181,7 @@ impl Platform for ESP32Backend {
 				if touch_guard.touched(&mut x, &mut y) {
 					// Convert touch coordinates to Slint position
 					let position = slint::PhysicalPosition::new(x as _, y as _)
-						.to_logical(self.window.scale_factor());
+						.to_logical(window_scale_factor);
 
 					// Get current time for debouncing
 					let current_time = unsafe { millis() as u64 };
@@ -225,16 +221,6 @@ impl Platform for ESP32Backend {
 
 				last_touch_time = current_time;
 			}
-
-			time_since_last_frame += 1;
-			if time_since_last_frame < FRAME_TIME_MS {
-				unsafe {
-					esp_idf_sys::vTaskDelay(1);
-				}
-				continue;
-			}
-
-			time_since_last_frame = 0;
 
 			self.window.draw_if_needed(|renderer| {
 				let regions = renderer.render(frame_buffer, DISPLAY_WIDTH);
@@ -339,10 +325,6 @@ impl Platform for ESP32Backend {
 					}
 				});
 			});
-
-			unsafe {
-				esp_idf_sys::vTaskDelay(1);
-			}
 		}
 	}
 }
