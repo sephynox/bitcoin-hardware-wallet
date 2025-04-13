@@ -1,7 +1,10 @@
 use std::rc::Rc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
-use slint::platform::software_renderer::{MinimalSoftwareWindow, Rgb565Pixel};
+use slint::platform::software_renderer::{
+	MinimalSoftwareWindow, RepaintBufferType, Rgb565Pixel,
+};
 use slint::platform::{Platform, PlatformError, WindowEvent};
 
 use crate::drivers::psram::PsramBuffer;
@@ -17,8 +20,13 @@ const DISPLAY_HEIGHT: usize = 800;
 const DISPLAY_PIXEL_COUNT: usize = DISPLAY_WIDTH * DISPLAY_HEIGHT;
 
 // Display refresh rate settings
-const DISPLAY_FPS_TARGET: u32 = 10; // Target frames per second
-const FRAME_TIME_MS: u32 = 1000 / DISPLAY_FPS_TARGET; // Time per frame in milliseconds
+// const DISPLAY_FPS_TARGET: u32 = 10; // Target frames per second
+// const FRAME_TIME_MS: u32 = 1000 / DISPLAY_FPS_TARGET; // Time per frame in milliseconds
+
+/// Atomic flag to signal the event loop to quit
+///
+/// Note: This is done because `MinimalSoftwareWindow` is not Send/Sync
+static SHOULD_QUIT: AtomicBool = AtomicBool::new(false);
 
 /// A simple backend adapter for Slint to work with our ESP32 display
 /// Complete rewrite to match the working ESP32 example
@@ -37,18 +45,28 @@ impl ESP32Backend {
 
 		log::debug!("LCD dimensions: {}x{}", width, height);
 
-		// Create the window directly, following the ESP32 example approach
-		let window = MinimalSoftwareWindow::new(Default::default());
+		// Create the window with a reused buffer
+		let window =
+			MinimalSoftwareWindow::new(RepaintBufferType::ReusedBuffer);
+
+		// Set the window size to match the LCD
 		window.set_size(slint::PhysicalSize::new(width, height));
+
 		log::debug!("Created window with dimensions: {}x{}", width, height);
 
 		// Get current time in milliseconds from the ESP32
 		let current_time = unsafe { millis() as u64 };
 
 		Self {
-			window: window,
+			window,
 			start_time_ms: current_time,
 		}
+	}
+
+	/// Signal the event loop to quit
+	pub fn signal_quit_event_loop() {
+		log::debug!("Received exit signal, setting quit flag");
+		SHOULD_QUIT.store(true, Ordering::Relaxed);
 	}
 }
 
@@ -125,24 +143,20 @@ impl Platform for ESP32Backend {
 		// Clear the screen to black
 		lcd_guard.fill_screen(0x0000);
 
-		// For frame timing - single variable for both animations and drawing
-		let mut last_frame_time = unsafe { millis() };
-
 		// Main event loop - infinite loop matching the ESP32 example
 		loop {
+			if SHOULD_QUIT.load(Ordering::Relaxed) {
+				// Reset the flag
+				SHOULD_QUIT.store(false, Ordering::Relaxed);
+				return Ok(());
+			}
+
 			// Process touch events every loop iteration
 			let mut x = 0;
 			let mut y = 0;
 
-			// OPTIMIZATION: Add frame throttling using configured FPS target
-			let current_time = unsafe { millis() };
-			let time_since_last_frame =
-				current_time.wrapping_sub(last_frame_time);
-
-			if time_since_last_frame >= FRAME_TIME_MS {
-				// Update Slint animations at the target frame rate
-				slint::platform::update_timers_and_animations();
-			}
+			// Update Slint animations at the target frame rate
+			slint::platform::update_timers_and_animations();
 
 			if touch_guard.touched(&mut x, &mut y) {
 				// Convert touch coordinates to Slint position
@@ -175,45 +189,113 @@ impl Platform for ESP32Backend {
 				touch_down = false;
 			}
 
-			// Throttle drawing to the target FPS
-			if time_since_last_frame >= FRAME_TIME_MS {
-				// Draw the scene if needed with MAXIMUM speed
-				self.window.draw_if_needed(|renderer| {
-					// Render the scene directly to framebuffer
-					let regions = renderer.render(framebuffer, DISPLAY_WIDTH);
+			self.window.draw_if_needed(|renderer| {
+				let start_time = unsafe { esp_idf_sys::esp_timer_get_time() };
 
-					// If there's any content to draw (regions > 0), proceed with full-screen drawing
-					if regions.iter().count() > 0 {
-						for i in (0..DISPLAY_PIXEL_COUNT).step_by(4) {
-							// Handle remaining pixels at the end (in case PIXEL_COUNT isn't divisible by 4)
-							let end = (i + 4).min(DISPLAY_PIXEL_COUNT);
+				let regions = renderer.render(framebuffer, DISPLAY_WIDTH);
+				let region_count = regions.iter().count();
+				log::debug!("Dirty regions: {}", region_count);
 
-							// Process each pixel in this block
-							for j in i..end {
-								let rgb565 = framebuffer[j].0;
-								drawing_buffer_slice[j] =
-									((rgb565 & 0xff) << 8)
-										| ((rgb565 & 0xff00) >> 8);
-							}
-						}
+				if region_count == 0 {
+					log::debug!("No regions: skipping draw");
+					return;
+				}
 
-						// Protect display drawing with transaction
-						crate::drivers::lcd::TFT::draw_transaction(|| {
-							// Draw the ENTIRE screen at once with a single operation
-							lcd_guard.draw_rgb_bitmap(
-								0,
-								0,
-								&drawing_buffer_slice,
-								DISPLAY_WIDTH as i16,
-								DISPLAY_HEIGHT as i16,
-							);
-						});
+				// Merge regions to reduce fragmentation
+				let mut merged_x = i16::MAX;
+				let mut merged_y = i16::MAX;
+				let mut merged_x_end = i16::MIN;
+				let mut merged_y_end = i16::MIN;
+
+				for region in regions.iter() {
+					let (pos, size) = region;
+					let x = pos.x as i16;
+					let y = pos.y as i16;
+					let width = size.width as i16;
+					let height = size.height as i16;
+
+					if width <= 0 || height <= 0 || x < 0 || y < 0 {
+						continue;
 					}
-				});
+					merged_x = merged_x.min(x);
+					merged_y = merged_y.min(y);
+					merged_x_end = merged_x_end.max(x + width);
+					merged_y_end = merged_y_end.max(y + height);
+				}
 
-				// Update last frame time
-				last_frame_time = current_time;
-			}
+				let merged_width = merged_x_end - merged_x;
+				let merged_height = merged_y_end - merged_y;
+				let x = merged_x.max(0);
+				let y = merged_y.max(0);
+				let width = (x + merged_width).min(DISPLAY_WIDTH as i16) - x;
+				let height = (y + merged_height).min(DISPLAY_HEIGHT as i16) - y;
+
+				if width <= 0 || height <= 0 {
+					return;
+				}
+
+				// Create a temporary buffer for the region we're updating
+				let region_size = (width as usize) * (height as usize);
+				log::debug!(
+					"Region size: {} pixels ({}x{})",
+					region_size,
+					width,
+					height
+				);
+
+				// Allocate a temporary buffer for the region
+				let mut region_buffer = vec![0u16; region_size];
+				// Copy and byte-swap only the pixels in the region
+				let copy_start = unsafe { esp_idf_sys::esp_timer_get_time() };
+
+				for row in 0..height as usize {
+					for col in 0..width as usize {
+						let src_idx = (y as usize + row) * DISPLAY_WIDTH
+							+ (x as usize + col);
+						let dst_idx = row * width as usize + col;
+
+						if src_idx < framebuffer.len()
+							&& dst_idx < region_buffer.len()
+						{
+							let rgb565 = framebuffer[src_idx].0;
+							region_buffer[dst_idx] = ((rgb565 & 0xff) << 8)
+								| ((rgb565 & 0xff00) >> 8);
+						}
+					}
+				}
+
+				let copy_time =
+					unsafe { esp_idf_sys::esp_timer_get_time() } - copy_start;
+
+				let spi_start = unsafe { esp_idf_sys::esp_timer_get_time() };
+				crate::drivers::lcd::TFT::draw_transaction(|| {
+					log::debug!(
+						"Drawing: x={}, y={}, w={}, h={}, pixels={}",
+						x,
+						y,
+						width,
+						height,
+						region_size
+					);
+
+					// Draw the region buffer directly
+					lcd_guard.draw_rgb_bitmap(
+						x,
+						y,
+						&region_buffer,
+						width,
+						height,
+					);
+				});
+				let spi_time =
+					unsafe { esp_idf_sys::esp_timer_get_time() } - spi_start;
+
+				log::debug!("Copy: {}µs, SPI: {}µs", copy_time, spi_time);
+				log::debug!(
+					"Frame time: {}µs",
+					unsafe { esp_idf_sys::esp_timer_get_time() } - start_time
+				);
+			});
 		}
 	}
 }

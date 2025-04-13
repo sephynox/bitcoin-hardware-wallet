@@ -233,7 +233,11 @@ void tft_draw_rgb_bitmap(int16_t x, int16_t y, const uint16_t *bitmap, int16_t w
     }
 
     // Draw the bitmap
-    lcd.pushImage(x, y, w, h, bitmap);
+    lcd.beginTransaction();
+    lcd.setAddrWindow(x, y, w, h);
+    lcd.pushImageDMA(x, y, w, h, bitmap);
+    lcd.waitDMA();
+    lcd.endTransaction();
 }
 
 // Draw transaction function that takes a callback function

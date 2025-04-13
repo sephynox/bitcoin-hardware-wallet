@@ -11,6 +11,7 @@ use slint::{ComponentHandle, SharedString};
 use crate::core::btc::wallet::BitcoinWallet;
 use crate::core::utils::mnemonic;
 use crate::core::Wallet;
+use crate::ui::slint_backend::ESP32Backend;
 use crate::ui::{ScreenType, SlintSetupWizard};
 
 /// Enum for word count options
@@ -61,6 +62,7 @@ struct SetupState {
 	correct_option_idx: Option<usize>,
 	is_verified: Option<bool>,
 	wallet: Option<BitcoinWallet>,
+	encrypted_seed: Option<String>,
 	pin: Option<String>,
 }
 
@@ -190,6 +192,10 @@ impl SetupState {
 
 	/// Check if a verification is complete (all words verified correctly)
 	fn is_verification_complete(&self) -> bool {
+		if super::constants::SKIP_VERIFICATION {
+			return true;
+		}
+
 		if let Some(verification) = &self.word_verification {
 			// Check if all words have been verified correctly
 			let all_verified = verification
@@ -218,6 +224,7 @@ impl Default for SetupState {
 		Self {
 			word_count: None,
 			wallet: None,
+			encrypted_seed: None,
 			mnemonic: None,
 			mnemonic_string: None,
 			word_verification: None,
@@ -239,6 +246,14 @@ impl SetupWizardWindow {
 		Self {
 			state: Arc::new(Mutex::new(SetupState::default())),
 		}
+	}
+
+	/// Quit the event loop
+	pub fn quit() {
+		log::debug!("Closing window...");
+
+		// Signal the event loop to quit
+		ESP32Backend::signal_quit_event_loop();
 	}
 
 	pub fn run(&mut self) -> SetupResult {
@@ -526,38 +541,54 @@ impl SetupWizardWindow {
 			ui.set_current_screen(ScreenType::WordSelector);
 		});
 
-		// Create a result channel to communicate the final result
-		let (sender, receiver) = std::sync::mpsc::channel::<SetupResult>();
-
 		// Add a handler for when setup is completed
-		let sender_clone = sender.clone();
 		let state_ptr = Arc::clone(&self.state);
 		ui.on_setup_completed(move || {
+			log::info!("Setup completed successfully");
+			log::debug!("Encrypting seed with PIN...");
+
 			let mut mutex_guard = state_ptr.lock().expect("Failed to lock");
 			let wallet = mutex_guard.wallet.take().expect("Wallet not set");
 			let pin = mutex_guard.pin.take().expect("PIN not set");
 			let encrypted_seed = wallet.encrypt(pin.as_str());
 
-			// Send the completed result
-			let _ = sender_clone.send(SetupResult::Complete(encrypted_seed));
+			// Save encrypted seed to state
+			mutex_guard.encrypted_seed = Some(encrypted_seed.clone());
+
+			log::debug!("Seed encrypted successfully!");
+
+			// Close the window
+			SetupWizardWindow::quit();
 		});
 
 		// Add a handler for when setup is cancelled
-		let sender_clone = sender.clone();
+		let state_ptr = Arc::clone(&self.state);
 		ui.on_cancelled(move || {
-			// Send the cancelled result
-			let _ = sender_clone.send(SetupResult::Cancelled);
+			// Reset and return to word selection screen
+			log::info!("Setup cancelled by user");
+
+			let mut mutex_guard = state_ptr.lock().expect("Failed to lock");
+
+			// Reset the state completely
+			mutex_guard.reset();
+
+			drop(mutex_guard);
+
+			SetupWizardWindow::quit();
 		});
 
-		// Run the UI (this will block until the UI is closed)
-		match ui.run() {
-			Ok(_) => {
-				// Try to get the result from the channel
-				receiver.try_recv().expect("Failed to receive result")
-			}
-			Err(e) => {
-				panic!("Error running UI: {:?}", e);
-			}
+		// Show the UI
+		ui.run().expect("Failed to run Setup Wizard UI");
+
+		let mut mutex_guard = self.state.lock().expect("Failed to lock");
+		let encrypted_seed = mutex_guard.encrypted_seed.take();
+
+		if let Some(encrypted_seed) = encrypted_seed {
+			log::info!("Setup complete, returning encrypted seed");
+			SetupResult::Complete(encrypted_seed)
+		} else {
+			log::info!("Setup cancelled, returning cancelled result");
+			SetupResult::Cancelled
 		}
 	}
 

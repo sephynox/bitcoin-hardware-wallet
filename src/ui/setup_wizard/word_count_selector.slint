@@ -7,138 +7,135 @@ export component SlintWordCountSelector {
     // Event handling
     callback event-occurred(EventType, string);
 
-    Rectangle {
-        width: 480px;
-        height: 800px;
-        background: #1a1a1a;
+    width: 480px;
+    height: 800px;
 
-        VerticalLayout {
-            padding: 16px;
-            spacing: 0px; // Remove spacing to have more control over positioning
+    VerticalLayout {
+        padding: 16px;
+        spacing: 0px;
 
-            // Title section
+        // Title section
+        Rectangle {
+            height: 150px;
+
+            // Title
+            Text {
+                text: "Select Word Count";
+                color: white;
+                font-size: 24px;
+                font-weight: 700;
+                x: parent.width / 2 - self.width / 2;
+                y: 20px;
+            }
+
+            // Subtitle
+            Text {
+                text: "Choose the number of words for your seed phrase.";
+                color: white;
+                font-size: 16px;
+                x: parent.width / 2 - self.width / 2;
+                y: 60px;
+            }
+        }
+
+            // Spacer to push buttons down
+        Rectangle {
+            height: 100px;
+        }
+
+        // 24-Words Button Container
+        HorizontalLayout {
+            height: 100px;
+            padding: 10px;
+            alignment: center; // Center horizontally
+
             Rectangle {
-                height: 150px;
+                width: 400px; // Fixed width
+                height: 80px;
+                border-radius: 8px;
+                background: #007bff;
 
-                // Title
                 Text {
-                    text: "Select Word Count";
-                    color: white;
-                    font-size: 24px;
-                    font-weight: 700;
-                    x: parent.width / 2 - self.width / 2;
-                    y: 20px;
-                }
-
-                // Subtitle
-                Text {
-                    text: "Choose the number of words for your seed phrase.";
+                    text: "24 Words";
                     color: white;
                     font-size: 16px;
                     x: parent.width / 2 - self.width / 2;
-                    y: 60px;
+                    y: parent.height / 2 - self.height / 2;
                 }
-            }
 
-            // Spacer to push buttons down
-            Rectangle {
-                height: 100px;
-            }
-
-            // 24-Words Button Container
-            HorizontalLayout {
-                height: 100px;
-                padding: 10px;
-                alignment: center; // Center horizontally
-
-                Rectangle {
-                    width: 400px; // Fixed width
-                    height: 80px;
-                    border-radius: 8px;
-                    background: #007bff;
-
-                    Text {
-                        text: "24 Words (More Secure)";
-                        color: white;
-                        font-size: 16px;
-                        x: parent.width / 2 - self.width / 2;
-                        y: parent.height / 2 - self.height / 2;
-                    }
-
-                    TouchArea {
-                        clicked => {
-                            root.event-occurred(EventType.WordCountSelected, "24");
+                TouchArea {
+                    clicked => {
+                        root.event-occurred(EventType.WordCountSelected, "24");
                             // Event is handled by the parent component
                         }
-                    }
                 }
             }
+        }
 
-            // Spacer between buttons
-            Rectangle {
-                height: 20px;
-            }
+        // Spacer between buttons
+        Rectangle {
+            height: 20px;
+        }
 
-            // 12-Words Button Container
-            HorizontalLayout {
-                height: 100px;
-                padding: 10px;
-                alignment: center; // Center horizontally
+        // 12-Words Button Container
+        HorizontalLayout {
+            height: 100px;
+            padding: 10px;
+            alignment: center; // Center horizontally
 
                 Rectangle {
-                    width: 400px; // Fixed width
+                width: 400px; // Fixed width
                     height: 80px;
-                    border-radius: 8px;
-                    background: #333333;
+                border-radius: 8px;
+                background: #333333;
 
-                    Text {
-                        text: "12 Words (Standard)";
-                        color: white;
-                        font-size: 16px;
-                        x: parent.width / 2 - self.width / 2;
-                        y: parent.height / 2 - self.height / 2;
-                    }
+                Text {
+                    text: "12 Words";
+                    color: white;
+                    font-size: 16px;
+                    x: parent.width / 2 - self.width / 2;
+                    y: parent.height / 2 - self.height / 2;
+                }
 
-                    TouchArea {
-                        clicked => {
-                            root.event-occurred(EventType.WordCountSelected, "12");
+                TouchArea {
+                    clicked => {
+                        root.event-occurred(EventType.WordCountSelected, "12");
                             // Event is handled by the parent component
                         }
-                    }
                 }
             }
+        }
 
-            // Spacer before cancel button
-            Rectangle {
-                height: 40px;
-            }
+        // Spacer before cancel button
+        Rectangle {
+            height: 40px;
+        }
 
             // Cancel Button Container (only shown if setup is complete)
-            if root.setup-complete: HorizontalLayout {
-                height: 100px;
-                padding: 10px;
-                alignment: center; // Center horizontally
+        if root.setup-complete: HorizontalLayout {
+            height: 100px;
+            padding: 10px;
+            alignment: center; // Center horizontally
 
-                Rectangle {
-                    width: 300px; // Fixed width
-                    height: 80px;
-                    border-radius: 8px;
-                    background: #dc3545;
+            Rectangle {
+                width: 300px; // Fixed width
+                height: 80px;
+                border-radius: 8px;
+                background: #dc3545;
 
-                    Text {
-                        text: "Cancel";
-                        color: white;
-                        font-size: 16px;
-                        x: parent.width / 2 - self.width / 2;
-                        y: parent.height / 2 - self.height / 2;
-                    }
+                Text {
+                    text: "Cancel";
+                    color: white;
+                    font-size: 16px;
+                    x: parent.width / 2 - self.width / 2;
+                    y: parent.height / 2 - self.height / 2;
+                }
 
-                    TouchArea {
-                        clicked => {
-                            root.event-occurred(EventType.Cancelled, "");
+                TouchArea {
+                    clicked => {
+                        root.event-occurred(EventType.Cancelled, "");
                             // Event is handled by the parent component
                         }
-                    }
                 }
             }
         }

@@ -7,12 +7,6 @@ import { SlintLoadingScreen } from "../components/loading_screen.slint";
 import { PopupDialog } from "../components/popup_dialog.slint";
 import { EventType, ScreenType } from "common.slint";
 
-// Global handler for setup wizard events
-export global SetupWizardHandler {
-    // Event callback
-    callback event_occurred(/* event_type */ int, /* data */ string);
-}
-
 // Main setup wizard component that orchestrates all screens
 export component SlintSetupWizard inherits Window {
     width: 480px;

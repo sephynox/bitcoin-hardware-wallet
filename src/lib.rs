@@ -329,9 +329,12 @@ pub extern "C" fn system_loop() -> i32 {
 						crate::ui::setup_wizard::SetupResult::Complete(
 							encrypted_seed,
 						) => {
+							log::debug!("Setup Wizard completed successfully");
+							log::debug!("Saving encrypted seed to file...");
+
 							// Store the encrypted seed to file
 							if let Err(e) = drivers::sd_card::SDCard::write_file(
-								crate::constants::MNEMONIC_FILE,
+								crate::constants::ENCRYPTED_SEED_FILE,
 								encrypted_seed.as_bytes(),
 							) {
 								log::error!("Failed to write encrypted seed to file: {}", e);

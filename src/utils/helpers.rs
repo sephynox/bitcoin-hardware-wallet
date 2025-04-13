@@ -10,7 +10,7 @@ pub fn reset_device() -> Result<(), String> {
 	}
 
 	// Delete the .mnemonic file
-	if let Err(e) = SDCard::delete_file(crate::constants::MNEMONIC_FILE) {
+	if let Err(e) = SDCard::delete_file(crate::constants::ENCRYPTED_SEED_FILE) {
 		return Err(e);
 	} else {
 		log::info!("Deleted encrypted key file.");

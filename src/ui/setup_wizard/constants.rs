@@ -12,4 +12,4 @@ pub const COLOR_ERROR: u16 = RED;
 pub const COLOR_TITLE: u16 = WHITE;
 
 /// Skip the seed phrase verification step during wallet setup
-pub const SKIP_VERIFICATION: bool = false;
+pub const SKIP_VERIFICATION: bool = true;

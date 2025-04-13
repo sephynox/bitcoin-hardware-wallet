@@ -9,397 +9,394 @@ export component SlintSeedPhraseDisplay {
     callback event-occurred(EventType, string);
     callback cancel-pressed();
 
-    Rectangle {
-        width: 480px;
-        height: 800px;
-        background: #1a1a1a;
+    width: 480px;
+    height: 800px;
 
-        VerticalLayout {
-            padding: 16px;
-            spacing: 12px;
+    VerticalLayout {
+        padding: 16px;
+        spacing: 12px;
 
-            // Title section
+        // Title section
+        Rectangle {
+            height: 120px;
+
+            // Title
+            Text {
+                text: "Your Seed Phrase";
+                color: white;
+                font-size: 24px;
+                font-weight: 700;
+                x: parent.width / 2 - self.width / 2;
+                y: 20px;
+            }
+
+            // Subtitle
+            Text {
+                text: "Write down these words in order and keep them safe.";
+                color: white;
+                font-size: 16px;
+                x: parent.width / 2 - self.width / 2;
+                y: 60px;
+            }
+        }
+
+        // Seed phrase display
+        if root.word-count == 24: Rectangle {
+            height: 480px;
+
+            // Left column (words 1-12)
             Rectangle {
-                height: 120px;
+                x: 0;
+                y: 0;
+                width: parent.width / 2;
+                height: parent.height;
 
-                // Title
-                Text {
-                    text: "Your Seed Phrase";
-                    color: white;
-                    font-size: 24px;
-                    font-weight: 700;
-                    x: parent.width / 2 - self.width / 2;
-                    y: 20px;
-                }
-
-                // Subtitle
-                Text {
-                    text: "Write down these words in order and keep them safe.";
+                // Display words 1-12 individually to reduce memory usage
+                if (root.words.length > 0): Text {
+                    text: "1. " + root.words[0];
                     color: white;
                     font-size: 16px;
-                    x: parent.width / 2 - self.width / 2;
+                    x: 20px;
+                    y: 20px;
+                }
+                if (root.words.length > 1): Text {
+                    text: "2. " + root.words[1];
+                    color: white;
+                    font-size: 16px;
+                    x: 20px;
                     y: 60px;
                 }
-            }
-
-            // Seed phrase display
-            if root.word-count == 24: Rectangle {
-                height: 480px;
-
-                // Left column (words 1-12)
-                Rectangle {
-                    x: 0;
-                    y: 0;
-                    width: parent.width / 2;
-                    height: parent.height;
-
-                    // Display words 1-12 individually to reduce memory usage
-                    if (root.words.length > 0): Text {
-                        text: "1. " + root.words[0];
-                        color: white;
-                        font-size: 16px;
-                        x: 20px;
-                        y: 20px;
-                    }
-                    if (root.words.length > 1): Text {
-                        text: "2. " + root.words[1];
-                        color: white;
-                        font-size: 16px;
-                        x: 20px;
-                        y: 60px;
-                    }
-                    if (root.words.length > 2): Text {
-                        text: "3. " + root.words[2];
-                        color: white;
-                        font-size: 16px;
-                        x: 20px;
-                        y: 100px;
-                    }
-                    if (root.words.length > 3): Text {
-                        text: "4. " + root.words[3];
-                        color: white;
-                        font-size: 16px;
-                        x: 20px;
-                        y: 140px;
-                    }
-                    if (root.words.length > 4): Text {
-                        text: "5. " + root.words[4];
-                        color: white;
-                        font-size: 16px;
-                        x: 20px;
-                        y: 180px;
-                    }
-                    if (root.words.length > 5): Text {
-                        text: "6. " + root.words[5];
-                        color: white;
-                        font-size: 16px;
-                        x: 20px;
-                        y: 220px;
-                    }
-                    if (root.words.length > 6): Text {
-                        text: "7. " + root.words[6];
-                        color: white;
-                        font-size: 16px;
-                        x: 20px;
-                        y: 260px;
-                    }
-                    if (root.words.length > 7): Text {
-                        text: "8. " + root.words[7];
-                        color: white;
-                        font-size: 16px;
-                        x: 20px;
-                        y: 300px;
-                    }
-                    if (root.words.length > 8): Text {
-                        text: "9. " + root.words[8];
-                        color: white;
-                        font-size: 16px;
-                        x: 20px;
-                        y: 340px;
-                    }
-                    if (root.words.length > 9): Text {
-                        text: "10. " + root.words[9];
-                        color: white;
-                        font-size: 16px;
-                        x: 20px;
-                        y: 380px;
-                    }
-                    if (root.words.length > 10): Text {
-                        text: "11. " + root.words[10];
-                        color: white;
-                        font-size: 16px;
-                        x: 20px;
-                        y: 420px;
-                    }
-                    if (root.words.length > 11): Text {
-                        text: "12. " + root.words[11];
-                        color: white;
-                        font-size: 16px;
-                        x: 20px;
-                        y: 460px;
-                    }
+                if (root.words.length > 2): Text {
+                    text: "3. " + root.words[2];
+                    color: white;
+                    font-size: 16px;
+                    x: 20px;
+                    y: 100px;
                 }
-
-                // Right column (words 13-24)
-                Rectangle {
-                    x: parent.width / 2;
-                    y: 0;
-                    width: parent.width / 2;
-                    height: parent.height;
-
-                    // Display words 13-24 individually to reduce memory usage
-                    if (root.words.length > 12): Text {
-                        text: "13. " + root.words[12];
-                        color: white;
-                        font-size: 16px;
-                        x: 20px;
-                        y: 20px;
-                    }
-                    if (root.words.length > 13): Text {
-                        text: "14. " + root.words[13];
-                        color: white;
-                        font-size: 16px;
-                        x: 20px;
-                        y: 60px;
-                    }
-                    if (root.words.length > 14): Text {
-                        text: "15. " + root.words[14];
-                        color: white;
-                        font-size: 16px;
-                        x: 20px;
-                        y: 100px;
-                    }
-                    if (root.words.length > 15): Text {
-                        text: "16. " + root.words[15];
-                        color: white;
-                        font-size: 16px;
-                        x: 20px;
-                        y: 140px;
-                    }
-                    if (root.words.length > 16): Text {
-                        text: "17. " + root.words[16];
-                        color: white;
-                        font-size: 16px;
-                        x: 20px;
-                        y: 180px;
-                    }
-                    if (root.words.length > 17): Text {
-                        text: "18. " + root.words[17];
-                        color: white;
-                        font-size: 16px;
-                        x: 20px;
-                        y: 220px;
-                    }
-                    if (root.words.length > 18): Text {
-                        text: "19. " + root.words[18];
-                        color: white;
-                        font-size: 16px;
-                        x: 20px;
-                        y: 260px;
-                    }
-                    if (root.words.length > 19): Text {
-                        text: "20. " + root.words[19];
-                        color: white;
-                        font-size: 16px;
-                        x: 20px;
-                        y: 300px;
-                    }
-                    if (root.words.length > 20): Text {
-                        text: "21. " + root.words[20];
-                        color: white;
-                        font-size: 16px;
-                        x: 20px;
-                        y: 340px;
-                    }
-                    if (root.words.length > 21): Text {
-                        text: "22. " + root.words[21];
-                        color: white;
-                        font-size: 16px;
-                        x: 20px;
-                        y: 380px;
-                    }
-                    if (root.words.length > 22): Text {
-                        text: "23. " + root.words[22];
-                        color: white;
-                        font-size: 16px;
-                        x: 20px;
-                        y: 420px;
-                    }
-                    if (root.words.length > 23): Text {
-                        text: "24. " + root.words[23];
-                        color: white;
-                        font-size: 16px;
-                        x: 20px;
-                        y: 460px;
-                    }
+                if (root.words.length > 3): Text {
+                    text: "4. " + root.words[3];
+                    color: white;
+                    font-size: 16px;
+                    x: 20px;
+                    y: 140px;
+                }
+                if (root.words.length > 4): Text {
+                    text: "5. " + root.words[4];
+                    color: white;
+                    font-size: 16px;
+                    x: 20px;
+                    y: 180px;
+                }
+                if (root.words.length > 5): Text {
+                    text: "6. " + root.words[5];
+                    color: white;
+                    font-size: 16px;
+                    x: 20px;
+                    y: 220px;
+                }
+                if (root.words.length > 6): Text {
+                    text: "7. " + root.words[6];
+                    color: white;
+                    font-size: 16px;
+                    x: 20px;
+                    y: 260px;
+                }
+                if (root.words.length > 7): Text {
+                    text: "8. " + root.words[7];
+                    color: white;
+                    font-size: 16px;
+                    x: 20px;
+                    y: 300px;
+                }
+                if (root.words.length > 8): Text {
+                    text: "9. " + root.words[8];
+                    color: white;
+                    font-size: 16px;
+                    x: 20px;
+                    y: 340px;
+                }
+                if (root.words.length > 9): Text {
+                    text: "10. " + root.words[9];
+                    color: white;
+                    font-size: 16px;
+                    x: 20px;
+                    y: 380px;
+                }
+                if (root.words.length > 10): Text {
+                    text: "11. " + root.words[10];
+                    color: white;
+                    font-size: 16px;
+                    x: 20px;
+                    y: 420px;
+                }
+                if (root.words.length > 11): Text {
+                    text: "12. " + root.words[11];
+                    color: white;
+                    font-size: 16px;
+                    x: 20px;
+                    y: 460px;
                 }
             }
 
-            // 12-word layout
-            if root.word-count == 12: Rectangle {
-                height: 480px;
-
-                // Left column (words 1-6)
-                Rectangle {
-                    x: 0;
-                    y: 0;
-                    width: parent.width / 2;
-                    height: parent.height;
-
-                    // Display words 1-6 individually to reduce memory usage
-                    if (root.words.length > 0): Text {
-                        text: "1. " + root.words[0];
-                        color: white;
-                        font-size: 16px;
-                        x: 20px;
-                        y: 40px;
-                    }
-                    if (root.words.length > 1): Text {
-                        text: "2. " + root.words[1];
-                        color: white;
-                        font-size: 16px;
-                        x: 20px;
-                        y: 100px;
-                    }
-                    if (root.words.length > 2): Text {
-                        text: "3. " + root.words[2];
-                        color: white;
-                        font-size: 16px;
-                        x: 20px;
-                        y: 160px;
-                    }
-                    if (root.words.length > 3): Text {
-                        text: "4. " + root.words[3];
-                        color: white;
-                        font-size: 16px;
-                        x: 20px;
-                        y: 220px;
-                    }
-                    if (root.words.length > 4): Text {
-                        text: "5. " + root.words[4];
-                        color: white;
-                        font-size: 16px;
-                        x: 20px;
-                        y: 280px;
-                    }
-                    if (root.words.length > 5): Text {
-                        text: "6. " + root.words[5];
-                        color: white;
-                        font-size: 16px;
-                        x: 20px;
-                        y: 340px;
-                    }
-                }
-
-                // Right column (words 7-12)
-                Rectangle {
-                    x: parent.width / 2;
-                    y: 0;
-                    width: parent.width / 2;
-                    height: parent.height;
-
-                    // Display words 7-12 individually to reduce memory usage
-                    if (root.words.length > 6): Text {
-                        text: "7. " + root.words[6];
-                        color: white;
-                        font-size: 16px;
-                        x: 20px;
-                        y: 40px;
-                    }
-                    if (root.words.length > 7): Text {
-                        text: "8. " + root.words[7];
-                        color: white;
-                        font-size: 16px;
-                        x: 20px;
-                        y: 100px;
-                    }
-                    if (root.words.length > 8): Text {
-                        text: "9. " + root.words[8];
-                        color: white;
-                        font-size: 16px;
-                        x: 20px;
-                        y: 160px;
-                    }
-                    if (root.words.length > 9): Text {
-                        text: "10. " + root.words[9];
-                        color: white;
-                        font-size: 16px;
-                        x: 20px;
-                        y: 220px;
-                    }
-                    if (root.words.length > 10): Text {
-                        text: "11. " + root.words[10];
-                        color: white;
-                        font-size: 16px;
-                        x: 20px;
-                        y: 280px;
-                    }
-                    if (root.words.length > 11): Text {
-                        text: "12. " + root.words[11];
-                        color: white;
-                        font-size: 16px;
-                        x: 20px;
-                        y: 340px;
-                    }
-                }
-            }
-
-            // Spacer to push buttons down
+            // Right column (words 13-24)
             Rectangle {
-                height: 40px; // Add space to push buttons down
+                x: parent.width / 2;
+                y: 0;
+                width: parent.width / 2;
+                height: parent.height;
+
+                // Display words 13-24 individually to reduce memory usage
+                if (root.words.length > 12): Text {
+                    text: "13. " + root.words[12];
+                    color: white;
+                    font-size: 16px;
+                    x: 20px;
+                    y: 20px;
+                }
+                if (root.words.length > 13): Text {
+                    text: "14. " + root.words[13];
+                    color: white;
+                    font-size: 16px;
+                    x: 20px;
+                    y: 60px;
+                }
+                if (root.words.length > 14): Text {
+                    text: "15. " + root.words[14];
+                    color: white;
+                    font-size: 16px;
+                    x: 20px;
+                    y: 100px;
+                }
+                if (root.words.length > 15): Text {
+                    text: "16. " + root.words[15];
+                    color: white;
+                    font-size: 16px;
+                    x: 20px;
+                    y: 140px;
+                }
+                if (root.words.length > 16): Text {
+                    text: "17. " + root.words[16];
+                    color: white;
+                    font-size: 16px;
+                    x: 20px;
+                    y: 180px;
+                }
+                if (root.words.length > 17): Text {
+                    text: "18. " + root.words[17];
+                    color: white;
+                    font-size: 16px;
+                    x: 20px;
+                    y: 220px;
+                }
+                if (root.words.length > 18): Text {
+                    text: "19. " + root.words[18];
+                    color: white;
+                    font-size: 16px;
+                    x: 20px;
+                    y: 260px;
+                }
+                if (root.words.length > 19): Text {
+                    text: "20. " + root.words[19];
+                    color: white;
+                    font-size: 16px;
+                    x: 20px;
+                    y: 300px;
+                }
+                if (root.words.length > 20): Text {
+                    text: "21. " + root.words[20];
+                    color: white;
+                    font-size: 16px;
+                    x: 20px;
+                    y: 340px;
+                }
+                if (root.words.length > 21): Text {
+                    text: "22. " + root.words[21];
+                    color: white;
+                    font-size: 16px;
+                    x: 20px;
+                    y: 380px;
+                }
+                if (root.words.length > 22): Text {
+                    text: "23. " + root.words[22];
+                    color: white;
+                    font-size: 16px;
+                    x: 20px;
+                    y: 420px;
+                }
+                if (root.words.length > 23): Text {
+                    text: "24. " + root.words[23];
+                    color: white;
+                    font-size: 16px;
+                    x: 20px;
+                    y: 460px;
+                }
+            }
+        }
+
+        // 12-word layout
+        if root.word-count == 12: Rectangle {
+            height: 480px;
+
+            // Left column (words 1-6)
+            Rectangle {
+                x: 0;
+                y: 0;
+                width: parent.width / 2;
+                height: parent.height;
+
+                // Display words 1-6 individually to reduce memory usage
+                if (root.words.length > 0): Text {
+                    text: "1. " + root.words[0];
+                    color: white;
+                    font-size: 16px;
+                    x: 20px;
+                    y: 40px;
+                }
+                if (root.words.length > 1): Text {
+                    text: "2. " + root.words[1];
+                    color: white;
+                    font-size: 16px;
+                    x: 20px;
+                    y: 100px;
+                }
+                if (root.words.length > 2): Text {
+                    text: "3. " + root.words[2];
+                    color: white;
+                    font-size: 16px;
+                    x: 20px;
+                    y: 160px;
+                }
+                if (root.words.length > 3): Text {
+                    text: "4. " + root.words[3];
+                    color: white;
+                    font-size: 16px;
+                    x: 20px;
+                    y: 220px;
+                }
+                if (root.words.length > 4): Text {
+                    text: "5. " + root.words[4];
+                    color: white;
+                    font-size: 16px;
+                    x: 20px;
+                    y: 280px;
+                }
+                if (root.words.length > 5): Text {
+                    text: "6. " + root.words[5];
+                    color: white;
+                    font-size: 16px;
+                    x: 20px;
+                    y: 340px;
+                }
             }
 
-            // Button section
+            // Right column (words 7-12)
             Rectangle {
-                height: 100px;
+                x: parent.width / 2;
+                y: 0;
+                width: parent.width / 2;
+                height: parent.height;
 
-                HorizontalLayout {
-                    spacing: 30px;
-                    padding: 10px;
+                // Display words 7-12 individually to reduce memory usage
+                if (root.words.length > 6): Text {
+                    text: "7. " + root.words[6];
+                    color: white;
+                    font-size: 16px;
+                    x: 20px;
+                    y: 40px;
+                }
+                if (root.words.length > 7): Text {
+                    text: "8. " + root.words[7];
+                    color: white;
+                    font-size: 16px;
+                    x: 20px;
+                    y: 100px;
+                }
+                if (root.words.length > 8): Text {
+                    text: "9. " + root.words[8];
+                    color: white;
+                    font-size: 16px;
+                    x: 20px;
+                    y: 160px;
+                }
+                if (root.words.length > 9): Text {
+                    text: "10. " + root.words[9];
+                    color: white;
+                    font-size: 16px;
+                    x: 20px;
+                    y: 220px;
+                }
+                if (root.words.length > 10): Text {
+                    text: "11. " + root.words[10];
+                    color: white;
+                    font-size: 16px;
+                    x: 20px;
+                    y: 280px;
+                }
+                if (root.words.length > 11): Text {
+                    text: "12. " + root.words[11];
+                    color: white;
+                    font-size: 16px;
+                    x: 20px;
+                    y: 340px;
+                }
+            }
+        }
 
-                    // Back button
-                    Rectangle {
-                        width: 200px;
-                        height: 60px;
-                        border-radius: 8px;
-                        background: #333333;
+        // Spacer to push buttons down
+        Rectangle {
+            height: 40px; // Add space to push buttons down
+        }
 
-                        Text {
-                            text: "Back";
-                            color: white;
-                            font-size: 18px;
-                            x: parent.width / 2 - self.width / 2;
-                            y: parent.height / 2 - self.height / 2;
-                        }
+        // Button section
+        Rectangle {
+            height: 100px;
 
-                        TouchArea {
-                            clicked => {
-                                root.event-occurred(EventType.PreviousScreen, "");
-                            }
-                        }
+            HorizontalLayout {
+                spacing: 30px;
+                padding: 10px;
+
+                // Back button
+                Rectangle {
+                    width: 200px;
+                    height: 60px;
+                    border-radius: 8px;
+                    background: #333333;
+
+                    Text {
+                        text: "Back";
+                        color: white;
+                        font-size: 18px;
+                        x: parent.width / 2 - self.width / 2;
+                        y: parent.height / 2 - self.height / 2;
                     }
 
-                    // Continue button
-                    Rectangle {
-                        width: 200px;
-                        height: 60px;
-                        border-radius: 8px;
-                        background: #007bff;
-
-                        Text {
-                            text: "Continue";
-                            color: white;
-                            font-size: 18px;
-                            x: parent.width / 2 - self.width / 2;
-                            y: parent.height / 2 - self.height / 2;
+                    TouchArea {
+                        clicked => {
+                            root.event-occurred(EventType.PreviousScreen, "");
                         }
+                    }
+                }
 
-                        TouchArea {
-                            clicked => {
-                                // Store the mnemonic in the root component
-                                // We can't use join in Slint, so we'll pass the event and let Rust handle it
-                                root.event-occurred(EventType.SeedGenerated, "");
-                            }
+                // Continue button
+                Rectangle {
+                    width: 200px;
+                    height: 60px;
+                    border-radius: 8px;
+                    background: #007bff;
+
+                    Text {
+                        text: "Continue";
+                        color: white;
+                        font-size: 18px;
+                        x: parent.width / 2 - self.width / 2;
+                        y: parent.height / 2 - self.height / 2;
+                    }
+
+                    TouchArea {
+                        clicked => {
+                            // Store the mnemonic in the root component
+                            // We can't use join in Slint, so we'll pass the event and let Rust handle it
+                            root.event-occurred(EventType.SeedGenerated, "");
                         }
                     }
                 }
