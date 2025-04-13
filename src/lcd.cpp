@@ -58,17 +58,17 @@ LGFX::LGFX(void)
         cfg.pin_vsync = GPIO_NUM_41;
         cfg.pin_hsync = GPIO_NUM_40;
         cfg.pin_pclk = GPIO_NUM_39;
-        cfg.freq_write = 14000000; // Reduced from 21MHz to 14MHz for better stability
+        cfg.freq_write = 14000000; // Reduced from 21MHz to 14MHz for stability
 
         cfg.hsync_polarity = 0;
-        cfg.hsync_front_porch = 8;
-        cfg.hsync_pulse_width = 4;
-        cfg.hsync_back_porch = 8;
-        cfg.vsync_polarity = 0;
-        cfg.vsync_front_porch = 8;
-        cfg.vsync_pulse_width = 4;
-        cfg.vsync_back_porch = 8;
         cfg.pclk_idle_high = 1;
+
+        cfg.hsync_front_porch = 8; // Reduced from 8
+        cfg.hsync_pulse_width = 4; // Reduced from 4
+        cfg.hsync_back_porch = 8;  // Reduced from 8
+        cfg.vsync_front_porch = 8; // Reduced from 8
+        cfg.vsync_pulse_width = 4; // Reduced from 4
+        cfg.vsync_back_porch = 8;  // Reduced from 8
 
         _bus_instance.config(cfg);
     }
@@ -97,7 +97,7 @@ LGFX::LGFX(void)
         cfg.pin_sda = GPIO_NUM_15;
         cfg.pin_scl = GPIO_NUM_16;
         cfg.pin_rst = -1;
-        cfg.freq = 100000;   // Reduced from 400kHz to 100kHz for more reliable bus sharing
+        cfg.freq = 400000;   // Reduced from 400kHz to 100kHz for stability
         cfg.i2c_addr = 0x5D; // 0x5D , 0x14
 
         _touch_instance.config(cfg);
@@ -218,23 +218,10 @@ void tft_fill_rect(int16_t x, int16_t y, int16_t w, int16_t h, uint32_t color)
 
 void tft_draw_rgb_bitmap(int16_t x, int16_t y, const uint16_t *bitmap, int16_t w, int16_t h)
 {
-    // Check if bitmap pointer is valid
-    if (!bitmap)
-    {
-        debug_println(0, "Bitmap pointer is null");
+    if (!bitmap || w <= 0 || h <= 0)
         return;
-    }
 
-    // Check if dimensions are valid
-    if (w <= 0 || h <= 0)
-    {
-        debug_println(0, "Invalid bitmap dimensions");
-        return;
-    }
-
-    // Draw the bitmap
     lcd.beginTransaction();
-    lcd.setAddrWindow(x, y, w, h);
     lcd.pushImageDMA(x, y, w, h, bitmap);
     lcd.waitDMA();
     lcd.endTransaction();

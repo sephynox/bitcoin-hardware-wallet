@@ -1,3 +1,5 @@
+#![feature(asm_experimental_arch)]
+
 pub mod constants;
 pub mod core;
 pub mod ui;
