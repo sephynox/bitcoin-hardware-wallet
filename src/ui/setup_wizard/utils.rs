@@ -24,14 +24,8 @@ pub fn set_setup_complete() -> Result<(), String> {
 	// Create the setup file on the SD card
 	log::debug!("Marking setup as complete");
 
-	let result = drivers::sd_card::SDCard::write_file(
+	drivers::sd_card::SDCard::write_file(
 		crate::constants::SETUP_FILE,
 		"1".as_bytes(),
-	);
-
-	if result {
-		Ok(())
-	} else {
-		Err("Failed to mark setup as complete".to_string())
-	}
+	)
 }

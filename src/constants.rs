@@ -5,6 +5,7 @@ pub const DEBUG_MODE: bool = false;
 
 /// Size of the heap in bytes
 pub(crate) const HEAP_SIZE: usize = 128 * 1024;
+pub(crate) const UI_THREAD_STACK_SIZE: usize = 128 * 1024;
 
 pub(crate) const RUN_DIAGNOSTICS: bool = false;
 

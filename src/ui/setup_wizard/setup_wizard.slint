@@ -2,6 +2,7 @@ import { SlintWordCountSelector } from "word_count_selector.slint";
 import { SlintSeedPhraseDisplay } from "seed_phrase_display.slint";
 import { SlintSeedVerification } from "seed_verification.slint";
 import { SlintPinCreation } from "pin_creation.slint";
+import { SlintFinalizeSetup } from "finalize_setup.slint";
 import { SlintLoadingScreen } from "../components/loading_screen.slint";
 import { PopupDialog } from "../components/popup_dialog.slint";
 import { EventType, ScreenType } from "common.slint";
@@ -20,6 +21,7 @@ export component SlintSetupWizard inherits Window {
 
     // Properties
     in-out property <ScreenType> current-screen: ScreenType.WordSelector;
+
     in-out property <int> word-count: 24;
     in-out property <[string]> words: [];
     in-out property <bool> setup-complete: false;
@@ -91,6 +93,14 @@ export component SlintSetupWizard inherits Window {
             seed-display-container.visible: false;
             seed-verification-container.visible: false;
             pin-creation-container.visible: true;
+            finalize-setup-container.visible: false;
+        }
+        complete when current-screen == ScreenType.Complete: {
+            word-selector-container.visible: false;
+            seed-display-container.visible: false;
+            seed-verification-container.visible: false;
+            pin-creation-container.visible: false;
+            finalize-setup-container.visible: true;
         }
     ]
 
@@ -132,8 +142,6 @@ export component SlintSetupWizard inherits Window {
             event-occurred(event-type, data) => {
                 if (event-type == EventType.SeedGenerated) {
                     root.seed-generated();
-                    // Move to verification screen
-                    root.current-screen = ScreenType.SeedVerification;
                 } else if (event-type == EventType.PreviousScreen) {
                     root.current-screen = ScreenType.WordSelector;
                 }
@@ -224,9 +232,21 @@ export component SlintSetupWizard inherits Window {
                     root.pin-created(data);
                     // Trigger setup completed callback
                     root.setup_completed();
-                    // Move to completion
-                    root.current-screen = ScreenType.Complete;
                 }
+            }
+        }
+    }
+
+    // Finalize setup screen (completion)
+    finalize-setup-container := Rectangle {
+        visible: false;
+        width: parent.width;
+        height: parent.height;
+
+        finalize-setup := SlintFinalizeSetup {
+            // Call the setup_completed callback when this screen is shown
+            setup-complete() => {
+                root.setup_completed();
             }
         }
     }

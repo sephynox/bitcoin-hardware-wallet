@@ -17,6 +17,7 @@ use esp_println::logger::init_logger;
 
 use log::LevelFilter;
 
+use ui::setup_wizard::utils::set_setup_complete;
 use ui::slint_backend::ESP32Backend;
 use ui::test::SlintApp;
 use utils::helpers;
@@ -244,7 +245,7 @@ pub extern "C" fn system_loop() -> i32 {
 		// Configure a thread with a larger stack size - important for complex UIs
 		let builder = thread::Builder::new()
 			.name("ui_thread".to_string())
-			.stack_size(128 * 1024);
+			.stack_size(constants::UI_THREAD_STACK_SIZE);
 
 		// Use a std::sync::mpsc channel to communicate status from the thread
 		let (sender, receiver) = std::sync::mpsc::channel::<UiThreadStatus>();
@@ -289,10 +290,29 @@ pub extern "C" fn system_loop() -> i32 {
 					let mut setup_wizard =
 						crate::ui::setup_wizard::SetupWizardWindow::new();
 					match setup_wizard.run() {
-						crate::ui::setup_wizard::SetupResult::SetupComplete(
-							_,
+						crate::ui::setup_wizard::SetupResult::Complete(
+							encrypted_seed,
 						) => {
-							// Setup completed successfully, signal restart
+							// Store the encrypted seed to file
+							if let Err(e) = drivers::sd_card::SDCard::write_file(
+								crate::constants::MNEMONIC_FILE,
+								encrypted_seed.as_bytes(),
+							) {
+								log::error!("Failed to write encrypted seed to file: {}", e);
+								// Report error but allow restart
+								report_status(UiThreadStatus::Error);
+							}
+
+							// Create the .setup_completed file
+							if let Err(e) = set_setup_complete() {
+								log::error!(
+									"Failed to mark setup as complete: {}",
+									e
+								);
+								// Report error but allow restart
+								report_status(UiThreadStatus::Error);
+							}
+
 							log::info!("Setup completed successfully, restarting system loop");
 							report_status(UiThreadStatus::SetupCompleted);
 						}

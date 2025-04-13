@@ -3,7 +3,6 @@
 //! This module orchestrates the setup wizard process using Slint UI components.
 //! Uses a state-based approach to handle screen transitions.
 
-use std::boxed::Box;
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 
@@ -41,8 +40,7 @@ impl From<WordCount> for u16 {
 
 /// Result of the setup wizard
 pub enum SetupResult {
-	Complete(Box<dyn Wallet>),
-	SetupComplete(String), // Bitcoin address
+	Complete(String),
 	Cancelled,
 }
 
@@ -62,7 +60,7 @@ struct SetupState {
 	current_options: Option<Vec<String>>,
 	correct_option_idx: Option<usize>,
 	is_verified: Option<bool>,
-	wallet: Option<Box<dyn Wallet>>,
+	wallet: Option<BitcoinWallet>,
 	pin: Option<String>,
 }
 
@@ -210,7 +208,7 @@ impl SetupState {
 	}
 
 	/// Set the wallet
-	fn set_wallet(&mut self, wallet: Box<dyn Wallet>) {
+	fn set_wallet(&mut self, wallet: BitcoinWallet) {
 		self.wallet = Some(wallet);
 	}
 }
@@ -445,7 +443,7 @@ impl SetupWizardWindow {
 								.expect("Failed to get new address");
 
 							// Create wallet and get address
-							mutex_guard.set_wallet(Box::new(wallet));
+							mutex_guard.set_wallet(wallet);
 
 							drop(mutex_guard);
 
@@ -535,14 +533,13 @@ impl SetupWizardWindow {
 		let sender_clone = sender.clone();
 		let state_ptr = Arc::clone(&self.state);
 		ui.on_setup_completed(move || {
-			let mutex_guard = state_ptr.lock().expect("Failed to lock mutex");
+			let mut mutex_guard = state_ptr.lock().expect("Failed to lock");
+			let wallet = mutex_guard.wallet.take().expect("Wallet not set");
+			let pin = mutex_guard.pin.take().expect("PIN not set");
+			let encrypted_seed = wallet.encrypt(pin.as_str());
 
-			// Get the PIN from state
-			if let Some(pin) = &mutex_guard.pin {
-				// Send the completed result
-				let _ =
-					sender_clone.send(SetupResult::SetupComplete(pin.clone()));
-			}
+			// Send the completed result
+			let _ = sender_clone.send(SetupResult::Complete(encrypted_seed));
 		});
 
 		// Add a handler for when setup is cancelled
@@ -556,14 +553,7 @@ impl SetupWizardWindow {
 		match ui.run() {
 			Ok(_) => {
 				// Try to get the result from the channel
-				match receiver.try_recv() {
-					Ok(result) => result,
-					_ => {
-						// Default to cancelled if no result was sent
-						log::info!("No explicit result received, defaulting to Cancelled");
-						SetupResult::Cancelled
-					}
-				}
+				receiver.try_recv().expect("Failed to receive result")
 			}
 			Err(e) => {
 				panic!("Error running UI: {:?}", e);

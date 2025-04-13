@@ -1,0 +1,81 @@
+// Finalize Setup screen for the setup wizard
+// Shows a completion message with checkmark and calls setup_complete()
+
+export component SlintFinalizeSetup {
+    // Callbacks
+    callback setup-complete();
+
+    // Call setup-complete when this component is shown
+    // This ensures the callback is triggered once when the component is displayed
+    property <bool> did-call-complete: false;
+
+    // Trigger the callback once when shown
+    public function trigger-complete() {
+        if (!did-call-complete) {
+            did-call-complete = true;
+            setup-complete();
+        }
+    }
+
+    // Automatically trigger the callback when the component is created
+    init => {
+        trigger-complete();
+    }
+
+    width: 480px;
+    height: 800px;
+
+    // Main container
+    Rectangle {
+        background: #1a1a1a;
+        width: 100%;
+        height: 100%;
+
+        // Content layout
+        VerticalLayout {
+            padding: 40px;
+            spacing: 40px;
+            alignment: center;
+
+            // Title
+            Text {
+                text: "Setup Complete";
+                color: white;
+                font-size: 32px;
+                font-weight: 700;
+                horizontal-alignment: center;
+            }
+
+            // Green circle with checkmark
+            Rectangle {
+                width: 120px;
+                height: 120px;
+                border-radius: 60px;
+                background: #00aa00;
+
+                // Center in parent
+                x: (parent.width - self.width) / 2;
+
+                // Checkmark using FontAwesome
+                Text {
+                    text: "✓"; // Unicode checkmark character
+                    color: white;
+                    font-size: 80px;
+                    font-weight: 700;
+                    horizontal-alignment: center;
+                    vertical-alignment: center;
+                    width: 100%;
+                    height: 100%;
+                }
+            }
+
+            // Subtext
+            Text {
+                text: "Restarting now...";
+                color: white;
+                font-size: 18px;
+                horizontal-alignment: center;
+            }
+        }
+    }
+}

@@ -111,7 +111,7 @@ impl SDCard {
 	}
 
 	/// Writes data to a file on the SD card
-	pub fn write_file(filename: &str, data: &[u8]) -> bool {
+	pub fn write_file(filename: &str, data: &[u8]) -> Result<(), String> {
 		// Create the file
 		if SDCard::create_file(filename) {
 			// Write the data to the file
@@ -120,9 +120,13 @@ impl SDCard {
 			// Close the file
 			SDCard::close_file();
 
-			return result;
+			if result {
+				Ok(())
+			} else {
+				Err(format!("Failed to write to file: {}", filename))
+			}
 		} else {
-			return false;
+			return Err(format!("Failed to create file: {}", filename));
 		}
 	}
 
@@ -155,7 +159,8 @@ impl SDCard {
 		log::debug!("Step 1: Writing '{}' to {}", test_data, test_filename);
 
 		// Step 1: Write to file
-		if !SDCard::write_file(test_filename, test_data.as_bytes()) {
+		if let Err(_) = SDCard::write_file(test_filename, test_data.as_bytes())
+		{
 			log::error!("Failed to write test file");
 			return;
 		}
