@@ -7,11 +7,24 @@ export component PopupDialog {
     in-out property <bool> is-visible: false;
     in-out property <bool> is-error: false;
 
+    // Properties for the second button
+    in-out property <bool> show-second-button: false;
+    in-out property <string> primary-button-text: "OK";
+    in-out property <string> secondary-button-text: "Cancel";
+
+    // Button color properties
+    in-out property <color> primary-button-color: #007bff; // Default blue
+    in-out property <color> secondary-button-color: #444444; // Default gray
+
+    // Internal properties for button colors with error state handling
+    private property <color> effective-primary-color: root.is-error ? #dd0000 : root.primary-button-color;
+
     in property <length> screen-width: 480px;
     in property <length> screen-height: 800px;
 
     callback close();
     callback confirm();
+    callback secondary-action();
 
     z: 100; // Ensure the dialog is on top
 
@@ -67,16 +80,41 @@ export component PopupDialog {
 
                 // Button container for horizontal centering
                 HorizontalLayout {
-                    alignment: center; // Center the button horizontally
+                    alignment: center; // Center the buttons horizontally
+                    spacing: 20px;
 
-                    // Button
+                    // Secondary button (only shown when show-second-button is true)
+                    if (root.show-second-button): Rectangle {
+                        height: 50px;
+                        width: 120px;
+                        background: root.secondary-button-color;
+                        border-radius: 8px;
+                        Text {
+                            text: root.secondary-button-text;
+                            color: white;
+                            font-size: 16px;
+                            horizontal-alignment: center;
+                            vertical-alignment: center;
+                            width: 100%;
+                            height: 100%;
+                        }
+
+                        TouchArea {
+                            clicked => {
+                                root.close();
+                                root.secondary-action();
+                            }
+                        }
+                    }
+
+                    // Primary button (always shown)
                     Rectangle {
                         height: 50px;
                         width: 120px;
-                        background: root.is-error ? #dd0000 : #007bff;
+                        background: root.effective-primary-color;
                         border-radius: 8px;
                         Text {
-                            text: "OK";
+                            text: root.primary-button-text;
                             color: white;
                             font-size: 16px;
                             horizontal-alignment: center;

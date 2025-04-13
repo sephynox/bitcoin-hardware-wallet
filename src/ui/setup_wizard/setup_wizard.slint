@@ -49,6 +49,12 @@ export component SlintSetupWizard inherits Window {
         popup-dialog.is-visible = true;
     }
 
+    public function show-cancel-confirmation(title: string, message: string) {
+        confirm-dialog.title = title;
+        confirm-dialog.message = message;
+        confirm-dialog.is-visible = true;
+    }
+
     // Show or hide the loading screen with the specified title
     public function show-loading-screen(title: string, message: string) {
         loading-screen.title = title;
@@ -143,9 +149,7 @@ export component SlintSetupWizard inherits Window {
 
             // Handle cancel button
             cancel-pressed() => {
-                // Cancel the entire setup and go back to word selection
                 root.cancelled();
-                root.current-screen = ScreenType.WordSelector;
             }
         }
     }
@@ -179,9 +183,8 @@ export component SlintSetupWizard inherits Window {
 
             // Handle cancel button
             cancel-pressed() => {
-                // Cancel the entire setup and go back to word selection
-                root.cancelled();
-                root.current-screen = ScreenType.WordSelector;
+                // Show confirmation dialog
+                root.show-cancel-confirmation("Cancel Verification", "Are you sure you want to cancel seed verification? You will need to start over.");
             }
 
             // Handle events
@@ -213,9 +216,8 @@ export component SlintSetupWizard inherits Window {
 
             // Handle cancel button
             cancel-pressed() => {
-                // Cancel the entire setup and go back to word selection
-                root.cancelled();
-                root.current-screen = ScreenType.WordSelector;
+                // Show confirmation dialog
+                root.show-cancel-confirmation("Cancel PIN Creation", "Are you sure you want to cancel PIN creation? You will need to start over.");
             }
 
             // Handle events
@@ -257,6 +259,31 @@ export component SlintSetupWizard inherits Window {
         // Handle close event
         close() => {
             self.is-visible = false;
+        }
+    }
+
+    // Confirmation dialog for cancel actions
+    confirm-dialog := PopupDialog {
+        screen-width: parent.width;
+        screen-height: parent.height;
+        is-visible: false;
+        is-error: false;
+        show-second-button: true;
+        primary-button-text: "Yes, Cancel";
+        secondary-button-text: "No, Continue";
+        primary-button-color: #dd0000; // Red for cancel
+        secondary-button-color: #444444; // Gray for continue
+
+        // Primary action (Yes, Cancel)
+        confirm() => {
+            self.is-visible = false;
+            root.cancelled();
+        }
+
+        // Secondary action (No, Continue)
+        secondary-action() => {
+            self.is-visible = false;
+            // Just close the dialog and continue
         }
     }
 

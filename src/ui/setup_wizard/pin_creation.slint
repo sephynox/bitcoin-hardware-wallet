@@ -155,38 +155,12 @@ export component SlintPinCreation {
                 height: 10px; // Minimal height that will expand as needed
             }
 
-            // Navigation buttons row
+            // Navigation buttons row - centered cancel button
             HorizontalLayout {
                 height: 50px;
                 padding-left: 20px;
                 padding-right: 20px;
-                spacing: 10px;
-
-                // Back button
-                Rectangle {
-                    height: 50px;
-                    width: 120px;
-                    background: #444444;
-                    border-radius: 8px;
-                    Text {
-                        text: "Back";
-                        color: white;
-                        font-size: 16px;
-                        horizontal-alignment: center;
-                        vertical-alignment: center;
-                        width: 100%;
-                        height: 100%;
-                    }
-
-                    TouchArea {
-                        clicked => {
-                            root.back-pressed();
-                        }
-                    }
-                }
-
-                // Spacer to push cancel button to the right
-                Rectangle { }
+                alignment: center; // Center the button
 
                 // Cancel button
                 Rectangle {
@@ -206,6 +180,8 @@ export component SlintPinCreation {
 
                     TouchArea {
                         clicked => {
+                            // Call the cancel-pressed callback directly
+                            // The parent will show the confirmation dialog
                             root.cancel-pressed();
                         }
                     }
@@ -271,7 +247,7 @@ export component SlintPinCreation {
                 height: 10px; // Minimal height that will expand as needed
             }
 
-            // Navigation buttons row - matching create screen for layout consistency
+            // Navigation buttons row with back and cancel buttons
             HorizontalLayout {
                 height: 50px;
                 padding-left: 20px;
@@ -296,10 +272,12 @@ export component SlintPinCreation {
 
                     TouchArea {
                         clicked => {
-                            // First reset the state
-                            root.restart();
-                            // Then notify parent about back button press
-                            root.back-pressed();
+                            // Reset the PIN and go back to create state
+                            pin = "";
+                            confirm-pin = "";
+                            pin-length = 0;
+                            confirm-pin-length = 0;
+                            current-state = PinCreationState.Create;
                         }
                     }
                 }
@@ -325,6 +303,8 @@ export component SlintPinCreation {
 
                     TouchArea {
                         clicked => {
+                            // Call the cancel-pressed callback directly
+                            // The parent will show the confirmation dialog
                             root.cancel-pressed();
                         }
                     }
