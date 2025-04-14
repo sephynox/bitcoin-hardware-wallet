@@ -66,9 +66,9 @@ impl SettingsManager {
 				error!("Failed to reset device: {}", e);
 				ui.invoke_show_error("Failed to reset device".into());
 			} else {
-				info!("Device reset successfully");
-				// Navigate back to PIN login screen
-				ui.set_current_state(AppState::PinLogin);
+				info!("Device reset successfully. Rebooting...");
+				// Restart the device
+				crate::reboot_device();
 			}
 		});
 	}

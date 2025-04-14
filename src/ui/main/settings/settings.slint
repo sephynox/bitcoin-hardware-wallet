@@ -21,7 +21,7 @@ component SettingsOption {
         // Option row
         Rectangle {
             height: 60px;
-            background: ta.pressed ? (root.is-danger ? #b01c2c : #3a3a3a) : Palette.card-background;
+            background: ta.pressed ? #3a3a3a : Palette.card-background;
             animate background { duration: 150ms; }
 
             HorizontalLayout {
@@ -57,7 +57,7 @@ component SettingsOption {
 component SectionHeader {
     in property <string> title;
 
-    height: 40px;
+    height: 60px;
 
     VerticalLayout {
         spacing: 0px;
@@ -65,7 +65,7 @@ component SectionHeader {
 
         // Section title
         Rectangle {
-            height: 40px;
+            height: 60px;
 
             Text {
                 x: 20px;

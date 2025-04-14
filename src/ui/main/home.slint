@@ -16,26 +16,45 @@ component HomeButton {
     height: 120px;
     width: 200px;
 
+    // Define subdued base colors
+    property <color> base-color: {
+        if (button-color == Palette.primary) {
+            return #41698f;
+        }
+        if (button-color == Palette.success) {
+            return #478147;
+        }
+        if (button-color == Palette.warning) {
+            return #8b7c4f;
+        }
+        if (button-color == Palette.secondary) {
+            return #333333;
+        }
+        return button-color;
+    }
+
+    // Define brighter highlight colors
+    property <color> highlight-color: {
+        if (button-color == Palette.primary) {
+            return #007bff;
+        }
+        if (button-color == Palette.success) {
+            return #009c27;
+        }
+        if (button-color == Palette.warning) {
+            return #ce9a00;
+        }
+        if (button-color == Palette.secondary) {
+            return #555555;
+        }
+        return button-color;
+    }
+
     // Main button rectangle
     main-rect := Rectangle {
         height: 100%;
         width: 100%;
-        property <color> pressed-color: {
-            if (button-color == Palette.primary) {
-                return #1a8cff;
-            }
-            if (button-color == Palette.success) {
-                return #33c755;
-            }
-            if (button-color == Palette.warning) {
-                return #ffce38;
-            }
-            if (button-color == Palette.secondary) {
-                return #828a91;
-            }
-            return button-color;
-        }
-        background: ta.pressed ? pressed-color : button-color;
+        background: ta.pressed ? highlight-color : base-color;
         border-radius: Palette.border-radius;
         animate background { duration: 150ms; }
 
@@ -105,12 +124,23 @@ export component SlintHome inherits Rectangle {
         }
     }
 
-    // Calculate the available space for the top section
-    property <length> buttons-height: 260px;
-    property <length> buttons-padding: 40px;
-    property <length> address-height: 50px;
-    property <length> title-height: 50px;
-    property <length> available-height: root.height - buttons-height - (buttons-padding * 2) - address-height - title-height;
+    // Layout constants
+    property <length> button-padding: 40px; // Consistent padding around buttons
+    property <length> buttons-height: 260px; // Height of the button grid
+    property <length> address-height: 50px; // Height of the address container
+    property <length> title-height: 50px; // Height of the title
+    property <length> title-top-padding: 20px; // Padding above the title
+
+    // Calculate the available height for QR code
+    // Total height minus all fixed elements and spacing
+    // We need to account for:
+    // - title height
+    // - address height
+    // - button section height
+    // - spacing between address and buttons (button-padding)
+    // - spacing at bottom of screen (20px)
+    // - title top padding
+    property <length> available-height: root.height - title-height - address-height - buttons-height - (button-padding * 2) - title-top-padding;
 
     VerticalLayout {
         padding: 0px;
@@ -125,10 +155,9 @@ export component SlintHome inherits Rectangle {
             Rectangle {
                 height: title-height + available-height + address-height;
                 background: Palette.card-background;
-                border-radius: 0px;
 
                 VerticalLayout {
-                    padding-top: 20px;
+                    padding-top: title-top-padding;
                     spacing: 0px;
 
                     // Title
@@ -186,17 +215,17 @@ export component SlintHome inherits Rectangle {
                     }
                 }
             }
-
-            // Fixed spacing between address and buttons
-            Rectangle {
-                height: buttons-padding;
-            }
         }
 
         // Bottom section with buttons
         VerticalLayout {
             spacing: 0px;
-            padding-bottom: buttons-padding;
+            padding-top: button-padding;
+
+            // TODO Hack
+            Rectangle {
+                height: 20px;
+            }
 
             // Main buttons grid
             Rectangle {
