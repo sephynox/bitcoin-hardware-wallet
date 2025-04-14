@@ -26,12 +26,17 @@ export component SlintMainApp inherits Window {
 
     // Public functions
     public function show-error(message: string) {
-        pin-login.is-error = true;
-        pin-login.error-message = message;
+        // Show error in popup dialog
+        error-dialog.title = "Error";
+        error-dialog.message = message;
+        error-dialog.is-error = true;
+        error-dialog.is-visible = true;
+
+        // Reset the PIN
+        pin-login.entered-pin = "";
     }
     public function clear-error() {
-        pin-login.is-error = false;
-        pin-login.error-message = "";
+        error-dialog.is-visible = false;
     }
     public function show-loading(title: string, message: string) {
         loading-screen.title = title;
@@ -97,5 +102,25 @@ export component SlintMainApp inherits Window {
         screen-width: parent.width;
         screen-height: parent.height;
         is-visible: false;
+    }
+
+    // Error dialog for showing error messages
+    error-dialog := PopupDialog {
+        screen-width: parent.width;
+        screen-height: parent.height;
+        is-visible: false;
+        is-error: true;
+        primary-button-text: "OK";
+        primary-button-color: #dd0000; // Red for error
+
+        // Handle close event
+        close() => {
+            self.is-visible = false;
+        }
+
+        // Handle confirm event (OK button)
+        confirm() => {
+            self.is-visible = false;
+        }
     }
 }

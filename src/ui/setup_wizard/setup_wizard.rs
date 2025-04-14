@@ -412,12 +412,12 @@ impl SetupWizardWindow {
 				log::debug!("Incorrect selection");
 
 				ui.invoke_show_popup(
-							"Incorrect Selection!".into(),
-							"Tip: You must select the correct word in the correct order. \
-							The word verification is conducted in a random order. Take \
-							note of the word number being verified.".into(),
-							true,
-						);
+					"Incorrect Selection!".into(),
+					"Tip: You must select the correct word in the correct order. \
+					The word verification is conducted in a random order. Take \
+					note of the word number being verified.".into(),
+					true,
+				);
 
 				// User will tap to dismiss error message
 			} else {
