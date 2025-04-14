@@ -3,6 +3,27 @@ pub mod utils;
 
 use core::fmt::Debug;
 
+use crate::define_error_enum;
+use crate::define_result_type;
+
+define_error_enum! {
+	/// Error type for wallet operations
+	pub enum WalletError {
+		/// Error during wallet creation
+		CreationError(String) => "Wallet creation",
+		/// Error during descriptor creation
+		DescriptorError(String) => "Descriptor creation",
+		/// Error during wallet encryption
+		EncryptionError(String) => "Wallet encryption",
+		/// Error during wallet decryption
+		DecryptionError(String) => "Wallet decryption",
+		/// Error during wallet address generation
+		AddressGenerationError(String) => "Address generation",
+	}
+}
+
+define_result_type!(WalletResult, WalletError);
+
 /// Payment URI trait for cryptocurrency payment URIs
 ///
 /// This trait defines a standard interface for creating payment URIs
@@ -30,7 +51,13 @@ pub trait PaymentURI {
 /// Wallet trait
 pub trait Wallet: Debug + Send + Sync + Sized {
 	/// Encrypt the wallet seed using the provided passphrase
-	fn encrypt(&self, passphrase: &str) -> String;
+	fn encrypt(&self, passphrase: &str) -> WalletResult<String>;
+
+	/// Create a wallet from an encrypted seed and passphrase
+	fn from_encrypted_seed(
+		encrypted_seed: &str,
+		passphrase: &str,
+	) -> WalletResult<Self>;
 
 	// /// Get the xpub for the wallet
 	// fn get_xpub(&self);

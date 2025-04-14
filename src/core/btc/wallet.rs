@@ -7,6 +7,7 @@ use hex;
 use sha2::{Digest, Sha256};
 
 use super::constants::NETWORK;
+use crate::core::{Wallet, WalletError, WalletResult};
 
 #[derive(Debug)]
 pub struct BitcoinWallet {
@@ -88,20 +89,35 @@ impl BitcoinWallet {
 
 		Ok((external_descriptor, internal_descriptor))
 	}
+}
+
+impl Wallet for BitcoinWallet {
+	fn encrypt(&self, passphrase: &str) -> WalletResult<String> {
+		// Encrypt the mnemonic phrase using XOR with the passphrase-derived key
+		let encrypted_data =
+			Self::xor_with_key(self.mnemonic.as_bytes(), passphrase);
+		// Convert to hex for storage
+		let encrypted_hex = hex::encode(&encrypted_data);
+
+		Ok(encrypted_hex)
+	}
 
 	/// Create a wallet from an encrypted seed and passphrase
 	fn from_encrypted_seed(
 		encrypted_seed: &str,
 		passphrase: &str,
-	) -> Result<Self, String> {
-		// This function is only used for PIN validation during login
-		// It should NOT create a wallet to avoid memory issues
-		log::debug!("Validating PIN only - not creating wallet");
+	) -> WalletResult<Self> {
+		// This function validates the PIN and creates a wallet if successful
+		log::debug!("Validating PIN and creating wallet");
 
 		// Decode the hex-encoded encrypted seed
 		let encrypted_data = match hex::decode(encrypted_seed) {
 			Ok(data) => data,
-			Err(_) => return Err("Failed to decode encrypted seed".to_string()),
+			Err(_) => {
+				return Err(WalletError::DecryptionError(
+					"Failed to decode encrypted seed".to_string(),
+				))
+			}
 		};
 
 		// Decrypt the seed using XOR with the passphrase-derived key
@@ -111,13 +127,17 @@ impl BitcoinWallet {
 		let mnemonic_phrase = match String::from_utf8(decrypted_data) {
 			Ok(phrase) => phrase,
 			Err(_) => {
-				return Err("Decrypted data is not valid UTF-8".to_string())
+				return Err(WalletError::DecryptionError(
+					"Decrypted data is not valid UTF-8".to_string(),
+				))
 			}
 		};
 
 		// Validate the mnemonic without creating a wallet
 		if Mnemonic::parse(&mnemonic_phrase).is_err() {
-			return Err("Invalid mnemonic phrase - incorrect PIN".to_string());
+			return Err(WalletError::DecryptionError(
+				"Invalid mnemonic phrase - incorrect PIN".to_string(),
+			));
 		}
 
 		// Now create a real wallet from the mnemonic
@@ -127,7 +147,10 @@ impl BitcoinWallet {
 		let mnemonic = match Mnemonic::parse(&mnemonic_phrase) {
 			Ok(m) => m,
 			Err(e) => {
-				return Err(format!("Failed to parse mnemonic: {}", e));
+				return Err(WalletError::DecryptionError(format!(
+					"Failed to parse mnemonic: {}",
+					e
+				)));
 			}
 		};
 
@@ -135,7 +158,7 @@ impl BitcoinWallet {
 		let (external_descriptor, internal_descriptor) =
 			match Self::create_descriptors(&mnemonic, network) {
 				Ok(descriptors) => descriptors,
-				Err(e) => return Err(e),
+				Err(e) => return Err(WalletError::DescriptorError(e)),
 			};
 
 		// Create the wallet
@@ -148,7 +171,10 @@ impl BitcoinWallet {
 		{
 			Ok(w) => w,
 			Err(e) => {
-				return Err(format!("Failed to create wallet: {}", e));
+				return Err(WalletError::CreationError(format!(
+					"Failed to create wallet: {}",
+					e
+				)));
 			}
 		};
 
@@ -159,18 +185,6 @@ impl BitcoinWallet {
 			external_descriptor: Some(external_descriptor),
 			internal_descriptor: Some(internal_descriptor),
 		})
-	}
-}
-
-impl super::super::Wallet for BitcoinWallet {
-	fn encrypt(&self, passphrase: &str) -> String {
-		// Encrypt the mnemonic phrase using XOR with the passphrase-derived key
-		let encrypted_data =
-			Self::xor_with_key(self.mnemonic.as_bytes(), passphrase);
-		// Convert to hex for storage
-		let encrypted_hex = hex::encode(&encrypted_data);
-
-		encrypted_hex
 	}
 
 	fn get_external_descriptor(&self) -> Option<String> {

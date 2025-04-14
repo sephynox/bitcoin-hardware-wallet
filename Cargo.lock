@@ -476,6 +476,7 @@ name = "bitcoin-hardware-wallet"
 version = "0.1.0"
 dependencies = [
  "bdk_wallet",
+ "cargo-husky",
  "embuild",
  "esp-alloc",
  "esp-backtrace",
@@ -762,6 +763,12 @@ checksum = "8b96ec4966b5813e2c0507c1f86115c8c5abaadc3980879c3424042a02fd1ad3"
 dependencies = [
  "serde",
 ]
+
+[[package]]
+name = "cargo-husky"
+version = "1.5.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "7b02b629252fe8ef6460461409564e2c21d0c8e77e0944f3d189ff06c4e932ad"
 
 [[package]]
 name = "cargo-platform"

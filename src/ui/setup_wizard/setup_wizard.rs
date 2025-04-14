@@ -549,7 +549,8 @@ impl SetupWizardWindow {
 			let mut mutex_guard = state_ptr.lock().expect("Failed to lock");
 			let wallet = mutex_guard.wallet.take().expect("Wallet not set");
 			let pin = mutex_guard.pin.take().expect("PIN not set");
-			let encrypted_seed = wallet.encrypt(pin.as_str());
+			let encrypted_seed =
+				wallet.encrypt(pin.as_str()).expect("Failed to encrypt seed");
 
 			// Save encrypted seed to state
 			mutex_guard.encrypted_seed = Some(encrypted_seed.clone());

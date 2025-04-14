@@ -4,29 +4,20 @@ use resvg::usvg::Tree;
 
 use crate::utils::image::colorize_image;
 
-/// Error type for QR code operations
-#[derive(Debug)]
-pub enum QrCodeError {
-	/// Error during QR code generation
-	GenerationError(String),
-	/// Error during image processing
-	ImageError(String),
-}
+use crate::define_error_enum;
+use crate::define_result_type;
 
-impl core::fmt::Display for QrCodeError {
-	fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
-		match self {
-			QrCodeError::GenerationError(msg) => {
-				write!(f, "QR code generation error: {}", msg)
-			}
-			QrCodeError::ImageError(msg) => {
-				write!(f, "QR code image error: {}", msg)
-			}
-		}
+define_error_enum! {
+	/// Error type for QR code operations
+	pub enum QrCodeError {
+		/// Error during QR code generation
+		GenerationError(String) => "QR code generation",
+		/// Error during image processing
+		ImageError(String) => "QR code image",
 	}
 }
 
-impl core::error::Error for QrCodeError {}
+define_result_type!(QrCodeResult, QrCodeError);
 
 /// Generate a raw QR code buffer from input data
 ///
@@ -35,11 +26,8 @@ impl core::error::Error for QrCodeError {}
 /// * `size` - The size of the QR code image in pixels
 ///
 /// # Returns
-/// * `Result<Vec<u8>, QrCodeError>` - The QR code buffer, or an error if generation failed
-pub fn generate_qr_code(
-	data: &str,
-	size: usize,
-) -> Result<Vec<u8>, QrCodeError> {
+/// * `QrCodeResult<Vec<u8>>` - The QR code buffer, or an error if generation failed
+pub fn generate_qr_code(data: &str, size: usize) -> QrCodeResult<Vec<u8>> {
 	// Create a QR code with medium error correction
 	let qr_code = QrCode::encode_text(data, QrCodeEcc::High)
 		.map_err(|e| QrCodeError::GenerationError(e.to_string()))?;
@@ -88,11 +76,11 @@ pub fn generate_qr_code(
 /// * `size` - Optional size of the QR code image in pixels (default: 350)
 ///
 /// # Returns
-/// * `Result<Vec<u8>, QrCodeError>` - The QR code buffer, or an error if generation failed
+/// * `QrCodeResult<Vec<u8>>` - The QR code buffer, or an error if generation failed
 pub fn generate_bip21_qr_code(
 	address: &str,
 	size: Option<usize>,
-) -> Result<Vec<u8>, QrCodeError> {
+) -> QrCodeResult<Vec<u8>> {
 	// Format the address according to BIP-21
 	// Format: bitcoin:<address>[?amount=<amount>][&label=<label>][&message=<message>]
 	let bip21_uri = format!("bitcoin:{}", address);
@@ -110,11 +98,11 @@ pub fn generate_bip21_qr_code(
 /// * `size` - Optional size of the QR code in pixels (default: 350)
 ///
 /// # Returns
-/// * `Result<Vec<u8>, QrCodeError>` - The QR code buffer with logo, or an error if generation failed
+/// * `QrCodeResult<Vec<u8>>` - The QR code buffer with logo, or an error if generation failed
 pub fn generate_bitcoin_logo_qr_code(
 	address: &str,
 	size: Option<usize>,
-) -> Result<Vec<u8>, QrCodeError> {
+) -> QrCodeResult<Vec<u8>> {
 	// Use default size if not specified
 	let size = size.unwrap_or(350);
 	// Generate the QR code buffer
@@ -213,14 +201,14 @@ pub fn generate_bitcoin_logo_qr_code(
 /// * `logo_height` - The height of the logo in pixels
 ///
 /// # Returns
-/// * `Result<Vec<u8>, QrCodeError>` - The watermarked QR code buffer, or an error if watermarking failed
+/// * `QrCodeResult<Vec<u8>>` - The watermarked QR code buffer, or an error if watermarking failed
 pub fn watermark_qr_code(
 	qr_buffer: &[u8],
 	qr_size: usize,
 	logo_buffer: &[u8],
 	logo_width: u32,
 	logo_height: u32,
-) -> Result<Vec<u8>, QrCodeError> {
+) -> QrCodeResult<Vec<u8>> {
 	// Validate buffer size
 	if qr_buffer.len() != qr_size * qr_size * 4 {
 		return Err(QrCodeError::ImageError(format!(

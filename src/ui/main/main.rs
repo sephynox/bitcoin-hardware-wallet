@@ -6,8 +6,8 @@ use log::{debug, error, info};
 use slint::{ComponentHandle, Image, SharedString, Timer};
 
 use crate::constants;
-use crate::core::btc::verify;
 use crate::core::btc::wallet::BitcoinWallet;
+use crate::core::Wallet;
 use crate::drivers::sd_card::SDCard;
 use crate::ui::main::settings::SettingsManager;
 use crate::ui::utils::slint_buffer_to_image;
@@ -146,28 +146,24 @@ impl MainAppWindow {
                         "Decrypting wallet...".into(),
                     );
 
-                    // Verify the PIN by attempting to decrypt the seed
-                    match verify::verify_pin(&encrypted_seed_clone, &pin_clone2) {
-                        Ok(mnemonic) => {
-                            info!("PIN verified successfully");
+                    // Verify the PIN by attempting to decrypt the seed and create the wallet
+                    match <BitcoinWallet as Wallet>::from_encrypted_seed(&encrypted_seed_clone, &pin_clone2) {
+                        Ok(wallet_instance) => {
+                            info!("PIN verified successfully and wallet created");
 
                             // Clone for next step
-                            let mnemonic_clone = mnemonic.clone();
                             let wallet_ref_clone3 = Arc::clone(&wallet_ref_clone2);
                             let ui_weak_clone3 = ui.as_weak();
 
-                            // STEP 3: Create wallet and get address
+                            // STEP 3: Store wallet and get address
                             Timer::single_shot(Duration::from_millis(100), move || {
                                 let ui = ui_weak_clone3.unwrap();
 
                                 // Update loading message
                                 ui.invoke_show_loading(
                                     "Wallet Access".into(),
-                                    "Creating wallet and getting address...".into(),
+                                    "Getting Bitcoin address...".into(),
                                 );
-
-                                // Create a wallet from the mnemonic
-                                let wallet_instance = BitcoinWallet::from(mnemonic_clone.as_str());
 
                                 // Store the wallet
                                 *wallet_ref_clone3.lock().unwrap() = Some(wallet_instance);
