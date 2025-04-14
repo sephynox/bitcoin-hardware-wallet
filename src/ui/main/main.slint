@@ -3,17 +3,22 @@ import { SlintPinLogin } from "pin_login.slint";
 import { SlintHome } from "home.slint";
 import { PopupDialog } from "../components/popup_dialog.slint";
 import { SlintLoadingScreen } from "../components/loading_screen.slint";
+import { SettingsScreen } from "settings/mod.slint";
+import { Palette } from "../theme.slint";
 
 // Application states
 export enum AppState {
     PinLogin,
-    Main
+    Home,
+    Settings,
+    SetupWizard
 }
 
 // Main application component
 export component SlintMainApp inherits Window {
     // Properties
     in-out property <AppState> current-state: AppState.PinLogin;
+    // Settings UI will be set dynamically
     in-out property <string> bitcoin-address: "bc1q...";
     in-out property <image> qr-code-image;
     in-out property <bool> is-loading: false;
@@ -25,6 +30,10 @@ export component SlintMainApp inherits Window {
     callback send-clicked();
     callback receive-clicked();
     callback next-receive-address();
+    callback back-clicked();
+    callback reset-device-clicked();
+    callback confirm-clicked();
+    callback cancel-clicked();
 
     // Public functions
     public function show-error(message: string) {
@@ -36,6 +45,17 @@ export component SlintMainApp inherits Window {
 
         // Reset the PIN
         pin-login.entered-pin = "";
+    }
+
+    public function show-confirmation(title: string, message: string, cancel-text: string, confirm-text: string, cancel-danger: bool, confirm-danger: bool) {
+        // Show confirmation dialog
+        confirmation-dialog.title = title;
+        confirmation-dialog.message = message;
+        confirmation-dialog.secondary-button-text = cancel-text;
+        confirmation-dialog.primary-button-text = confirm-text;
+        confirmation-dialog.secondary-button-color = cancel-danger ? #dd0000 : #444444;
+        confirmation-dialog.primary-button-color = confirm-danger ? #dd0000 : #007bff;
+        confirmation-dialog.is-visible = true;
     }
     public function clear-error() {
         error-dialog.is-visible = false;
@@ -57,10 +77,17 @@ export component SlintMainApp inherits Window {
         pin-login when current-state == AppState.PinLogin: {
             pin-login-container.visible: true;
             main-container.visible: false;
+            settings-container.visible: false;
         }
-        main when current-state == AppState.Main: {
+        main when current-state == AppState.Home: {
             pin-login-container.visible: false;
             main-container.visible: true;
+            settings-container.visible: false;
+        }
+        settings when current-state == AppState.Settings: {
+            pin-login-container.visible: false;
+            main-container.visible: false;
+            settings-container.visible: true;
         }
     ]
 
@@ -104,6 +131,23 @@ export component SlintMainApp inherits Window {
         }
     }
 
+    // Settings screen container
+    settings-container := Rectangle {
+        visible: false;
+        width: parent.width;
+        height: parent.height;
+        background: Palette.background;
+
+        settings-screen := SettingsScreen {
+            reset-device-clicked => {
+                root.reset-device-clicked();
+            }
+            back-clicked => {
+                root.back-clicked();
+            }
+        }
+    }
+
     // Loading screen overlay
     loading-screen := SlintLoadingScreen {
         screen-width: parent.width;
@@ -128,6 +172,31 @@ export component SlintMainApp inherits Window {
         // Handle confirm event (OK button)
         confirm() => {
             self.is-visible = false;
+        }
+    }
+
+    // Confirmation dialog for confirming actions
+    confirmation-dialog := PopupDialog {
+        screen-width: parent.width;
+        screen-height: parent.height;
+        is-visible: false;
+        is-error: false;
+        show-second-button: true;
+        primary-button-text: "Confirm";
+        secondary-button-text: "Cancel";
+        primary-button-color: #007bff; // Blue for confirm
+        secondary-button-color: #444444; // Gray for cancel
+
+        // Handle confirm event
+        confirm() => {
+            self.is-visible = false;
+            root.confirm-clicked();
+        }
+
+        // Handle secondary action (cancel)
+        secondary-action() => {
+            self.is-visible = false;
+            root.cancel-clicked();
         }
     }
 }

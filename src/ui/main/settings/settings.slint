@@ -1,0 +1,142 @@
+// Settings screen for the application
+import { Palette } from "../../theme.slint";
+
+// Settings option component
+component SettingsOption {
+    // Properties
+    in property <string> title;
+    in property <bool> show-divider: true;
+
+    // Callbacks
+    callback clicked();
+
+    // Layout
+    height: 60px;
+
+    VerticalLayout {
+        spacing: 0px;
+        padding: 0px;
+
+        // Option row
+        Rectangle {
+            height: 60px;
+            background: Palette.card-background;
+
+            HorizontalLayout {
+                padding-left: 20px;
+                padding-right: 20px;
+
+                // Title
+                Text {
+                    text: root.title;
+                    color: Palette.text;
+                    font-size: Palette.font-medium;
+                    vertical-alignment: center;
+                }
+
+                // Spacer
+                Rectangle {
+                    width: 0px;
+                }
+
+                // Arrow indicator
+                Text {
+                    text: ">";
+                    color: Palette.text-secondary;
+                    font-size: Palette.font-medium;
+                    vertical-alignment: center;
+                }
+            }
+
+            // Touch area
+            TouchArea {
+                clicked => {
+                    root.clicked();
+                }
+            }
+        }
+
+        // Divider
+        if (root.show-divider): Rectangle {
+            height: 1px;
+            background: Palette.input-background;
+        }
+    }
+}
+
+// Main settings component
+export component SettingsScreen {
+    // Callbacks
+    callback reset-device-clicked();
+    callback back-clicked();
+
+    // The component takes the full space of its container
+    width: 100%;
+    height: 100%;
+
+    VerticalLayout {
+        padding: 0px;
+        spacing: 0px;
+
+        // Header
+        Rectangle {
+            height: 60px;
+            background: Palette.card-background;
+
+            HorizontalLayout {
+                padding-left: 20px;
+                padding-right: 20px;
+
+                // Back button
+                Text {
+                    text: "<";
+                    color: Palette.text;
+                    font-size: Palette.font-large;
+                    vertical-alignment: center;
+
+                    TouchArea {
+                        clicked => {
+                            root.back-clicked();
+                        }
+                    }
+                }
+
+                // Title
+                Text {
+                    text: "Settings";
+                    color: Palette.text;
+                    font-size: Palette.font-large;
+                    font-weight: 700;
+                    horizontal-alignment: center;
+                    vertical-alignment: center;
+                }
+
+                // Spacer (for alignment)
+                Text {
+                    text: " ";
+                    width: 20px;
+                }
+            }
+        }
+
+        // Spacer
+        Rectangle {
+            height: 20px;
+        }
+
+        // Settings options
+        SettingsOption {
+            title: "Reset Device";
+            show-divider: false;
+
+            clicked => {
+                root.reset-device-clicked();
+            }
+        }
+
+        // Remaining space
+        Rectangle {
+            height: 100%;
+        }
+    }
+}

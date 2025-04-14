@@ -1,0 +1,97 @@
+// Reset device confirmation dialog
+import { Palette } from "../../theme.slint";
+
+// Reset confirmation dialog
+export component ResetConfirmation {
+    // Callbacks
+    callback confirm-clicked();
+    callback cancel-clicked();
+
+    width: 100%;
+    height: 100%;
+
+    // Center dialog
+    Rectangle {
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+        width: 400px;
+        height: 250px;
+        background: Palette.card-background;
+        border-radius: Palette.border-radius;
+
+        VerticalLayout {
+            padding: 20px;
+            spacing: 20px;
+
+            // Title
+            Text {
+                text: "Reset Device";
+                color: Palette.text;
+                font-size: Palette.font-large;
+                font-weight: 700;
+                horizontal-alignment: center;
+            }
+
+            // Message
+            Text {
+                text: "This will delete all wallet data and reset the device to factory settings. This action cannot be undone.";
+                color: Palette.text;
+                font-size: Palette.font-medium;
+                horizontal-alignment: center;
+                wrap: word-wrap;
+            }
+
+            // Spacer
+            Rectangle {
+                height: 10px;
+            }
+
+            // Buttons
+            HorizontalLayout {
+                spacing: 20px;
+
+                // Cancel button
+                Rectangle {
+                    height: 50px;
+                    background: Palette.secondary;
+                    border-radius: Palette.border-radius-small;
+
+                    Text {
+                        text: "Cancel";
+                        color: Palette.text;
+                        font-size: Palette.font-medium;
+                        horizontal-alignment: center;
+                        vertical-alignment: center;
+                    }
+
+                    TouchArea {
+                        clicked => {
+                            root.cancel-clicked();
+                        }
+                    }
+                }
+
+                // Confirm button
+                Rectangle {
+                    height: 50px;
+                    background: Palette.danger;
+                    border-radius: Palette.border-radius-small;
+
+                    Text {
+                        text: "Reset Device";
+                        color: Palette.text;
+                        font-size: Palette.font-medium;
+                        horizontal-alignment: center;
+                        vertical-alignment: center;
+                    }
+
+                    TouchArea {
+                        clicked => {
+                            root.confirm-clicked();
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

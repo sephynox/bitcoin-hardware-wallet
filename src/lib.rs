@@ -187,6 +187,14 @@ pub fn init_slint() {
 	log::debug!("Slint platform initialized successfully");
 }
 
+/// Reboot the device
+pub fn reboot_device() {
+	log::debug!("Rebooting device...");
+	unsafe {
+		esp_idf_sys::esp_restart();
+	}
+}
+
 #[no_mangle]
 extern "C" fn system_setup() {
 	// Link patches for ESP-IDF

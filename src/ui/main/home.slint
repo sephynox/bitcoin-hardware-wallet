@@ -31,10 +31,16 @@ export component SlintHome inherits Rectangle {
         }
     }
 
+    // Calculate the available space for the top section
+    property <length> buttons-height: 260px;
+    property <length> buttons-padding: 40px;
+    property <length> address-height: 50px;
+    property <length> title-height: 50px;
+    property <length> available-height: root.height - buttons-height - (buttons-padding * 2) - address-height - title-height;
+
     VerticalLayout {
         padding: 0px;
         spacing: 0px;
-        alignment: space-between;
 
         // Top section with Bitcoin address and QR code
         VerticalLayout {
@@ -43,7 +49,7 @@ export component SlintHome inherits Rectangle {
 
             // Bitcoin address section
             Rectangle {
-                height: 450px;
+                height: title-height + available-height + address-height;
                 background: Palette.card-background;
                 border-radius: 0px;
 
@@ -53,7 +59,7 @@ export component SlintHome inherits Rectangle {
 
                     // Title
                     Rectangle {
-                        height: 50px;
+                        height: title-height;
                         Text {
                             text: "Bitcoin Wallet";
                             color: Palette.text;
@@ -66,20 +72,21 @@ export component SlintHome inherits Rectangle {
                         }
                     }
 
-                    // QR Code - perfectly centered
+                    // QR Code - dynamically sized to fill available space
                     Rectangle {
-                        height: 350px;
+                        height: available-height;
                         width: parent.width;
 
                         qr-code := QRCode {
-                            width: 350px;
-                            height: 350px;
+                            property <length> qr-size: available-height - 80px;
+                            width: qr-size;
+                            height: qr-size;
                             x: (parent.width - self.width) / 2;
-                            y: 0px;
+                            y: (parent.height - self.height) / 2;
                             data: root.bitcoin-address;
                             background-color: transparent;
                             foreground-color: Palette.text;
-                            size: 350px;
+                            size: qr-size;
                             qr-image: root.qr-code-image;
                             qr-code-generated(data) => {
                                 root.generate-qr-code(data);
@@ -87,11 +94,11 @@ export component SlintHome inherits Rectangle {
                         }
                     }
 
-                    // Address value - colinear with bottom of QR container
+                    // Address value
                     Rectangle {
                         background: Palette.input-background;
                         border-radius: 0px;
-                        height: 50px;
+                        height: address-height;
 
                         Text {
                             text: root.bitcoin-address;
@@ -105,16 +112,21 @@ export component SlintHome inherits Rectangle {
                     }
                 }
             }
+
+            // Fixed spacing between address and buttons
+            Rectangle {
+                height: buttons-padding;
+            }
         }
 
         // Bottom section with buttons
         VerticalLayout {
             spacing: 0px;
-            padding-bottom: 20px;
+            padding-bottom: buttons-padding;
 
             // Main buttons grid
             Rectangle {
-                height: 260px;
+                height: buttons-height;
 
                 HorizontalLayout {
                     alignment: center;

@@ -110,6 +110,8 @@ impl MainAppWindow {
 
 	/// Initialize the window and set up event handlers
 	pub fn init(&self) {
+		// Initialize settings handlers
+		crate::ui::main::settings::init_settings(&self.ui);
 		// Set up PIN verification handler
 		let wallet_ref = Arc::clone(&self.wallet);
 		let ui_weak = self.ui.as_weak();
@@ -259,7 +261,8 @@ impl MainAppWindow {
 
                                 // Finally, hide loading screen and show main screen
                                 ui.invoke_hide_loading();
-                                ui.set_current_state(AppState::Main);
+                                // Set to Home state
+                                ui.set_current_state(AppState::Home); // Home state
                             });
                         }
                         Err(e) => {
@@ -279,8 +282,10 @@ impl MainAppWindow {
 		let ui_weak = self.ui.as_weak();
 		self.ui.on_settings_clicked(move || {
 			debug!("Settings button clicked");
-			let _ui = ui_weak.unwrap();
-			// TODO: Implement settings screen
+			let ui = ui_weak.unwrap();
+
+			// Switch to settings screen
+			ui.set_current_state(AppState::Settings);
 		});
 
 		let ui_weak = self.ui.as_weak();
@@ -298,10 +303,10 @@ impl MainAppWindow {
 		});
 
 		let ui_weak = self.ui.as_weak();
-		self.ui.on_flashlight_clicked(move || {
+		self.ui.on_next_receive_address(move || {
 			debug!("Flashlight button clicked");
 			let _ui = ui_weak.unwrap();
-			// TODO: Toggle flashlight
+			// TODO: Get the next receive address
 		});
 	}
 
