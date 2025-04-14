@@ -1,5 +1,5 @@
+use core::sync::atomic::{AtomicBool, Ordering};
 use std::rc::Rc;
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 use slint::platform::software_renderer::{
@@ -293,7 +293,7 @@ impl Platform for ESP32Backend {
 								(y as usize + row) * DISPLAY_WIDTH + x as usize;
 							let dst_row_start = row * width as usize;
 
-							std::ptr::copy_nonoverlapping(
+							core::ptr::copy_nonoverlapping(
 								framebuffer_ptr.add(src_row_start),
 								region_buffer_ptr.add(dst_row_start),
 								width as usize,

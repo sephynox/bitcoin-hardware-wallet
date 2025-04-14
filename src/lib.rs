@@ -134,20 +134,11 @@ pub fn check_memory_usage() {
 	let sizes = [16, 32, 64, 128, 256, 512, 1024];
 	for &size in &sizes {
 		log::debug!("Trying to allocate {} bytes on heap...", size);
-		let result = std::panic::catch_unwind(|| {
-			let heap_vec = vec![0u8; size];
-			log::debug!(
-				"  Success! Address: 0x{:08x}",
-				heap_vec.as_ptr() as usize
-			);
-			log::debug!("Heap allocation of {} bytes successful", size);
-		});
 
-		if result.is_err() {
-			log::debug!("  Failed to allocate {} bytes on heap", size);
-			log::error!("Heap allocation of {} bytes failed", size);
-			break;
-		}
+		let heap_vec = vec![0u8; size];
+
+		log::debug!("Success! Address: 0x{:08x}", heap_vec.as_ptr() as usize);
+		log::debug!("Heap allocation of {} bytes successful", size);
 	}
 
 	// Print thread information

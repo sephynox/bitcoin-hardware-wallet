@@ -1,5 +1,5 @@
-use std::ffi::c_void;
-use std::sync::atomic::{AtomicBool, Ordering};
+use core::ffi::c_void;
+use core::sync::atomic::{AtomicBool, Ordering};
 
 use crate::drivers::lcd::TFT;
 

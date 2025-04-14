@@ -1,7 +1,7 @@
 pub mod btc;
 pub mod utils;
 
-use std::fmt::Debug;
+use core::fmt::Debug;
 
 /// Wallet trait
 pub trait Wallet: Debug + Send + Sync + Sized {

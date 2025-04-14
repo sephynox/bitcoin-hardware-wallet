@@ -77,7 +77,7 @@ pub fn random_range(max: u32) -> u32 {
 	}
 
 	// Calculate the largest multiple of max that fits in u32
-	let limit = std::u32::MAX - (std::u32::MAX % max);
+	let limit = core::u32::MAX - (core::u32::MAX % max);
 
 	// Generate random numbers until we get one within the unbiased range
 	loop {

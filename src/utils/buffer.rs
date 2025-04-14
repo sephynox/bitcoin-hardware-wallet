@@ -2,7 +2,7 @@
 //
 // This module provides utilities for working with buffers.
 
-use std::fmt::Write;
+use core::fmt::Write;
 
 /// A writer that writes to a byte buffer
 ///
@@ -53,7 +53,7 @@ impl<'a> BufferWriter<'a> {
 }
 
 impl<'a> Write for BufferWriter<'a> {
-	fn write_str(&mut self, s: &str) -> std::fmt::Result {
+	fn write_str(&mut self, s: &str) -> core::fmt::Result {
 		let remaining = self.buffer.len() - self.pos;
 		let bytes = s.as_bytes();
 		let len = bytes.len().min(remaining);

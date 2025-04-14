@@ -1,7 +1,7 @@
 // PSRAM driver module for ESP32-S3
 // Provides utilities for working with external PSRAM memory
 
-use std::sync::atomic::{AtomicBool, Ordering};
+use core::sync::atomic::{AtomicBool, Ordering};
 
 // External functions for PSRAM management
 extern "C" {
@@ -98,7 +98,7 @@ impl PSRAM {
 	/// Allocate memory from PSRAM using ps_malloc
 	pub fn allocate(&self, size: usize) -> *mut u8 {
 		if size == 0 {
-			return std::ptr::null_mut();
+			return core::ptr::null_mut();
 		}
 
 		unsafe { ps_malloc(size) }
@@ -107,7 +107,7 @@ impl PSRAM {
 	/// Allocate and zero-initialize memory from PSRAM using ps_calloc
 	pub fn allocate_zeroed(&self, n: usize, size: usize) -> *mut u8 {
 		if n == 0 || size == 0 {
-			return std::ptr::null_mut();
+			return core::ptr::null_mut();
 		}
 
 		unsafe { ps_calloc(n, size) }
@@ -225,7 +225,7 @@ impl<T> PsramBuffer<T> {
 	/// Create a new buffer allocated in PSRAM
 	/// Returns None if allocation fails
 	pub fn new(size: usize) -> Option<Self> {
-		let type_size = std::mem::size_of::<T>();
+		let type_size = core::mem::size_of::<T>();
 		let bytes_needed = size * type_size;
 
 		if bytes_needed == 0 {
@@ -255,12 +255,12 @@ impl<T> PsramBuffer<T> {
 
 	/// Get a mutable slice to the buffer contents
 	pub fn as_slice_mut(&mut self) -> &mut [T] {
-		unsafe { std::slice::from_raw_parts_mut(self.ptr, self.len) }
+		unsafe { core::slice::from_raw_parts_mut(self.ptr, self.len) }
 	}
 
 	/// Get an immutable slice to the buffer contents
 	pub fn as_slice(&self) -> &[T] {
-		unsafe { std::slice::from_raw_parts(self.ptr, self.len) }
+		unsafe { core::slice::from_raw_parts(self.ptr, self.len) }
 	}
 
 	/// Get the size of the buffer in elements

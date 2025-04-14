@@ -1,4 +1,4 @@
-use std::str;
+use core::str;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -12,7 +12,7 @@ use crate::drivers::sd_card::SDCard;
 use crate::ui::main::settings::SettingsManager;
 use crate::ui::utils::slint_buffer_to_image;
 use crate::ui::{AppState, SlintMainApp};
-use crate::utils::qr::{generate_bip21_qr_code, QrCodeError};
+use crate::utils::qr::{generate_bitcoin_logo_qr_code, QrCodeError};
 
 /// Main application window manager
 pub struct MainAppWindow {
@@ -25,7 +25,7 @@ impl MainAppWindow {
 	fn generate_qr_code(address: &str) -> Result<Image, QrCodeError> {
 		let size: usize = 350;
 		// Generate the QR code buffer using BIP-21 format
-		let buffer = generate_bip21_qr_code(address, Some(size))?;
+		let buffer = generate_bitcoin_logo_qr_code(address, Some(size))?;
 
 		// Convert to Slint image
 		Ok(slint_buffer_to_image(&buffer, size))

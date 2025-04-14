@@ -1,4 +1,4 @@
-use std::sync::atomic::{AtomicBool, Ordering};
+use core::sync::atomic::{AtomicBool, Ordering};
 
 use crate::ui::setup_wizard::utils::set_setup_complete;
 use crate::utils::string::to_c_string;
