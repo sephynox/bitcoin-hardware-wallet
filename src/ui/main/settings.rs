@@ -1,6 +1,7 @@
+use alloc::sync::Arc;
+
 use log::{debug, error, info};
 use slint::ComponentHandle;
-use std::sync::Arc;
 
 use crate::ui::{AppState, SlintMainApp};
 use crate::utils::helpers;

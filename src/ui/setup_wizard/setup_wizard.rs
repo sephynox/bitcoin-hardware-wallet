@@ -3,8 +3,9 @@
 //! This module orchestrates the setup wizard process using Slint UI components.
 //! Uses a state-based approach to handle screen transitions.
 
-use std::collections::HashMap;
-use std::sync::{Arc, Mutex};
+use alloc::collections::BTreeMap;
+use alloc::sync::Arc;
+use alloc::time::Duration;
 
 use slint::{ComponentHandle, SharedString};
 
@@ -13,6 +14,7 @@ use crate::core::utils::mnemonic;
 use crate::core::Wallet;
 use crate::ui::slint_backend::ESP32Backend;
 use crate::ui::{ScreenType, SlintSetupWizard};
+use crate::utils::mutex::Mutex;
 
 /// Enum for word count options
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -56,7 +58,7 @@ struct SetupState {
 	mnemonic_string: Option<String>,
 
 	// Verification state
-	word_verification: Option<HashMap<String, Option<bool>>>,
+	word_verification: Option<BTreeMap<String, Option<bool>>>,
 	current_word_idx: Option<usize>,
 	current_options: Option<Vec<String>>,
 	correct_option_idx: Option<usize>,
@@ -90,7 +92,7 @@ impl SetupState {
 		self.mnemonic_string = Some(mnemonic_string);
 
 		// Initialize verification map
-		let mut verification = HashMap::new();
+		let mut verification = BTreeMap::new();
 		for word in &words {
 			verification.insert(word.clone(), None);
 		}
@@ -284,7 +286,7 @@ impl SetupWizardWindow {
 			let state_ptr = Arc::clone(&state_ptr);
 			slint::Timer::single_shot(
 				// Small delay to allow UI to update
-				std::time::Duration::from_millis(1000),
+				Duration::from_millis(1000),
 				move || {
 					let mut mutex_guard =
 						state_ptr.try_lock().expect("Failed to lock mutex");
@@ -434,7 +436,7 @@ impl SetupWizardWindow {
 					let state_ptr = Arc::clone(&state_ptr);
 					slint::Timer::single_shot(
 						// Small delay to allow UI to update
-						std::time::Duration::from_millis(1000),
+						Duration::from_millis(1000),
 						move || {
 							let mut mutex_guard =
 								state_ptr.lock().expect("Failed to lock mutex");
@@ -555,13 +557,10 @@ impl SetupWizardWindow {
 			log::debug!("Seed encrypted successfully!");
 
 			// Small delay for a better experience
-			slint::Timer::single_shot(
-				std::time::Duration::from_millis(2000),
-				move || {
-					// Close the window
-					SetupWizardWindow::quit();
-				},
-			);
+			slint::Timer::single_shot(Duration::from_millis(2000), move || {
+				// Close the window
+				SetupWizardWindow::quit();
+			});
 		});
 
 		// Add a handler for when setup is cancelled

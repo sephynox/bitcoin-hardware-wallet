@@ -1,27 +1,29 @@
-#![feature(asm_experimental_arch)]
+#[cfg(not(feature = "std"))]
+extern crate alloc;
+#[cfg(feature = "std")]
+extern crate std as alloc;
 
 pub mod constants;
 pub mod core;
+pub mod drivers;
 pub mod ui;
 pub mod utils;
 
-pub mod drivers;
-
-use std::sync::{Arc, Mutex};
-use std::thread;
-
-use lazy_static::lazy_static;
+use alloc::sync::Arc;
 
 use esp_alloc as _;
 use esp_backtrace as _;
 use esp_println::logger::init_logger;
 
+use lazy_static::lazy_static;
 use log::LevelFilter;
 
 use ui::main::MainAppWindow;
 use ui::setup_wizard::utils::set_setup_complete;
 use ui::slint_backend::ESP32Backend;
 use utils::helpers;
+use utils::mutex::Mutex;
+use utils::thread;
 
 extern "C" {
 	fn debug_println(level: u8, msg: *const u8);

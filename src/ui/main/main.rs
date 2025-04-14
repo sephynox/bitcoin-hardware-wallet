@@ -1,6 +1,6 @@
+use alloc::sync::Arc;
+use alloc::time::Duration;
 use core::str;
-use std::sync::{Arc, Mutex};
-use std::time::Duration;
 
 use log::{debug, error, info};
 use slint::{ComponentHandle, Image, SharedString, Timer};
@@ -12,6 +12,7 @@ use crate::drivers::sd_card::SDCard;
 use crate::ui::main::settings::SettingsManager;
 use crate::ui::utils::slint_buffer_to_image;
 use crate::ui::{AppState, SlintMainApp};
+use crate::utils::mutex::Mutex;
 use crate::utils::qr::{generate_bitcoin_logo_qr_code, QrCodeError};
 
 /// Main application window manager

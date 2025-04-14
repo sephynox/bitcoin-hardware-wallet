@@ -3,6 +3,30 @@ pub mod utils;
 
 use core::fmt::Debug;
 
+/// Payment URI trait for cryptocurrency payment URIs
+///
+/// This trait defines a standard interface for creating payment URIs
+/// across different cryptocurrency networks.
+pub trait PaymentURI {
+	/// Create a new payment URI with the given address
+	fn new(address: &str) -> Self;
+
+	/// Add an amount to the payment URI
+	fn with_amount(&mut self, amount: f64) -> &mut Self;
+
+	/// Add a label to the payment URI
+	fn with_label(&mut self, label: &str) -> &mut Self;
+
+	/// Add a message to the payment URI
+	fn with_message(&mut self, message: &str) -> &mut Self;
+
+	/// Add a custom parameter to the payment URI
+	fn with_parameter(&mut self, key: &str, value: &str) -> &mut Self;
+
+	/// Build the payment URI string
+	fn build(&self) -> String;
+}
+
 /// Wallet trait
 pub trait Wallet: Debug + Send + Sync + Sized {
 	/// Encrypt the wallet seed using the provided passphrase

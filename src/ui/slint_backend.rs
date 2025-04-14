@@ -1,6 +1,6 @@
+use alloc::rc::Rc;
+use alloc::time::Duration;
 use core::sync::atomic::{AtomicBool, Ordering};
-use std::rc::Rc;
-use std::time::Duration;
 
 use slint::platform::software_renderer::{
 	MinimalSoftwareWindow, RepaintBufferType, Rgb565Pixel,
