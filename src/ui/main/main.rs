@@ -3,16 +3,16 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use log::{debug, error, info};
-use qrcode::types::Color;
-use qrcode::{EcLevel, QrCode};
-use slint::{ComponentHandle, Image, Rgba8Pixel, SharedString, Timer};
+use slint::{ComponentHandle, Image, SharedString, Timer};
 
 use crate::constants;
 use crate::core::btc::verify;
 use crate::core::btc::wallet::BitcoinWallet;
 use crate::drivers::sd_card::SDCard;
 use crate::ui::main::settings::SettingsManager;
+use crate::ui::utils::slint_buffer_to_image;
 use crate::ui::{AppState, SlintMainApp};
+use crate::utils::qr::{generate_bip21_qr_code, QrCodeError};
 
 /// Main application window manager
 pub struct MainAppWindow {
@@ -22,80 +22,13 @@ pub struct MainAppWindow {
 
 impl MainAppWindow {
 	/// Generate a QR code image from a Bitcoin address using BIP-21 format
-	fn generate_qr_code(address: &str) -> Option<Image> {
-		// Format the address according to BIP-21
-		// Format: bitcoin:<address>[?amount=<amount>][&label=<label>][&message=<message>]
-		let bip21_uri = format!("bitcoin:{}", address);
-
-		// Use the BIP-21 URI for the QR code data
-		let data = bip21_uri.as_str();
-
-		// Create a QR code with medium error correction
-		let qr_code =
-			match QrCode::with_error_correction_level(data, EcLevel::M) {
-				Ok(qr) => qr,
-				Err(e) => {
-					error!("Failed to generate QR code: {}", e);
-					return None;
-				}
-			};
-
-		// Define the size of the QR code image
+	fn generate_qr_code(address: &str) -> Result<Image, QrCodeError> {
 		let size: usize = 350;
+		// Generate the QR code buffer using BIP-21 format
+		let buffer = generate_bip21_qr_code(address, Some(size))?;
 
-		// Create a buffer for the image
-		let mut buffer = vec![0u8; size * size * 4]; // RGBA format
-
-		// Get the QR code dimensions
-		let module_count = qr_code.width() as usize;
-		let module_size = size / module_count;
-
-		// Fill the buffer with transparent pixels
-		for i in 0..buffer.len() {
-			if i % 4 == 3 {
-				// Alpha channel
-				buffer[i] = 0; // Transparent
-			} else {
-				buffer[i] = 0; // Black
-			}
-		}
-
-		// Convert QR code to color matrix
-		let qr_data = qr_code.to_colors();
-
-		// Draw the QR code modules
-		for y in 0..module_count {
-			for x in 0..module_count {
-				// Check if the module is dark
-				let idx = y * module_count + x;
-				if idx < qr_data.len() && qr_data[idx] == Color::Dark {
-					// Fill a square for each module
-					for dy in 0..module_size {
-						for dx in 0..module_size {
-							let px = x * module_size + dx;
-							let py = y * module_size + dy;
-							if px < size && py < size {
-								let idx = (py * size + px) * 4;
-								// White pixel (255, 255, 255, 255)
-								buffer[idx] = 255; // R
-								buffer[idx + 1] = 255; // G
-								buffer[idx + 2] = 255; // B
-								buffer[idx + 3] = 255; // A
-							}
-						}
-					}
-				}
-			}
-		}
-
-		// Create a Slint image from the buffer
-		Some(Image::from_rgba8(
-			slint::SharedPixelBuffer::<Rgba8Pixel>::clone_from_slice(
-				&buffer,
-				size as u32,
-				size as u32,
-			),
-		))
+		// Convert to Slint image
+		Ok(slint_buffer_to_image(&buffer, size))
 	}
 
 	/// Create a new main application window
@@ -249,7 +182,7 @@ impl MainAppWindow {
                                             ));
 
                                             // Generate QR code for the address
-                                            if let Some(qr_image) = MainAppWindow::generate_qr_code(&address_str) {
+                                            if let Ok(qr_image) = MainAppWindow::generate_qr_code(&address_str) {
                                                 ui.set_qr_code_image(qr_image);
                                             }
                                         }
