@@ -18,9 +18,9 @@ use esp_println::logger::init_logger;
 
 use log::LevelFilter;
 
+use ui::main::MainAppWindow;
 use ui::setup_wizard::utils::set_setup_complete;
 use ui::slint_backend::ESP32Backend;
-use ui::test::SlintApp;
 use utils::helpers;
 
 extern "C" {
@@ -302,20 +302,22 @@ pub extern "C" fn system_loop() -> i32 {
 					// Setup is complete, run the main app
 					log::info!("Setup is complete, running main app UI");
 
-					match SlintApp::new() {
+					match MainAppWindow::new() {
 						Ok(app) => {
+							// Initialize the app
+							app.init();
+
 							// Start the main app's event loop
 							log::info!(
 								"Starting Slint main app - this will block"
 							);
-							if let Err(e) = app.run() {
-								log::error!("Slint event loop failed: {:?}", e);
-								// Report error but allow restart
-								report_status(UiThreadStatus::Error);
-							}
+							app.run();
 						}
 						Err(e) => {
-							log::error!("Failed to create SlintApp: {:?}", e);
+							log::error!(
+								"Failed to create MainAppWindow: {:?}",
+								e
+							);
 							// Report error but allow restart
 							report_status(UiThreadStatus::Error);
 						}

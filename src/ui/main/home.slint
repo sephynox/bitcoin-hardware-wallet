@@ -1,0 +1,241 @@
+// Home screen for the main application
+
+// Main home component
+export component SlintHome inherits Rectangle {
+    // Properties
+    in-out property <string> bitcoin-address: "bc1q...";
+
+    // Callbacks
+    callback settings-clicked();
+    callback send-clicked();
+    callback receive-clicked();
+    callback history-clicked();
+
+    width: 480px;
+    height: 800px;
+    background: #1a1a1a;
+
+    VerticalLayout {
+        padding: 20px;
+        spacing: 20px;
+
+        // Header section
+        Rectangle {
+            height: 100px;
+
+            VerticalLayout {
+                alignment: center;
+                spacing: 10px;
+
+                // Main title
+                Text {
+                    text: "Bitcoin Wallet";
+                    color: white;
+                    font-size: 28px;
+                    font-weight: 700;
+                    horizontal-alignment: center;
+                }
+
+                // Subtitle
+                Text {
+                    text: "Your secure Bitcoin wallet";
+                    color: white;
+                    font-size: 16px;
+                    horizontal-alignment: center;
+                }
+            }
+        }
+
+        // Bitcoin address section
+        Rectangle {
+            height: 120px;
+            background: #2a2a2a;
+            border-radius: 8px;
+
+            VerticalLayout {
+                padding: 10px;
+                spacing: 10px;
+
+                // Address label
+                Text {
+                    text: "Your Bitcoin Address";
+                    color: white;
+                    font-size: 16px;
+                    horizontal-alignment: center;
+                }
+
+                // Address value
+                Rectangle {
+                    background: #3a3a3a;
+                    border-radius: 4px;
+                    height: 50px;
+
+                    Text {
+                        text: root.bitcoin-address;
+                        color: white;
+                        font-size: 14px;
+                        horizontal-alignment: center;
+                        vertical-alignment: center;
+                        width: 100%;
+                        height: 100%;
+                    }
+                }
+            }
+        }
+
+        // Main buttons grid
+        GridLayout {
+            spacing: 20px;
+            Row {
+                // Send button
+                Rectangle {
+                    height: 120px;
+                    width: 200px;
+                    background: #007bff;
+                    border-radius: 8px;
+
+                    VerticalLayout {
+                        alignment: center;
+                        spacing: 10px;
+
+                        // Icon placeholder
+                        Rectangle {
+                            height: 40px;
+                            width: 40px;
+                            background: white;
+                            border-radius: 20px;
+                        }
+
+                        // Button text
+                        Text {
+                            text: "Send";
+                            color: white;
+                            font-size: 18px;
+                            font-weight: 600;
+                            horizontal-alignment: center;
+                        }
+                    }
+
+                    TouchArea {
+                        clicked => {
+                            root.send-clicked();
+                        }
+                    }
+                }
+
+                // Receive button
+                Rectangle {
+                    height: 120px;
+                    width: 200px;
+                    background: #28a745;
+                    border-radius: 8px;
+
+                    VerticalLayout {
+                        alignment: center;
+                        spacing: 10px;
+
+                        // Icon placeholder
+                        Rectangle {
+                            height: 40px;
+                            width: 40px;
+                            background: white;
+                            border-radius: 20px;
+                        }
+
+                        // Button text
+                        Text {
+                            text: "Receive";
+                            color: white;
+                            font-size: 18px;
+                            font-weight: 600;
+                            horizontal-alignment: center;
+                        }
+                    }
+
+                    TouchArea {
+                        clicked => {
+                            root.receive-clicked();
+                        }
+                    }
+                }
+            }
+
+            Row {
+                // History button
+                Rectangle {
+                    height: 120px;
+                    width: 200px;
+                    background: #ffc107;
+                    border-radius: 8px;
+
+                    VerticalLayout {
+                        alignment: center;
+                        spacing: 10px;
+
+                        // Icon placeholder
+                        Rectangle {
+                            height: 40px;
+                            width: 40px;
+                            background: white;
+                            border-radius: 20px;
+                        }
+
+                        // Button text
+                        Text {
+                            text: "History";
+                            color: white;
+                            font-size: 18px;
+                            font-weight: 600;
+                            horizontal-alignment: center;
+                        }
+                    }
+
+                    TouchArea {
+                        clicked => {
+                            root.history-clicked();
+                        }
+                    }
+                }
+
+                // Settings button
+                Rectangle {
+                    height: 120px;
+                    width: 200px;
+                    background: #6c757d;
+                    border-radius: 8px;
+
+                    VerticalLayout {
+                        alignment: center;
+                        spacing: 10px;
+
+                        // Icon placeholder
+                        Rectangle {
+                            height: 40px;
+                            width: 40px;
+                            background: white;
+                            border-radius: 20px;
+                        }
+
+                        // Button text
+                        Text {
+                            text: "Settings";
+                            color: white;
+                            font-size: 18px;
+                            font-weight: 600;
+                            horizontal-alignment: center;
+                        }
+                    }
+
+                    TouchArea {
+                        clicked => {
+                            root.settings-clicked();
+                        }
+                    }
+                }
+            }
+        }
+
+        // Spacer to push content up
+        Rectangle { }
+    }
+}

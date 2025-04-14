@@ -184,6 +184,13 @@ impl SetupState {
 			self.current_options = Some(options.clone());
 			self.correct_option_idx = Some(correct_idx);
 
+			// Log the options for verification
+			log::info!(
+				"Setting verification options: {:?}, correct: {}",
+				options,
+				correct_idx
+			);
+
 			Some((options, correct_idx))
 		} else {
 			None
@@ -317,19 +324,12 @@ impl SetupWizardWindow {
 			match mutex_guard.get_next_verification_word() {
 				Ok(Some(word_idx)) => {
 					// Generate options for this word
-					let (options, correct_idx) = mutex_guard
+					let (options, _) = mutex_guard
 						.generate_verification_options(word_idx)
 						.expect("Failed to generate verification options");
 					// Convert options to SharedString for UI
 					let option_strings: Vec<SharedString> =
 						options.iter().map(|o| o.clone().into()).collect();
-
-					// Log the options for verification
-					log::info!(
-						"Setting verification options: {:?}, correct: {}",
-						options,
-						correct_idx
-					);
 
 					// Initialize verification arrays
 					let (verified, incorrect) =

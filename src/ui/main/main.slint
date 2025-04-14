@@ -1,227 +1,101 @@
-// Home screen UI for Bitcoin wallet
-import { Button, VerticalBox } from "std-widgets.slint";
+// Main application orchestrator
+import { SlintPinLogin } from "pin_login.slint";
+import { SlintHome } from "home.slint";
+import { PopupDialog } from "../components/popup_dialog.slint";
+import { SlintLoadingScreen } from "../components/loading_screen.slint";
 
-// Define custom styles for our wallet application
-global Colors {
-    // Use the same colors as in the current implementation
-    out property <color> background: #000000;
-    out property <color> text: #ffffff;
-    out property <color> button: #2F4F4F;
-    out property <color> buttonText: #ffffff;
-    out property <color> buttonBorder: #32CD32;
+// Application states
+export enum AppState {
+    PinLogin,
+    Main
 }
 
-// Callback interface for home screen actions
-export component SlintMain inherits Window {
-    // Properties that can be set from Rust
-    in property <string> bitcoin-address: "bc1q...";
-    
-    // Callbacks that will be connected to Rust functions
+// Main application component
+export component SlintMainApp inherits Window {
+    // Properties
+    in-out property <AppState> current-state: AppState.PinLogin;
+    in-out property <string> bitcoin-address: "bc1q...";
+    in-out property <bool> is-loading: false;
+
+    // Callbacks
+    callback pin-entered(string);
     callback settings-clicked();
     callback send-clicked();
     callback receive-clicked();
     callback history-clicked();
+
+    // Public functions
+    public function show-error(message: string) {
+        pin-login.is-error = true;
+        pin-login.error-message = message;
+    }
+    public function clear-error() {
+        pin-login.is-error = false;
+        pin-login.error-message = "";
+    }
+    public function show-loading(title: string, message: string) {
+        loading-screen.title = title;
+        loading-screen.message = message;
+        loading-screen.is-visible = true;
+    }
+    public function hide-loading() {
+        loading-screen.is-visible = false;
+    }
     width: 480px;
     height: 800px;
-    background: Colors.background;
-    VerticalBox {
-        padding: 10px;
-        spacing: 10px;
-        
-        // Title area
-        Rectangle {
-            height: 80px;
-            Text {
-                text: "Bitcoin Wallet";
-                font-size: 28px;
-                color: Colors.text;
-                horizontal-alignment: center;
-                vertical-alignment: center;
-                width: 100%;
-                height: 100%;
+    background: #1a1a1a;
+
+    // State management
+    states [
+        pin-login when current-state == AppState.PinLogin: {
+            pin-login-container.visible: true;
+            main-container.visible: false;
+        }
+        main when current-state == AppState.Main: {
+            pin-login-container.visible: false;
+            main-container.visible: true;
+        }
+    ]
+
+    // PIN login screen
+    pin-login-container := Rectangle {
+        visible: true;
+        width: parent.width;
+        height: parent.height;
+        pin-login := SlintPinLogin {
+            pin-entered(pin) => {
+                // Pass the PIN to the parent for verification
+                root.pin-entered(pin);
             }
         }
-        
-        // Bitcoin address display
-        Rectangle {
-            height: 120px;
-            VerticalBox {
-                padding: 5px;
-                Rectangle {
-                    height: 40px;
-                    Text {
-                        text: "Your Bitcoin Address:";
-                        font-size: 20px;
-                        color: Colors.text;
-                        horizontal-alignment: left;
-                        vertical-alignment: center;
-                        width: 100%;
-                        height: 100%;
-                    }
-                }
+    }
 
-                Rectangle {
-                    height: 60px;
-                    Text {
-                        // Display address with word wrapping
-                        text: root.bitcoin-address;
-                        font-size: 16px;
-                        color: Colors.text;
-                        horizontal-alignment: left;
-                        vertical-alignment: center;
-                        width: 100%;
-                        height: 100%;
-                        wrap: word-wrap;
-                    }
-                }
+    // Main application screen
+    main-container := Rectangle {
+        visible: false;
+        width: parent.width;
+        height: parent.height;
+        main-screen := SlintHome {
+            bitcoin-address: root.bitcoin-address;
+            settings-clicked() => {
+                root.settings-clicked();
+            }
+            send-clicked() => {
+                root.send-clicked();
+            }
+            receive-clicked() => {
+                root.receive-clicked();
+            }
+            history-clicked() => {
+                root.history-clicked();
             }
         }
-        
-        // Grid of buttons (2x2)
-        GridLayout {
-            spacing: 10px;
-            padding: 10px;
-            Row {
-                // Settings button
-                Rectangle {
-                    border-radius: 8px;
-                    border-width: 2px;
-                    border-color: Colors.buttonBorder;
-                    background: Colors.button;
-                    height: 100px;
-                    VerticalBox {
-                        padding: 10px;
-                        // Use Unicode gear symbol for settings
-                        Text {
-                            text: "⚙️";
-                            font-size: 28px;
-                            horizontal-alignment: center;
-                        }
+    }
 
-                        Text {
-                            text: "Settings";
-                            font-size: 18px;
-                            color: Colors.buttonText;
-                            horizontal-alignment: center;
-                        }
-                    }
-
-                    TouchArea {
-                        clicked => {
-                            root.settings-clicked();
-                        }
-                    }
-                }
-                
-                // Send button
-                Rectangle {
-                    border-radius: 8px;
-                    border-width: 2px;
-                    border-color: Colors.buttonBorder;
-                    background: Colors.button;
-                    height: 100px;
-                    VerticalBox {
-                        padding: 10px;
-                        // Use Unicode paper plane symbol for send
-                        Text {
-                            text: "📤";
-                            font-size: 28px;
-                            horizontal-alignment: center;
-                        }
-
-                        Text {
-                            text: "Send";
-                            font-size: 18px;
-                            color: Colors.buttonText;
-                            horizontal-alignment: center;
-                        }
-                    }
-
-                    TouchArea {
-                        clicked => {
-                            root.send-clicked();
-                        }
-                    }
-                }
-            }
-
-            Row {
-                // Receive button
-                Rectangle {
-                    border-radius: 8px;
-                    border-width: 2px;
-                    border-color: Colors.buttonBorder;
-                    background: Colors.button;
-                    height: 100px;
-                    VerticalBox {
-                        padding: 10px;
-                        // Use Unicode download symbol for receive
-                        Text {
-                            text: "📥";
-                            font-size: 28px;
-                            horizontal-alignment: center;
-                        }
-
-                        Text {
-                            text: "Receive";
-                            font-size: 18px;
-                            color: Colors.buttonText;
-                            horizontal-alignment: center;
-                        }
-                    }
-
-                    TouchArea {
-                        clicked => {
-                            root.receive-clicked();
-                        }
-                    }
-                }
-                
-                // History button
-                Rectangle {
-                    border-radius: 8px;
-                    border-width: 2px;
-                    border-color: Colors.buttonBorder;
-                    background: Colors.button;
-                    height: 100px;
-                    VerticalBox {
-                        padding: 10px;
-                        // Use Unicode history symbol
-                        Text {
-                            text: "🕒";
-                            font-size: 28px;
-                            horizontal-alignment: center;
-                        }
-
-                        Text {
-                            text: "History";
-                            font-size: 18px;
-                            color: Colors.buttonText;
-                            horizontal-alignment: center;
-                        }
-                    }
-
-                    TouchArea {
-                        clicked => {
-                            root.history-clicked();
-                        }
-                    }
-                }
-            }
-        }
-        
-        // Bottom message
-        Rectangle {
-            height: 60px;
-            Text {
-                text: "Touch a button to continue";
-                font-size: 16px;
-                color: Colors.text;
-                horizontal-alignment: center;
-                vertical-alignment: center;
-                width: 100%;
-                height: 100%;
-            }
-        }
+    // Loading screen overlay
+    loading-screen := SlintLoadingScreen {
+        screen-width: parent.width;
+        screen-height: parent.height;
+        is-visible: false;
     }
 }
