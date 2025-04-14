@@ -24,7 +24,7 @@ export component SlintMainApp inherits Window {
     callback settings-clicked();
     callback send-clicked();
     callback receive-clicked();
-    callback history-clicked();
+    callback next-receive-address();
 
     // Public functions
     public function show-error(message: string) {
@@ -98,8 +98,8 @@ export component SlintMainApp inherits Window {
             receive-clicked() => {
                 root.receive-clicked();
             }
-            history-clicked() => {
-                root.history-clicked();
+            next-receive-address() => {
+                root.next-receive-address();
             }
         }
     }

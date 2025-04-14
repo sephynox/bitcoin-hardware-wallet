@@ -3,6 +3,7 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use log::{debug, error, info};
+use qrcode::types::Color;
 use qrcode::{EcLevel, QrCode};
 use slint::{ComponentHandle, Image, Rgba8Pixel, SharedString, Timer};
 
@@ -14,105 +15,106 @@ use crate::ui::{AppState, SlintMainApp};
 
 /// Main application window manager
 pub struct MainAppWindow {
-    ui: Arc<SlintMainApp>,
-    wallet: Arc<Mutex<Option<BitcoinWallet>>>,
+	ui: Arc<SlintMainApp>,
+	wallet: Arc<Mutex<Option<BitcoinWallet>>>,
 }
 
 impl MainAppWindow {
-    /// Generate a QR code image from a Bitcoin address using BIP-21 format
-    fn generate_qr_code(address: &str) -> Option<Image> {
-        // Format the address according to BIP-21
-        // Format: bitcoin:<address>[?amount=<amount>][&label=<label>][&message=<message>]
-        let bip21_uri = format!("bitcoin:{}", address);
-        
-        // Use the BIP-21 URI for the QR code data
-        let data = bip21_uri.as_str();
-        
-        // Create a QR code with medium error correction
-        let qr_code = match QrCode::with_error_correction_level(data, EcLevel::M) {
-            Ok(qr) => qr,
-            Err(e) => {
-                error!("Failed to generate QR code: {}", e);
-                return None;
-            }
-        };
+	/// Generate a QR code image from a Bitcoin address using BIP-21 format
+	fn generate_qr_code(address: &str) -> Option<Image> {
+		// Format the address according to BIP-21
+		// Format: bitcoin:<address>[?amount=<amount>][&label=<label>][&message=<message>]
+		let bip21_uri = format!("bitcoin:{}", address);
 
-        // Define the size of the QR code image
-        let size: usize = 150;
+		// Use the BIP-21 URI for the QR code data
+		let data = bip21_uri.as_str();
 
-        // Create a buffer for the image
-        let mut buffer = vec![0u8; size * size * 4]; // RGBA format
+		// Create a QR code with medium error correction
+		let qr_code =
+			match QrCode::with_error_correction_level(data, EcLevel::M) {
+				Ok(qr) => qr,
+				Err(e) => {
+					error!("Failed to generate QR code: {}", e);
+					return None;
+				}
+			};
 
-        // Get the QR code dimensions
-        let module_count = qr_code.width() as usize;
-        let module_size = size / module_count;
+		// Define the size of the QR code image
+		let size: usize = 350;
 
-        // Fill the buffer with transparent pixels
-        for i in 0..buffer.len() {
-            if i % 4 == 3 {
-                // Alpha channel
-                buffer[i] = 0; // Transparent
-            } else {
-                buffer[i] = 0; // Black
-            }
-        }
+		// Create a buffer for the image
+		let mut buffer = vec![0u8; size * size * 4]; // RGBA format
 
-        // Convert QR code to boolean matrix
-        let qr_data = qr_code.to_vec();
-        
-        // Draw the QR code modules
-        for y in 0..module_count {
-            for x in 0..module_count {
-                // Check if the module is dark (true) or light (false)
-                let idx = y * module_count + x;
-                if idx < qr_data.len() && qr_data[idx] {
-                    // Fill a square for each module
-                    for dy in 0..module_size {
-                        for dx in 0..module_size {
-                            let px = x * module_size + dx;
-                            let py = y * module_size + dy;
-                            if px < size && py < size {
-                                let idx = (py * size + px) * 4;
-                                // White pixel (255, 255, 255, 255)
-                                buffer[idx] = 255; // R
-                                buffer[idx + 1] = 255; // G
-                                buffer[idx + 2] = 255; // B
-                                buffer[idx + 3] = 255; // A
-                            }
-                        }
-                    }
-                }
-            }
-        }
+		// Get the QR code dimensions
+		let module_count = qr_code.width() as usize;
+		let module_size = size / module_count;
 
-        // Create a Slint image from the buffer
-        Some(Image::from_rgba8(
-            slint::SharedPixelBuffer::<Rgba8Pixel>::clone_from_slice(
-                &buffer,
-                size as u32,
-                size as u32,
-            ),
-        ))
-    }
-    
-    /// Create a new main application window
-    pub fn new() -> Result<Self, slint::PlatformError> {
-        let ui = Arc::new(SlintMainApp::new().unwrap());
+		// Fill the buffer with transparent pixels
+		for i in 0..buffer.len() {
+			if i % 4 == 3 {
+				// Alpha channel
+				buffer[i] = 0; // Transparent
+			} else {
+				buffer[i] = 0; // Black
+			}
+		}
 
-        // Initialize the window
-        Ok(Self {
-            ui,
-            wallet: Arc::new(Mutex::new(None)),
-        })
-    }
+		// Convert QR code to color matrix
+		let qr_data = qr_code.to_colors();
 
-    /// Initialize the window and set up event handlers
-    pub fn init(&self) {
-        // Set up PIN verification handler
-        let wallet_ref = Arc::clone(&self.wallet);
-        let ui_weak = self.ui.as_weak();
+		// Draw the QR code modules
+		for y in 0..module_count {
+			for x in 0..module_count {
+				// Check if the module is dark
+				let idx = y * module_count + x;
+				if idx < qr_data.len() && qr_data[idx] == Color::Dark {
+					// Fill a square for each module
+					for dy in 0..module_size {
+						for dx in 0..module_size {
+							let px = x * module_size + dx;
+							let py = y * module_size + dy;
+							if px < size && py < size {
+								let idx = (py * size + px) * 4;
+								// White pixel (255, 255, 255, 255)
+								buffer[idx] = 255; // R
+								buffer[idx + 1] = 255; // G
+								buffer[idx + 2] = 255; // B
+								buffer[idx + 3] = 255; // A
+							}
+						}
+					}
+				}
+			}
+		}
 
-        self.ui.on_pin_entered(move |pin| {
+		// Create a Slint image from the buffer
+		Some(Image::from_rgba8(
+			slint::SharedPixelBuffer::<Rgba8Pixel>::clone_from_slice(
+				&buffer,
+				size as u32,
+				size as u32,
+			),
+		))
+	}
+
+	/// Create a new main application window
+	pub fn new() -> Result<Self, slint::PlatformError> {
+		let ui = Arc::new(SlintMainApp::new().unwrap());
+
+		// Initialize the window
+		Ok(Self {
+			ui,
+			wallet: Arc::new(Mutex::new(None)),
+		})
+	}
+
+	/// Initialize the window and set up event handlers
+	pub fn init(&self) {
+		// Set up PIN verification handler
+		let wallet_ref = Arc::clone(&self.wallet);
+		let ui_weak = self.ui.as_weak();
+
+		self.ui.on_pin_entered(move |pin| {
             debug!("PIN entered, verifying...");
             let ui = ui_weak.unwrap();
 
@@ -273,38 +275,38 @@ impl MainAppWindow {
             });
         });
 
-        // Set up main screen button handlers
-        let ui_weak = self.ui.as_weak();
-        self.ui.on_settings_clicked(move || {
-            debug!("Settings button clicked");
-            let _ui = ui_weak.unwrap();
-            // TODO: Implement settings screen
-        });
+		// Set up main screen button handlers
+		let ui_weak = self.ui.as_weak();
+		self.ui.on_settings_clicked(move || {
+			debug!("Settings button clicked");
+			let _ui = ui_weak.unwrap();
+			// TODO: Implement settings screen
+		});
 
-        let ui_weak = self.ui.as_weak();
-        self.ui.on_send_clicked(move || {
-            debug!("Send button clicked");
-            let _ui = ui_weak.unwrap();
-            // TODO: Implement send screen
-        });
+		let ui_weak = self.ui.as_weak();
+		self.ui.on_send_clicked(move || {
+			debug!("Send button clicked");
+			let _ui = ui_weak.unwrap();
+			// TODO: Implement send screen
+		});
 
-        let ui_weak = self.ui.as_weak();
-        self.ui.on_receive_clicked(move || {
-            debug!("Receive button clicked");
-            let _ui = ui_weak.unwrap();
-            // TODO: Implement receive screen
-        });
+		let ui_weak = self.ui.as_weak();
+		self.ui.on_receive_clicked(move || {
+			debug!("Receive button clicked");
+			let _ui = ui_weak.unwrap();
+			// TODO: Implement receive screen
+		});
 
-        let ui_weak = self.ui.as_weak();
-        self.ui.on_history_clicked(move || {
-            debug!("History button clicked");
-            let _ui = ui_weak.unwrap();
-            // TODO: Implement history screen
-        });
-    }
+		let ui_weak = self.ui.as_weak();
+		self.ui.on_flashlight_clicked(move || {
+			debug!("Flashlight button clicked");
+			let _ui = ui_weak.unwrap();
+			// TODO: Toggle flashlight
+		});
+	}
 
-    /// Run the main application window
-    pub fn run(self) {
-        self.ui.run().unwrap();
-    }
+	/// Run the main application window
+	pub fn run(self) {
+		self.ui.run().unwrap();
+	}
 }

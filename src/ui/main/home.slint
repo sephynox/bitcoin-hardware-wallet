@@ -1,26 +1,19 @@
 // Home screen for the main application
-import { Palette, Fonts } from "../theme.slint";
+import { Palette, Icons } from "../theme.slint";
 import { QRCode } from "../components/qr_code.slint";
-
-// FontAwesome icons
-global Icons {
-    out property <string> send: "\u{f064}";  // fa-share
-    out property <string> receive: "\u{f090}"; // fa-sign-in
-    out property <string> history: "\u{f1da}"; // fa-history
-    out property <string> settings: "\u{f013}"; // fa-cog
-}
 
 // Main home component
 export component SlintHome inherits Rectangle {
     // Properties
     in-out property <string> bitcoin-address: "bc1q...";
     in-out property <image> qr-code-image;
+    in-out property <bool> flashlight-on: false;
 
     // Callbacks
     callback settings-clicked();
     callback send-clicked();
     callback receive-clicked();
-    callback history-clicked();
+    callback next-receive-address();
     callback generate-qr-code(string);
 
     width: 480px;
@@ -39,264 +32,271 @@ export component SlintHome inherits Rectangle {
     }
 
     VerticalLayout {
-        padding: 20px;
-        spacing: 20px;
+        padding: 0px;
+        spacing: 0px;
+        alignment: space-between;
 
-        // Header section
-        Rectangle {
-            height: 100px;
+        // Top section with Bitcoin address and QR code
+        VerticalLayout {
+            spacing: 0px;
+            padding: 0px;
 
-            VerticalLayout {
-                alignment: center;
-                spacing: 10px;
+            // Bitcoin address section
+            Rectangle {
+                height: 450px;
+                background: Palette.card-background;
+                border-radius: 0px;
 
-                // Main title
-                Text {
-                    text: "Bitcoin Wallet";
-                    color: Palette.text;
-                    font-size: Palette.font-large;
-                    font-weight: 700;
-                    horizontal-alignment: center;
-                }
+                VerticalLayout {
+                    padding: 0px;
+                    spacing: 0px;
 
-                // Subtitle
-                Text {
-                    text: "Your secure Bitcoin wallet";
-                    color: Palette.text-secondary;
-                    font-size: Palette.font-small;
-                    horizontal-alignment: center;
+                    // Title
+                    Rectangle {
+                        height: 50px;
+                        Text {
+                            text: "Bitcoin Wallet";
+                            color: Palette.text;
+                            font-size: Palette.font-large;
+                            font-weight: 700;
+                            horizontal-alignment: center;
+                            vertical-alignment: center;
+                            width: 100%;
+                            height: 100%;
+                        }
+                    }
+
+                    // QR Code - perfectly centered
+                    Rectangle {
+                        height: 350px;
+                        width: parent.width;
+
+                        qr-code := QRCode {
+                            width: 350px;
+                            height: 350px;
+                            x: (parent.width - self.width) / 2;
+                            y: 0px;
+                            data: root.bitcoin-address;
+                            background-color: transparent;
+                            foreground-color: Palette.text;
+                            size: 350px;
+                            qr-image: root.qr-code-image;
+                            qr-code-generated(data) => {
+                                root.generate-qr-code(data);
+                            }
+                        }
+                    }
+
+                    // Address value - colinear with bottom of QR container
+                    Rectangle {
+                        background: Palette.input-background;
+                        border-radius: 0px;
+                        height: 50px;
+
+                        Text {
+                            text: root.bitcoin-address;
+                            color: Palette.text;
+                            font-size: Palette.font-medium;
+                            horizontal-alignment: center;
+                            vertical-alignment: center;
+                            width: 100%;
+                            height: 100%;
+                        }
+                    }
                 }
             }
         }
 
-        // Bitcoin address section
-        Rectangle {
-            height: 300px; // Increased height to accommodate QR code
-            background: Palette.card-background;
-            border-radius: Palette.border-radius;
+        // Bottom section with buttons
+        VerticalLayout {
+            spacing: 0px;
+            padding-bottom: 20px;
 
-            VerticalLayout {
-                padding: 10px;
-                spacing: 10px;
+            // Main buttons grid
+            Rectangle {
+                height: 260px;
 
-                // Address label
-                Text {
-                    text: "Your Bitcoin Address";
-                    color: Palette.text;
-                    font-size: Palette.font-small;
-                    horizontal-alignment: center;
-                }
+                HorizontalLayout {
+                    alignment: center;
+                    padding: 0px;
+                    GridLayout {
+                        spacing: 20px;
+                        horizontal-stretch: 1;
+                        vertical-stretch: 1;
+                        Row {
+                            // Send button
+                            Rectangle {
+                                height: 120px;
+                                width: 200px;
+                                background: Palette.primary;
+                                border-radius: Palette.border-radius;
 
-                // QR Code
-                Rectangle {
-                    height: 170px; // Increased height to accommodate the label
-                    background: transparent;
+                                VerticalLayout {
+                                    alignment: center;
+                                    spacing: 10px;
 
-                    VerticalLayout {
-                        spacing: 5px;
+                                    // Icon
+                                    Rectangle {
+                                        HorizontalLayout {
+                                            alignment: center;
+                                            Image {
+                                                source: Icons.send;
+                                                width: 48px;
+                                                height: 48px;
+                                                image-fit: contain;
+                                                colorize: Palette.text;
+                                            }
+                                        }
+                                    }
 
-                        // QR Code
-                        HorizontalLayout {
-                            alignment: center;
+                                    // Button text
+                                    Text {
+                                        text: "Send";
+                                        color: Palette.text;
+                                        font-size: Palette.font-medium;
+                                        font-weight: 600;
+                                        horizontal-alignment: center;
+                                    }
+                                }
 
-                            qr-code := QRCode {
-                                data: root.bitcoin-address;
-                                background-color: transparent;
-                                foreground-color: Palette.text;
-                                size: 150px;
-                                qr-image: root.qr-code-image;
-                                qr-code-generated(data) => {
-                                    root.generate-qr-code(data);
+                                TouchArea {
+                                    clicked => {
+                                        root.send-clicked();
+                                    }
+                                }
+                            }
+
+                            // Receive button
+                            Rectangle {
+                                height: 120px;
+                                width: 200px;
+                                background: Palette.success;
+                                border-radius: Palette.border-radius;
+
+                                VerticalLayout {
+                                    alignment: center;
+                                    spacing: 10px;
+
+                                    // Icon
+                                    Rectangle {
+                                        HorizontalLayout {
+                                            alignment: center;
+                                            Image {
+                                                source: Icons.receive;
+                                                width: 48px;
+                                                height: 48px;
+                                                image-fit: contain;
+                                                colorize: Palette.text;
+                                            }
+                                        }
+                                    }
+
+                                    // Button text
+                                    Text {
+                                        text: "Receive";
+                                        color: Palette.text;
+                                        font-size: Palette.font-medium;
+                                        font-weight: 600;
+                                        horizontal-alignment: center;
+                                    }
+                                }
+
+                                TouchArea {
+                                    clicked => {
+                                        root.receive-clicked();
+                                    }
                                 }
                             }
                         }
 
-                        // BIP-21 label
-                        Text {
-                            text: "BIP-21 Compatible";
-                            color: Palette.text-secondary;
-                            font-size: 12px;
-                            horizontal-alignment: center;
-                        }
-                    }
-                }
+                        Row {
+                            // Next address button
+                            Rectangle {
+                                height: 120px;
+                                width: 200px;
+                                background: Palette.warning;
+                                border-radius: Palette.border-radius;
 
-                // Address value
-                Rectangle {
-                    background: Palette.input-background;
-                    border-radius: Palette.border-radius-small;
-                    height: 50px;
+                                VerticalLayout {
+                                    alignment: center;
+                                    spacing: 10px;
 
-                    Text {
-                        text: root.bitcoin-address;
-                        color: Palette.text;
-                        font-size: Palette.font-small;
-                        horizontal-alignment: center;
-                        vertical-alignment: center;
-                        width: 100%;
-                        height: 100%;
-                    }
-                }
-            }
-        }
+                                    // Icon
+                                    Rectangle {
+                                        HorizontalLayout {
+                                            alignment: center;
+                                            Image {
+                                                source: Icons.rotate-right;
+                                                width: 48px;
+                                                height: 48px;
+                                                image-fit: contain;
+                                                colorize: Palette.text;
+                                            }
+                                        }
+                                    }
 
-        // Main buttons grid
-        GridLayout {
-            spacing: 20px;
-            Row {
-                // Send button
-                Rectangle {
-                    height: 120px;
-                    width: 200px;
-                    background: Palette.primary;
-                    border-radius: Palette.border-radius;
+                                    // Button text
+                                    Text {
+                                        text: "Next Address";
+                                        color: Palette.text;
+                                        font-size: Palette.font-medium;
+                                        font-weight: 600;
+                                        horizontal-alignment: center;
+                                    }
+                                }
 
-                    VerticalLayout {
-                        alignment: center;
-                        spacing: 10px;
+                                TouchArea {
+                                    clicked => {
+                                        root.next-receive-address();
+                                    }
+                                }
+                            }
 
-                        // Icon
-                        Text {
-                            text: Icons.send;
-                            color: Palette.text;
-                            font-size: 32px;
-                            font-family: Fonts.icons;
-                            horizontal-alignment: center;
-                        }
+                            // Settings button
+                            Rectangle {
+                                height: 120px;
+                                width: 200px;
+                                background: Palette.secondary;
+                                border-radius: Palette.border-radius;
 
-                        // Button text
-                        Text {
-                            text: "Send";
-                            color: Palette.text;
-                            font-size: Palette.font-medium;
-                            font-weight: 600;
-                            horizontal-alignment: center;
-                        }
-                    }
+                                VerticalLayout {
+                                    alignment: center;
+                                    spacing: 10px;
 
-                    TouchArea {
-                        clicked => {
-                            root.send-clicked();
-                        }
-                    }
-                }
+                                    // Icon
+                                    Rectangle {
+                                        HorizontalLayout {
+                                            alignment: center;
+                                            Image {
+                                                source: Icons.settings;
+                                                width: 48px;
+                                                height: 48px;
+                                                image-fit: contain;
+                                                colorize: Palette.text;
+                                            }
+                                        }
+                                    }
 
-                // Receive button
-                Rectangle {
-                    height: 120px;
-                    width: 200px;
-                    background: Palette.success;
-                    border-radius: Palette.border-radius;
+                                    // Button text
+                                    Text {
+                                        text: "Settings";
+                                        color: Palette.text;
+                                        font-size: Palette.font-medium;
+                                        font-weight: 600;
+                                        horizontal-alignment: center;
+                                    }
+                                }
 
-                    VerticalLayout {
-                        alignment: center;
-                        spacing: 10px;
-
-                        // Icon
-                        Text {
-                            text: Icons.receive;
-                            color: Palette.text;
-                            font-size: 32px;
-                            font-family: Fonts.icons;
-                            horizontal-alignment: center;
-                        }
-
-                        // Button text
-                        Text {
-                            text: "Receive";
-                            color: Palette.text;
-                            font-size: Palette.font-medium;
-                            font-weight: 600;
-                            horizontal-alignment: center;
-                        }
-                    }
-
-                    TouchArea {
-                        clicked => {
-                            root.receive-clicked();
-                        }
-                    }
-                }
-            }
-
-            Row {
-                // History button
-                Rectangle {
-                    height: 120px;
-                    width: 200px;
-                    background: Palette.warning;
-                    border-radius: Palette.border-radius;
-
-                    VerticalLayout {
-                        alignment: center;
-                        spacing: 10px;
-
-                        // Icon
-                        Text {
-                            text: Icons.history;
-                            color: Palette.text;
-                            font-size: 32px;
-                            font-family: Fonts.icons;
-                            horizontal-alignment: center;
-                        }
-
-                        // Button text
-                        Text {
-                            text: "History";
-                            color: Palette.text;
-                            font-size: Palette.font-medium;
-                            font-weight: 600;
-                            horizontal-alignment: center;
-                        }
-                    }
-
-                    TouchArea {
-                        clicked => {
-                            root.history-clicked();
-                        }
-                    }
-                }
-
-                // Settings button
-                Rectangle {
-                    height: 120px;
-                    width: 200px;
-                    background: Palette.secondary;
-                    border-radius: Palette.border-radius;
-
-                    VerticalLayout {
-                        alignment: center;
-                        spacing: 10px;
-
-                        // Icon
-                        Text {
-                            text: Icons.settings;
-                            color: Palette.text;
-                            font-size: 32px;
-                            font-family: Fonts.icons;
-                            horizontal-alignment: center;
-                        }
-
-                        // Button text
-                        Text {
-                            text: "Settings";
-                            color: Palette.text;
-                            font-size: Palette.font-medium;
-                            font-weight: 600;
-                            horizontal-alignment: center;
-                        }
-                    }
-
-                    TouchArea {
-                        clicked => {
-                            root.settings-clicked();
+                                TouchArea {
+                                    clicked => {
+                                        root.settings-clicked();
+                                    }
+                                }
+                            }
                         }
                     }
                 }
             }
         }
-
-        // Spacer to push content up
-        Rectangle { }
     }
 }

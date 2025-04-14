@@ -249,11 +249,14 @@ extern "C" fn system_setup() {
 	drop(sd_card);
 	drop(psram);
 
-	// TEMP Reset
-	if let Ok(_) = helpers::reset_device() {
-		log::debug!("Device reset successfully");
-	} else {
-		log::debug!("Failed to reset device");
+	// Testing Reset
+	if constants::RESET_DEVICE_ON_BOOT {
+		log::debug!("Resetting device on boot...");
+		if let Ok(_) = helpers::reset_device() {
+			log::debug!("Device reset successfully");
+		} else {
+			log::debug!("Failed to reset device");
+		}
 	}
 
 	// Initialize Slint

@@ -13,6 +13,8 @@ pub struct BitcoinWallet {
 	wallet: BdkWallet,
 	network: Network,
 	mnemonic: String,
+	external_descriptor: Option<String>,
+	internal_descriptor: Option<String>,
 }
 
 impl BitcoinWallet {
@@ -45,6 +47,46 @@ impl BitcoinWallet {
 			.enumerate()
 			.map(|(i, &byte)| byte ^ key[i % key.len()])
 			.collect()
+	}
+
+	/// Create descriptors for wallet
+	fn create_descriptors(
+		mnemonic: &Mnemonic,
+		network: Network,
+	) -> Result<(String, String), String> {
+		// Generate the extended key from the mnemonic
+		log::debug!("Generating extended key from mnemonic");
+		let xkey: ExtendedKey = match mnemonic.clone().into_extended_key() {
+			Ok(xk) => xk,
+			Err(e) => {
+				return Err(format!("Failed to generate extended key: {}", e));
+			}
+		};
+
+		// Convert to xprv
+		let xprv = match xkey.into_xprv(network) {
+			Some(xp) => xp,
+			None => {
+				return Err("Failed to convert to xprv".to_string());
+			}
+		};
+
+		// Create a secp context
+		let secp = Secp256k1::new();
+
+		// Create descriptors using BIP84 derivation paths
+		log::debug!("Creating descriptors using BIP84 derivation paths");
+		let fingerprint = xprv.fingerprint(&secp);
+
+		// External descriptor uses path m/84'/1'/0'/0/* (for receiving addresses)
+		let external_descriptor =
+			format!("wpkh([{}/84h/1h/0h]{}/*)", fingerprint, xprv);
+
+		// Internal descriptor uses path m/84'/1'/0'/1/* (for change addresses)
+		let internal_descriptor =
+			format!("wpkh([{}/84h/1h/0h]{}/1/*)", fingerprint, xprv);
+
+		Ok((external_descriptor, internal_descriptor))
 	}
 
 	/// Create a wallet from an encrypted seed and passphrase
@@ -89,54 +131,33 @@ impl BitcoinWallet {
 			}
 		};
 
-		// Generate the extended key from the mnemonic
-		log::debug!("Generating extended key from mnemonic");
-		let xkey: ExtendedKey = match mnemonic.into_extended_key() {
-			Ok(xk) => xk,
-			Err(e) => {
-				return Err(format!("Failed to generate extended key: {}", e));
-			}
-		};
-
-		// Convert to xprv
-		let xprv = match xkey.into_xprv(network) {
-			Some(xp) => xp,
-			None => {
-				return Err("Failed to convert to xprv".to_string());
-			}
-		};
-
-		// Create a secp context
-		let secp = Secp256k1::new();
-
-		// Create descriptors using BIP84 derivation paths
-		log::debug!("Creating descriptors using BIP84 derivation paths");
-		let fingerprint = xprv.fingerprint(&secp);
-
-		// External descriptor uses path m/84'/1'/0'/0/* (for receiving addresses)
-		let external_descriptor =
-			format!("wpkh([{}/84h/1h/0h]{}/*)", fingerprint, xprv);
-
-		// Internal descriptor uses path m/84'/1'/0'/1/* (for change addresses)
-		let internal_descriptor =
-			format!("wpkh([{}/84h/1h/0h]{}/1/*)", fingerprint, xprv);
+		// Create descriptors
+		let (external_descriptor, internal_descriptor) =
+			match Self::create_descriptors(&mnemonic, network) {
+				Ok(descriptors) => descriptors,
+				Err(e) => return Err(e),
+			};
 
 		// Create the wallet
-		let wallet =
-			match BdkWallet::create(external_descriptor, internal_descriptor)
-				.network(network)
-				.create_wallet_no_persist()
-			{
-				Ok(w) => w,
-				Err(e) => {
-					return Err(format!("Failed to create wallet: {}", e));
-				}
-			};
+		let wallet = match BdkWallet::create(
+			external_descriptor.clone(),
+			internal_descriptor.clone(),
+		)
+		.network(network)
+		.create_wallet_no_persist()
+		{
+			Ok(w) => w,
+			Err(e) => {
+				return Err(format!("Failed to create wallet: {}", e));
+			}
+		};
 
 		Ok(Self {
 			wallet,
 			network,
 			mnemonic: mnemonic_phrase,
+			external_descriptor: Some(external_descriptor),
+			internal_descriptor: Some(internal_descriptor),
 		})
 	}
 }
@@ -150,6 +171,16 @@ impl super::super::Wallet for BitcoinWallet {
 		let encrypted_hex = hex::encode(&encrypted_data);
 
 		encrypted_hex
+	}
+
+	fn get_external_descriptor(&self) -> Option<String> {
+		// Return the stored external descriptor
+		self.external_descriptor.clone()
+	}
+
+	fn get_internal_descriptor(&self) -> Option<String> {
+		// Return the stored internal descriptor
+		self.internal_descriptor.clone()
 	}
 }
 
@@ -167,60 +198,40 @@ impl From<&str> for BitcoinWallet {
 			}
 		};
 
-		// Generate the extended key from the mnemonic
-		log::debug!("Generating extended key from mnemonic");
-		let xkey: ExtendedKey = match mnemonic.into_extended_key() {
-			Ok(xk) => xk,
-			Err(e) => {
-				log::error!("Failed to generate extended key: {}", e);
-				panic!("Failed to generate extended key: {}", e);
-			}
-		};
-
-		// Convert to xprv
-		let xprv = match xkey.into_xprv(network) {
-			Some(xp) => xp,
-			None => {
-				log::error!("Failed to convert to xprv");
-				panic!("Failed to convert to xprv");
-			}
-		};
-
-		// Create a secp context
-		let secp = Secp256k1::new();
-
-		// Create descriptors using BIP84 derivation paths
-		log::debug!("Creating descriptors using BIP84 derivation paths");
-		let fingerprint = xprv.fingerprint(&secp);
-
-		// External descriptor uses path m/84'/1'/0'/0/* (for receiving addresses)
-		let external_descriptor =
-			format!("wpkh([{}/84h/1h/0h]{}/*)", fingerprint, xprv);
-
-		// Internal descriptor uses path m/84'/1'/0'/1/* (for change addresses)
-		let internal_descriptor =
-			format!("wpkh([{}/84h/1h/0h]{}/1/*)", fingerprint, xprv);
+		// Create descriptors
+		let (external_descriptor, internal_descriptor) =
+			match Self::create_descriptors(&mnemonic, network) {
+				Ok(descriptors) => descriptors,
+				Err(e) => {
+					log::error!("Failed to create descriptors: {}", e);
+					panic!("Failed to create descriptors: {}", e);
+				}
+			};
 
 		log::debug!("External descriptor: {}", external_descriptor);
 		log::debug!("Internal descriptor: {}", internal_descriptor);
 
 		// Create the wallet
-		let wallet =
-			match BdkWallet::create(external_descriptor, internal_descriptor)
-				.network(network)
-				.create_wallet_no_persist()
-			{
-				Ok(w) => w,
-				Err(e) => {
-					log::error!("Failed to create wallet: {}", e);
-					panic!("Failed to create wallet: {}", e);
-				}
-			};
+		let wallet = match BdkWallet::create(
+			external_descriptor.clone(),
+			internal_descriptor.clone(),
+		)
+		.network(network)
+		.create_wallet_no_persist()
+		{
+			Ok(w) => w,
+			Err(e) => {
+				log::error!("Failed to create wallet: {}", e);
+				panic!("Failed to create wallet: {}", e);
+			}
+		};
 
 		Self {
 			wallet,
 			network,
 			mnemonic: mnemonic_phrase.to_string(),
+			external_descriptor: Some(external_descriptor),
+			internal_descriptor: Some(internal_descriptor),
 		}
 	}
 }

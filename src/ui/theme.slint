@@ -10,31 +10,35 @@ export global Palette {
     out property <color> warning: #ffc107;
     out property <color> danger: #dc3545;
     out property <color> info: #17a2b8;
-    
+
     // Background colors
     out property <color> background: #1a1a1a;
     out property <color> card-background: #2a2a2a;
     out property <color> input-background: #3a3a3a;
-    
+
     // Text colors
     out property <color> text: #ffffff;
     out property <color> text-secondary: #aaaaaa;
-    
+
     // Font sizes
     out property <length> font-large: 28px;
     out property <length> font-medium: 18px;
     out property <length> font-small: 14px;
-    
+
     // Border radius
     out property <length> border-radius: 8px;
     out property <length> border-radius-small: 4px;
 }
 
-// Font definitions
-export global Fonts {
-    // Regular font
-    out property <string> regular: "Roboto";
-    
-    // FontAwesome for icons
-    out property <string> icons: "FontAwesome";
+// Icon definitions
+export global Icons {
+    // Button icons
+    out property <image> send: @image-url("assets/icons/paper-plane-solid.svg");
+    out property <image> receive: @image-url("assets/icons/right-to-bracket-solid.svg");
+    out property <image> rotate-right: @image-url("assets/icons/rotate-right-solid.svg");
+    out property <image> btc-logo: @image-url("assets/icons/btc-brands.svg");
+    out property <image> settings: @image-url("assets/icons/gear-solid.svg");
+    out property <image> flashlight-on: @image-url("assets/icons/lightbulb-solid.svg");
+    out property <image> flashlight-off: @image-url("assets/icons/lightbulb-regular.svg");
+    out property <image> scan: @image-url("assets/icons/expand-solid.svg");
 }
