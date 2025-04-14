@@ -2,6 +2,80 @@
 import { Palette, Icons } from "../theme.slint";
 import { QRCode } from "../components/qr_code.slint";
 
+// Home button component with visual feedback
+component HomeButton {
+    // Properties
+    in property <string> text;
+    in property <image> icon;
+    in property <color> button-color;
+
+    // Callbacks
+    callback clicked();
+
+    // Layout
+    height: 120px;
+    width: 200px;
+
+    // Main button rectangle
+    main-rect := Rectangle {
+        height: 100%;
+        width: 100%;
+        property <color> pressed-color: {
+            if (button-color == Palette.primary) {
+                return #1a8cff;
+            }
+            if (button-color == Palette.success) {
+                return #33c755;
+            }
+            if (button-color == Palette.warning) {
+                return #ffce38;
+            }
+            if (button-color == Palette.secondary) {
+                return #828a91;
+            }
+            return button-color;
+        }
+        background: ta.pressed ? pressed-color : button-color;
+        border-radius: Palette.border-radius;
+        animate background { duration: 150ms; }
+
+        VerticalLayout {
+            alignment: center;
+            spacing: 10px;
+
+            // Icon
+            Rectangle {
+                HorizontalLayout {
+                    alignment: center;
+                    Image {
+                        source: icon;
+                        width: 48px;
+                        height: 48px;
+                        image-fit: contain;
+                        colorize: Palette.text;
+                    }
+                }
+            }
+
+            // Button text
+            Text {
+                text: root.text;
+                color: Palette.text;
+                font-size: Palette.font-medium;
+                font-weight: 600;
+                horizontal-alignment: center;
+            }
+        }
+
+        // Touch area
+        ta := TouchArea {
+            clicked => {
+                root.clicked();
+            }
+        }
+    }
+}
+
 // Main home component
 export component SlintHome inherits Rectangle {
     // Properties
@@ -54,7 +128,7 @@ export component SlintHome inherits Rectangle {
                 border-radius: 0px;
 
                 VerticalLayout {
-                    padding: 0px;
+                    padding-top: 20px;
                     spacing: 0px;
 
                     // Title
@@ -137,172 +211,44 @@ export component SlintHome inherits Rectangle {
                         vertical-stretch: 1;
                         Row {
                             // Send button
-                            Rectangle {
-                                height: 120px;
-                                width: 200px;
-                                background: Palette.primary;
-                                border-radius: Palette.border-radius;
-
-                                VerticalLayout {
-                                    alignment: center;
-                                    spacing: 10px;
-
-                                    // Icon
-                                    Rectangle {
-                                        HorizontalLayout {
-                                            alignment: center;
-                                            Image {
-                                                source: Icons.send;
-                                                width: 48px;
-                                                height: 48px;
-                                                image-fit: contain;
-                                                colorize: Palette.text;
-                                            }
-                                        }
-                                    }
-
-                                    // Button text
-                                    Text {
-                                        text: "Send";
-                                        color: Palette.text;
-                                        font-size: Palette.font-medium;
-                                        font-weight: 600;
-                                        horizontal-alignment: center;
-                                    }
-                                }
-
-                                TouchArea {
-                                    clicked => {
-                                        root.send-clicked();
-                                    }
+                            HomeButton {
+                                text: "Send";
+                                icon: Icons.send;
+                                button-color: Palette.primary;
+                                clicked => {
+                                    root.send-clicked();
                                 }
                             }
 
                             // Receive button
-                            Rectangle {
-                                height: 120px;
-                                width: 200px;
-                                background: Palette.success;
-                                border-radius: Palette.border-radius;
-
-                                VerticalLayout {
-                                    alignment: center;
-                                    spacing: 10px;
-
-                                    // Icon
-                                    Rectangle {
-                                        HorizontalLayout {
-                                            alignment: center;
-                                            Image {
-                                                source: Icons.receive;
-                                                width: 48px;
-                                                height: 48px;
-                                                image-fit: contain;
-                                                colorize: Palette.text;
-                                            }
-                                        }
-                                    }
-
-                                    // Button text
-                                    Text {
-                                        text: "Receive";
-                                        color: Palette.text;
-                                        font-size: Palette.font-medium;
-                                        font-weight: 600;
-                                        horizontal-alignment: center;
-                                    }
-                                }
-
-                                TouchArea {
-                                    clicked => {
-                                        root.receive-clicked();
-                                    }
+                            HomeButton {
+                                text: "Receive";
+                                icon: Icons.receive;
+                                button-color: Palette.success;
+                                clicked => {
+                                    root.receive-clicked();
                                 }
                             }
                         }
 
                         Row {
                             // Next address button
-                            Rectangle {
-                                height: 120px;
-                                width: 200px;
-                                background: Palette.warning;
-                                border-radius: Palette.border-radius;
-
-                                VerticalLayout {
-                                    alignment: center;
-                                    spacing: 10px;
-
-                                    // Icon
-                                    Rectangle {
-                                        HorizontalLayout {
-                                            alignment: center;
-                                            Image {
-                                                source: Icons.rotate-right;
-                                                width: 48px;
-                                                height: 48px;
-                                                image-fit: contain;
-                                                colorize: Palette.text;
-                                            }
-                                        }
-                                    }
-
-                                    // Button text
-                                    Text {
-                                        text: "Next Address";
-                                        color: Palette.text;
-                                        font-size: Palette.font-medium;
-                                        font-weight: 600;
-                                        horizontal-alignment: center;
-                                    }
-                                }
-
-                                TouchArea {
-                                    clicked => {
-                                        root.next-receive-address();
-                                    }
+                            HomeButton {
+                                text: "Next Address";
+                                icon: Icons.rotate-right;
+                                button-color: Palette.warning;
+                                clicked => {
+                                    root.next-receive-address();
                                 }
                             }
 
                             // Settings button
-                            Rectangle {
-                                height: 120px;
-                                width: 200px;
-                                background: Palette.secondary;
-                                border-radius: Palette.border-radius;
-
-                                VerticalLayout {
-                                    alignment: center;
-                                    spacing: 10px;
-
-                                    // Icon
-                                    Rectangle {
-                                        HorizontalLayout {
-                                            alignment: center;
-                                            Image {
-                                                source: Icons.settings;
-                                                width: 48px;
-                                                height: 48px;
-                                                image-fit: contain;
-                                                colorize: Palette.text;
-                                            }
-                                        }
-                                    }
-
-                                    // Button text
-                                    Text {
-                                        text: "Settings";
-                                        color: Palette.text;
-                                        font-size: Palette.font-medium;
-                                        font-weight: 600;
-                                        horizontal-alignment: center;
-                                    }
-                                }
-
-                                TouchArea {
-                                    clicked => {
-                                        root.settings-clicked();
-                                    }
+                            HomeButton {
+                                text: "Settings";
+                                icon: Icons.settings;
+                                button-color: Palette.secondary;
+                                clicked => {
+                                    root.settings-clicked();
                                 }
                             }
                         }

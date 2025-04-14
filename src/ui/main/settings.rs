@@ -1,52 +1,83 @@
-use log::{debug, info, error};
+use log::{debug, error, info};
 use slint::ComponentHandle;
+use std::sync::Arc;
 
+use crate::ui::{AppState, SlintMainApp};
 use crate::utils::helpers;
-use crate::ui::AppState;
 
-/// Initialize settings screen handlers
-pub fn init_settings(ui: &crate::ui::SlintMainApp) {
-    // Handle back button click
-    let ui_weak = ui.as_weak();
-    ui.on_back_clicked(move || {
-        debug!("Settings back button clicked");
-        let ui = ui_weak.unwrap();
-        
-        // Switch back to the main screen
-        ui.set_current_state(AppState::Home); // Home state
-    });
-    
-    // Handle reset device button click
-    let ui_weak = ui.as_weak();
-    ui.on_reset_device_clicked(move || {
-        debug!("Reset device button clicked");
-        let ui = ui_weak.unwrap();
-        
-        // Show confirmation dialog
-        ui.invoke_show_confirmation(
-            "Reset Device".into(),
-            "This will delete all wallet data and reset the device to factory settings. This action cannot be undone.".into(),
-            "Cancel".into(),
-            "Reset Device".into(),
-            false.into(), // Not dangerous
-            true.into(),  // Is dangerous
-        );
-    });
-    
-    // Handle confirmation button click
-    let ui_weak = ui.as_weak();
-    ui.on_confirm_clicked(move || {
-        debug!("Reset device confirmed");
-        let ui = ui_weak.unwrap();
-        
-        // Reset the device
-        if let Err(e) = helpers::reset_device() {
-            error!("Failed to reset device: {}", e);
-            ui.invoke_show_error("Failed to reset device".into());
-        } else {
-            info!("Device reset successfully");
-            // Restart
-            crate::reboot_device();
-        }
-    });
+/// Settings manager for handling settings screen functionality
+pub struct SettingsManager {
+	ui: Arc<SlintMainApp>,
+}
+
+impl SettingsManager {
+	/// Create a new settings manager
+	pub fn new(ui: Arc<SlintMainApp>) -> Self {
+		Self { ui }
+	}
+
+	/// Initialize settings screen handlers
+	pub fn init(&self) {
+		self.setup_back_button();
+		self.setup_reset_device();
+		self.setup_confirmation_handler();
+	}
+
+	/// Set up the back button handler
+	fn setup_back_button(&self) {
+		let ui_weak = self.ui.as_weak();
+		self.ui.on_back_clicked(move || {
+			debug!("Settings back button clicked");
+			let ui = ui_weak.unwrap();
+
+			// Switch back to the main screen
+			ui.set_current_state(AppState::Home);
+		});
+	}
+
+	/// Set up the reset device button handler
+	fn setup_reset_device(&self) {
+		let ui_weak = self.ui.as_weak();
+		self.ui.on_reset_device_clicked(move || {
+            debug!("Reset device button clicked");
+            let ui = ui_weak.unwrap();
+
+            // Show confirmation dialog
+            ui.invoke_show_confirmation(
+                "Reset Device".into(),
+                "This will delete all wallet data and reset the device to factory settings. This action cannot be undone.".into(),
+                "Cancel".into(),
+                "Reset Device".into(),
+                false.into(), // Not dangerous
+                true.into(),  // Is dangerous
+            );
+        });
+	}
+
+	/// Set up the confirmation dialog handler
+	fn setup_confirmation_handler(&self) {
+		let ui_weak = self.ui.as_weak();
+		self.ui.on_confirm_clicked(move || {
+			debug!("Reset device confirmed");
+			let ui = ui_weak.unwrap();
+
+			// Reset the device
+			if let Err(e) = helpers::reset_device() {
+				error!("Failed to reset device: {}", e);
+				ui.invoke_show_error("Failed to reset device".into());
+			} else {
+				info!("Device reset successfully");
+				// Navigate back to PIN login screen
+				ui.set_current_state(AppState::PinLogin);
+			}
+		});
+	}
+}
+
+/// Initialize settings screen handlers (compatibility function)
+pub fn init_settings(_ui: &SlintMainApp) {
+	// This function is kept for backward compatibility
+	// It's not used in the current implementation
+	// The SettingsManager is created directly in main.rs
+	debug!("init_settings called - this is deprecated");
 }

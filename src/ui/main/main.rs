@@ -11,6 +11,7 @@ use crate::constants;
 use crate::core::btc::verify;
 use crate::core::btc::wallet::BitcoinWallet;
 use crate::drivers::sd_card::SDCard;
+use crate::ui::main::settings::SettingsManager;
 use crate::ui::{AppState, SlintMainApp};
 
 /// Main application window manager
@@ -110,8 +111,10 @@ impl MainAppWindow {
 
 	/// Initialize the window and set up event handlers
 	pub fn init(&self) {
-		// Initialize settings handlers
-		crate::ui::main::settings::init_settings(&self.ui);
+		// Initialize settings manager
+		let settings_manager = SettingsManager::new(Arc::clone(&self.ui));
+		settings_manager.init();
+
 		// Set up PIN verification handler
 		let wallet_ref = Arc::clone(&self.wallet);
 		let ui_weak = self.ui.as_weak();
