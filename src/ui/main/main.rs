@@ -3,7 +3,8 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use log::{debug, error, info};
-use slint::{ComponentHandle, SharedString, Timer};
+use qrcode::{EcLevel, QrCode};
+use slint::{ComponentHandle, Image, Rgba8Pixel, SharedString, Timer};
 
 use crate::constants;
 use crate::core::btc::verify;
@@ -18,6 +19,82 @@ pub struct MainAppWindow {
 }
 
 impl MainAppWindow {
+    /// Generate a QR code image from a Bitcoin address using BIP-21 format
+    fn generate_qr_code(address: &str) -> Option<Image> {
+        // Format the address according to BIP-21
+        // Format: bitcoin:<address>[?amount=<amount>][&label=<label>][&message=<message>]
+        let bip21_uri = format!("bitcoin:{}", address);
+        
+        // Use the BIP-21 URI for the QR code data
+        let data = bip21_uri.as_str();
+        
+        // Create a QR code with medium error correction
+        let qr_code = match QrCode::with_error_correction_level(data, EcLevel::M) {
+            Ok(qr) => qr,
+            Err(e) => {
+                error!("Failed to generate QR code: {}", e);
+                return None;
+            }
+        };
+
+        // Define the size of the QR code image
+        let size: usize = 150;
+
+        // Create a buffer for the image
+        let mut buffer = vec![0u8; size * size * 4]; // RGBA format
+
+        // Get the QR code dimensions
+        let module_count = qr_code.width() as usize;
+        let module_size = size / module_count;
+
+        // Fill the buffer with transparent pixels
+        for i in 0..buffer.len() {
+            if i % 4 == 3 {
+                // Alpha channel
+                buffer[i] = 0; // Transparent
+            } else {
+                buffer[i] = 0; // Black
+            }
+        }
+
+        // Convert QR code to boolean matrix
+        let qr_data = qr_code.to_vec();
+        
+        // Draw the QR code modules
+        for y in 0..module_count {
+            for x in 0..module_count {
+                // Check if the module is dark (true) or light (false)
+                let idx = y * module_count + x;
+                if idx < qr_data.len() && qr_data[idx] {
+                    // Fill a square for each module
+                    for dy in 0..module_size {
+                        for dx in 0..module_size {
+                            let px = x * module_size + dx;
+                            let py = y * module_size + dy;
+                            if px < size && py < size {
+                                let idx = (py * size + px) * 4;
+                                // White pixel (255, 255, 255, 255)
+                                buffer[idx] = 255; // R
+                                buffer[idx + 1] = 255; // G
+                                buffer[idx + 2] = 255; // B
+                                buffer[idx + 3] = 255; // A
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // Create a Slint image from the buffer
+        Some(Image::from_rgba8(
+            slint::SharedPixelBuffer::<Rgba8Pixel>::clone_from_slice(
+                &buffer,
+                size as u32,
+                size as u32,
+            ),
+        ))
+    }
+    
     /// Create a new main application window
     pub fn new() -> Result<Self, slint::PlatformError> {
         let ui = Arc::new(SlintMainApp::new().unwrap());
@@ -39,22 +116,28 @@ impl MainAppWindow {
             debug!("PIN entered, verifying...");
             let ui = ui_weak.unwrap();
 
-            // Show loading screen while verifying PIN
+            // Show initial loading screen
             ui.invoke_show_loading(
                 "Verifying PIN".into(),
-                "Please wait...".into(),
+                "Initializing verification...".into(),
             );
 
-            // Clone the PIN and wallet reference for the timer callback
+            // Clone the PIN and wallet reference for the timer callbacks
             let pin_clone = pin.clone();
             let wallet_ref_clone = Arc::clone(&wallet_ref);
             let ui_weak_clone = ui.as_weak();
 
-            // Use a timer to allow the loading screen to render
+            // STEP 1: Check and load wallet file
             Timer::single_shot(Duration::from_millis(100), move || {
                 let ui = ui_weak_clone.unwrap();
 
-                // Load the encrypted seed from file
+                // Update loading message
+                ui.invoke_show_loading(
+                    "Verifying PIN".into(),
+                    "Loading wallet file...".into(),
+                );
+
+                // Check if wallet file exists
                 if !SDCard::file_exists(constants::ENCRYPTED_SEED_FILE) {
                     error!("Encrypted seed file not found");
                     ui.invoke_hide_loading();
@@ -74,7 +157,7 @@ impl MainAppWindow {
                     return;
                 }
 
-                // Get the file size
+                // Get the file size and prepare buffer
                 let file_size = SDCard::get_file_size() as usize;
                 let mut buffer = vec![0u8; file_size];
 
@@ -106,50 +189,87 @@ impl MainAppWindow {
                     }
                 };
 
-                // Verify the PIN by attempting to decrypt the seed
-                match verify::verify_pin(encrypted_seed, &pin_clone) {
-                    Ok(mnemonic) => {
-                        info!("PIN verified successfully");
+                // Clone for next step
+                let encrypted_seed_clone = encrypted_seed.to_string();
+                let pin_clone2 = pin_clone.clone();
+                let wallet_ref_clone2 = Arc::clone(&wallet_ref_clone);
+                let ui_weak_clone2 = ui.as_weak();
 
-                        // Create a wallet from the mnemonic
-                        let wallet_instance =
-                            BitcoinWallet::from(mnemonic.as_str());
+                // STEP 2: Verify PIN and decrypt wallet
+                Timer::single_shot(Duration::from_millis(100), move || {
+                    let ui = ui_weak_clone2.unwrap();
 
-                        // Store the wallet
-                        *wallet_ref_clone.lock().unwrap() = Some(wallet_instance);
+                    // Update loading message
+                    ui.invoke_show_loading(
+                        "Verifying PIN".into(),
+                        "Decrypting wallet...".into(),
+                    );
 
-                        // Hide loading screen and show main screen
-                        ui.invoke_hide_loading();
-                        ui.set_current_state(AppState::Main);
+                    // Verify the PIN by attempting to decrypt the seed
+                    match verify::verify_pin(&encrypted_seed_clone, &pin_clone2) {
+                        Ok(mnemonic) => {
+                            info!("PIN verified successfully");
 
-                        // Get a Bitcoin address
-                        if let Some(wallet_instance) =
-                            &mut *wallet_ref_clone.lock().unwrap()
-                        {
-                            match wallet_instance.get_new_address() {
-                                Ok(address) => {
-                                    ui.set_bitcoin_address(SharedString::from(
-                                        address.to_string(),
-                                    ));
+                            // Clone for next step
+                            let mnemonic_clone = mnemonic.clone();
+                            let wallet_ref_clone3 = Arc::clone(&wallet_ref_clone2);
+                            let ui_weak_clone3 = ui.as_weak();
+
+                            // STEP 3: Create wallet and get address
+                            Timer::single_shot(Duration::from_millis(100), move || {
+                                let ui = ui_weak_clone3.unwrap();
+
+                                // Update loading message
+                                ui.invoke_show_loading(
+                                    "Wallet Access".into(),
+                                    "Creating wallet and getting address...".into(),
+                                );
+
+                                // Create a wallet from the mnemonic
+                                let wallet_instance = BitcoinWallet::from(mnemonic_clone.as_str());
+
+                                // Store the wallet
+                                *wallet_ref_clone3.lock().unwrap() = Some(wallet_instance);
+
+                                // Get a Bitcoin address
+                                if let Some(wallet_instance) = &mut *wallet_ref_clone3.lock().unwrap() {
+                                    match wallet_instance.get_new_address() {
+                                        Ok(address) => {
+                                            // Set the Bitcoin address
+                                            let address_str = address.to_string();
+                                            ui.set_bitcoin_address(SharedString::from(
+                                                address_str.clone(),
+                                            ));
+
+                                            // Generate QR code for the address
+                                            if let Some(qr_image) = MainAppWindow::generate_qr_code(&address_str) {
+                                                ui.set_qr_code_image(qr_image);
+                                            }
+                                        }
+                                        Err(e) => {
+                                            error!("Failed to get Bitcoin address: {}", e);
+                                            ui.set_bitcoin_address(SharedString::from(
+                                                "Error loading address",
+                                            ));
+                                        }
+                                    }
                                 }
-                                Err(e) => {
-                                    error!("Failed to get Bitcoin address: {}", e);
-                                    ui.set_bitcoin_address(SharedString::from(
-                                        "Error loading address",
-                                    ));
-                                }
-                            }
+
+                                // Finally, hide loading screen and show main screen
+                                ui.invoke_hide_loading();
+                                ui.set_current_state(AppState::Main);
+                            });
+                        }
+                        Err(e) => {
+                            error!("Failed to verify PIN: {}", e);
+                            ui.invoke_hide_loading();
+                            // Reset the PIN and show error
+                            ui.invoke_show_error(
+                                "Invalid PIN. Please try again.".into(),
+                            );
                         }
                     }
-                    Err(e) => {
-                        error!("Failed to verify PIN: {}", e);
-                        ui.invoke_hide_loading();
-                        // Reset the PIN and show error
-                        ui.invoke_show_error(
-                            "Invalid PIN. Please try again.".into(),
-                        );
-                    }
-                }
+                });
             });
         });
 

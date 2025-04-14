@@ -15,10 +15,12 @@ export component SlintMainApp inherits Window {
     // Properties
     in-out property <AppState> current-state: AppState.PinLogin;
     in-out property <string> bitcoin-address: "bc1q...";
+    in-out property <image> qr-code-image;
     in-out property <bool> is-loading: false;
 
     // Callbacks
     callback pin-entered(string);
+    callback generate-qr-code(string);
     callback settings-clicked();
     callback send-clicked();
     callback receive-clicked();
@@ -82,6 +84,11 @@ export component SlintMainApp inherits Window {
         height: parent.height;
         main-screen := SlintHome {
             bitcoin-address: root.bitcoin-address;
+            qr-code-image: root.qr-code-image;
+            generate-qr-code(address) => {
+                // Forward the event to generate QR code
+                root.generate-qr-code(address);
+            }
             settings-clicked() => {
                 root.settings-clicked();
             }

@@ -1,19 +1,42 @@
 // Home screen for the main application
+import { Palette, Fonts } from "../theme.slint";
+import { QRCode } from "../components/qr_code.slint";
+
+// FontAwesome icons
+global Icons {
+    out property <string> send: "\u{f064}";  // fa-share
+    out property <string> receive: "\u{f090}"; // fa-sign-in
+    out property <string> history: "\u{f1da}"; // fa-history
+    out property <string> settings: "\u{f013}"; // fa-cog
+}
 
 // Main home component
 export component SlintHome inherits Rectangle {
     // Properties
     in-out property <string> bitcoin-address: "bc1q...";
+    in-out property <image> qr-code-image;
 
     // Callbacks
     callback settings-clicked();
     callback send-clicked();
     callback receive-clicked();
     callback history-clicked();
+    callback generate-qr-code(string);
 
     width: 480px;
     height: 800px;
-    background: #1a1a1a;
+    background: Palette.background;
+
+    // Watch for changes to bitcoin-address
+    property <bool> address-changed: false;
+
+    // Generate QR code when address changes
+    init => {
+        if (bitcoin-address != "bc1q...") {
+            generate-qr-code(bitcoin-address);
+            address-changed = true;
+        }
+    }
 
     VerticalLayout {
         padding: 20px;
@@ -30,8 +53,8 @@ export component SlintHome inherits Rectangle {
                 // Main title
                 Text {
                     text: "Bitcoin Wallet";
-                    color: white;
-                    font-size: 28px;
+                    color: Palette.text;
+                    font-size: Palette.font-large;
                     font-weight: 700;
                     horizontal-alignment: center;
                 }
@@ -39,8 +62,8 @@ export component SlintHome inherits Rectangle {
                 // Subtitle
                 Text {
                     text: "Your secure Bitcoin wallet";
-                    color: white;
-                    font-size: 16px;
+                    color: Palette.text-secondary;
+                    font-size: Palette.font-small;
                     horizontal-alignment: center;
                 }
             }
@@ -48,9 +71,9 @@ export component SlintHome inherits Rectangle {
 
         // Bitcoin address section
         Rectangle {
-            height: 120px;
-            background: #2a2a2a;
-            border-radius: 8px;
+            height: 300px; // Increased height to accommodate QR code
+            background: Palette.card-background;
+            border-radius: Palette.border-radius;
 
             VerticalLayout {
                 padding: 10px;
@@ -59,21 +82,55 @@ export component SlintHome inherits Rectangle {
                 // Address label
                 Text {
                     text: "Your Bitcoin Address";
-                    color: white;
-                    font-size: 16px;
+                    color: Palette.text;
+                    font-size: Palette.font-small;
                     horizontal-alignment: center;
+                }
+
+                // QR Code
+                Rectangle {
+                    height: 170px; // Increased height to accommodate the label
+                    background: transparent;
+
+                    VerticalLayout {
+                        spacing: 5px;
+
+                        // QR Code
+                        HorizontalLayout {
+                            alignment: center;
+
+                            qr-code := QRCode {
+                                data: root.bitcoin-address;
+                                background-color: transparent;
+                                foreground-color: Palette.text;
+                                size: 150px;
+                                qr-image: root.qr-code-image;
+                                qr-code-generated(data) => {
+                                    root.generate-qr-code(data);
+                                }
+                            }
+                        }
+
+                        // BIP-21 label
+                        Text {
+                            text: "BIP-21 Compatible";
+                            color: Palette.text-secondary;
+                            font-size: 12px;
+                            horizontal-alignment: center;
+                        }
+                    }
                 }
 
                 // Address value
                 Rectangle {
-                    background: #3a3a3a;
-                    border-radius: 4px;
+                    background: Palette.input-background;
+                    border-radius: Palette.border-radius-small;
                     height: 50px;
 
                     Text {
                         text: root.bitcoin-address;
-                        color: white;
-                        font-size: 14px;
+                        color: Palette.text;
+                        font-size: Palette.font-small;
                         horizontal-alignment: center;
                         vertical-alignment: center;
                         width: 100%;
@@ -91,26 +148,27 @@ export component SlintHome inherits Rectangle {
                 Rectangle {
                     height: 120px;
                     width: 200px;
-                    background: #007bff;
-                    border-radius: 8px;
+                    background: Palette.primary;
+                    border-radius: Palette.border-radius;
 
                     VerticalLayout {
                         alignment: center;
                         spacing: 10px;
 
-                        // Icon placeholder
-                        Rectangle {
-                            height: 40px;
-                            width: 40px;
-                            background: white;
-                            border-radius: 20px;
+                        // Icon
+                        Text {
+                            text: Icons.send;
+                            color: Palette.text;
+                            font-size: 32px;
+                            font-family: Fonts.icons;
+                            horizontal-alignment: center;
                         }
 
                         // Button text
                         Text {
                             text: "Send";
-                            color: white;
-                            font-size: 18px;
+                            color: Palette.text;
+                            font-size: Palette.font-medium;
                             font-weight: 600;
                             horizontal-alignment: center;
                         }
@@ -127,26 +185,27 @@ export component SlintHome inherits Rectangle {
                 Rectangle {
                     height: 120px;
                     width: 200px;
-                    background: #28a745;
-                    border-radius: 8px;
+                    background: Palette.success;
+                    border-radius: Palette.border-radius;
 
                     VerticalLayout {
                         alignment: center;
                         spacing: 10px;
 
-                        // Icon placeholder
-                        Rectangle {
-                            height: 40px;
-                            width: 40px;
-                            background: white;
-                            border-radius: 20px;
+                        // Icon
+                        Text {
+                            text: Icons.receive;
+                            color: Palette.text;
+                            font-size: 32px;
+                            font-family: Fonts.icons;
+                            horizontal-alignment: center;
                         }
 
                         // Button text
                         Text {
                             text: "Receive";
-                            color: white;
-                            font-size: 18px;
+                            color: Palette.text;
+                            font-size: Palette.font-medium;
                             font-weight: 600;
                             horizontal-alignment: center;
                         }
@@ -165,26 +224,27 @@ export component SlintHome inherits Rectangle {
                 Rectangle {
                     height: 120px;
                     width: 200px;
-                    background: #ffc107;
-                    border-radius: 8px;
+                    background: Palette.warning;
+                    border-radius: Palette.border-radius;
 
                     VerticalLayout {
                         alignment: center;
                         spacing: 10px;
 
-                        // Icon placeholder
-                        Rectangle {
-                            height: 40px;
-                            width: 40px;
-                            background: white;
-                            border-radius: 20px;
+                        // Icon
+                        Text {
+                            text: Icons.history;
+                            color: Palette.text;
+                            font-size: 32px;
+                            font-family: Fonts.icons;
+                            horizontal-alignment: center;
                         }
 
                         // Button text
                         Text {
                             text: "History";
-                            color: white;
-                            font-size: 18px;
+                            color: Palette.text;
+                            font-size: Palette.font-medium;
                             font-weight: 600;
                             horizontal-alignment: center;
                         }
@@ -201,26 +261,27 @@ export component SlintHome inherits Rectangle {
                 Rectangle {
                     height: 120px;
                     width: 200px;
-                    background: #6c757d;
-                    border-radius: 8px;
+                    background: Palette.secondary;
+                    border-radius: Palette.border-radius;
 
                     VerticalLayout {
                         alignment: center;
                         spacing: 10px;
 
-                        // Icon placeholder
-                        Rectangle {
-                            height: 40px;
-                            width: 40px;
-                            background: white;
-                            border-radius: 20px;
+                        // Icon
+                        Text {
+                            text: Icons.settings;
+                            color: Palette.text;
+                            font-size: 32px;
+                            font-family: Fonts.icons;
+                            horizontal-alignment: center;
                         }
 
                         // Button text
                         Text {
                             text: "Settings";
-                            color: white;
-                            font-size: 18px;
+                            color: Palette.text;
+                            font-size: Palette.font-medium;
                             font-weight: 600;
                             horizontal-alignment: center;
                         }

@@ -1,0 +1,28 @@
+// QR Code component for displaying Bitcoin addresses
+import { Palette } from "../theme.slint";
+
+// QR Code component
+export component QRCode inherits Rectangle {
+    // Properties
+    in property <string> data: "";
+    in property <color> background-color: transparent;
+    in property <color> foreground-color: Palette.text;
+    in property <length> size: 150px;
+    in property <image> qr-image <=> qr-image-element.source;
+
+    // Callbacks
+    callback qr-code-generated(string);
+
+    // Layout
+    width: size;
+    height: size;
+    background: background-color;
+
+    // QR code image
+    qr-image-element := Image {
+        width: parent.width;
+        height: parent.height;
+        source: @image-url(""); // Will be set from Rust
+        image-fit: contain;
+    }
+}
