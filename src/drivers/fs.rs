@@ -49,12 +49,12 @@ impl FS {
 		if Self::is_initialized() {
 			// Get the status from the stored instances
 			let spiffs_available = SPIFFS_STORAGE
-				.lock()
-				.expect("Failed to lock SPIFFS_STORAGE")
+				.try_lock()
+				.expect("Failed to try_lock SPIFFS_STORAGE")
 				.is_some();
 			let sd_available = SD_CARD
-				.lock()
-				.expect("Failed to lock SD_CARD")
+				.try_lock()
+				.expect("Failed to try_lock SD_CARD")
 				.is_some();
 
 			return Self { spiffs_available, sd_available };
@@ -97,14 +97,14 @@ impl FS {
 
 		// Update the SD_CARD static variable
 		let mut sd_card_guard = SD_CARD
-			.lock()
-			.expect("Failed to lock SD_CARD");
+			.try_lock()
+			.expect("Failed to try_lock SD_CARD");
 		*sd_card_guard = sd_card;
 
 		// Update the SPIFFS_STORAGE static variable
 		let mut spiffs_guard = SPIFFS_STORAGE
-			.lock()
-			.expect("Failed to lock SPIFFS_STORAGE");
+			.try_lock()
+			.expect("Failed to try_lock SPIFFS_STORAGE");
 		*spiffs_guard = if spiffs_available {
 			Some(spiffs)
 		} else {
@@ -397,8 +397,8 @@ impl FS {
 
 		if self.sd_available {
 			let sd_card = SD_CARD
-				.lock()
-				.expect("Failed to lock SD_CARD");
+				.try_lock()
+				.expect("Failed to try_lock SD_CARD");
 			// Test SD card driver
 			sd_card
 				.as_ref()
@@ -408,8 +408,8 @@ impl FS {
 
 		if self.spiffs_available {
 			let spiffs = SPIFFS_STORAGE
-				.lock()
-				.expect("Failed to lock SPIFFS_STORAGE");
+				.try_lock()
+				.expect("Failed to try_lock SPIFFS_STORAGE");
 			// Test SPIFFS driver
 			spiffs
 				.as_ref()

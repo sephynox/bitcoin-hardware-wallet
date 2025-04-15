@@ -19,7 +19,7 @@ use lazy_static::lazy_static;
 use log::LevelFilter;
 
 use ui::main::MainAppWindow;
-use ui::setup_wizard::utils::set_setup_complete;
+use ui::setup_wizard::utils::{save_encrypted_seed, set_setup_complete};
 use ui::slint_backend::ESP32Backend;
 use utils::helpers;
 use utils::mutex::Mutex;
@@ -340,14 +340,8 @@ pub extern "C" fn system_loop() -> i32 {
 							log::debug!("Setup Wizard completed successfully");
 							log::debug!("Saving encrypted seed to file...");
 
-							let fs: alloc::sync::MutexGuard<'_, drivers::fs::FS> = FS
-								.lock()
-								.expect("Failed to lock FS driver");
-
 							// Store the encrypted seed to file
-							if let Err(e) =
-								fs.write_file(crate::constants::ENCRYPTED_SEED_FILE, encrypted_seed.as_bytes())
-							{
+							if let Err(e) = save_encrypted_seed(encrypted_seed) {
 								log::error!("Failed to write encrypted seed to file: {}", e);
 								// Report error but allow restart
 								report_status(UiThreadStatus::Error);

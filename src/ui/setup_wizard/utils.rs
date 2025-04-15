@@ -36,3 +36,14 @@ pub fn set_setup_complete() -> Result<(), String> {
 	// Write the setup file
 	fs.write_file(crate::constants::SETUP_FILE, "1".as_bytes())
 }
+
+/// Save the encrypted seed to file
+pub fn save_encrypted_seed(encrypted_seed: String) -> Result<(), String> {
+	// Get a reference to the global FS instance
+	let fs = FS
+		.lock()
+		.expect("Failed to lock FS driver");
+
+	// Write the encrypted seed to file
+	fs.write_file(crate::constants::ENCRYPTED_SEED_FILE, encrypted_seed.as_bytes())
+}

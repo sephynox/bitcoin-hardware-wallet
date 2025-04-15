@@ -5,8 +5,12 @@ def after_build(source, target, env):
     env.Execute("pio run --target buildfs")
 
 def after_upload(source, target, env):
-    print("Uploading SPIFFS filesystem...")
-    env.Execute("pio run --target uploadfs")
+    # Check if SPIFFS upload is enabled
+    if env.get('UPLOAD_SPIFFS', '1') == '1':
+        print("Uploading SPIFFS filesystem...")
+        env.Execute("pio run --target uploadfs")
+    else:
+        print("Skipping SPIFFS upload (UPLOAD_SPIFFS=0)")
 
 # Add the post-build action to build the SPIFFS image
 env.AddPostAction("$BUILD_DIR/${PROGNAME}.elf", after_build)
