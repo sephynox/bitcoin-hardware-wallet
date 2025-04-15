@@ -27,10 +27,12 @@ strip = true
 opt-level = "z"
 
 [features]
+sd_card = []
 std = ["bdk_wallet/std", "hex/std", "sha2/std"]
-default = ["std", "little_endian"]
+default = ["std", "little_endian", "experimental", "sd_card"]
 little_endian = []
 
+# Enable experimental features in esp-idf-svc (required for SPIFFS)
 experimental = ["esp-idf-svc/experimental"]
 
 # Dependencies
@@ -55,7 +57,7 @@ features = ["esp32s3", "println", "exception-handler"]
 
 [dependencies.esp-idf-svc]
 version = "0.51.0"
-features = ["critical-section", "embassy-time-driver", "embassy-sync"]
+features = ["alloc", "critical-section", "embassy-time-driver", "embassy-sync"]
 
 [dependencies.esp-idf-sys]
 version = "0.36.1"

@@ -50,6 +50,10 @@ lazy_static! {
 		log::debug!("Initializing global PSRAM driver instance");
 		Arc::new(Mutex::new(drivers::psram::PSRAM::new()))
 	};
+	pub static ref FS: Arc<Mutex<drivers::fs::FS>> = {
+		log::debug!("Initializing global FS driver instance");
+		Arc::new(Mutex::new(drivers::fs::FS::new()))
+	};
 	pub static ref LCD: Arc<Mutex<drivers::lcd::TFT>> = {
 		log::debug!("Initializing global LCD instance");
 		Arc::new(Mutex::new(drivers::lcd::TFT::new()))
@@ -57,10 +61,6 @@ lazy_static! {
 	pub static ref TOUCH: Arc<Mutex<drivers::touch::TouchScreen>> = {
 		log::debug!("Initializing global TouchScreen instance");
 		Arc::new(Mutex::new(drivers::touch::TouchScreen::new()))
-	};
-	pub static ref SD_CARD: Arc<Mutex<drivers::sd_card::SDCard>> = {
-		log::debug!("Initializing global SDCard instance");
-		Arc::new(Mutex::new(drivers::sd_card::SDCard::new()))
 	};
 	pub static ref FLASH_LED: Arc<Mutex<drivers::flash::FlashLED>> = {
 		log::debug!("Initializing global FlashLED instance");
@@ -208,44 +208,45 @@ extern "C" fn system_setup() {
 	log::info!("Starting Alloy Wallet...");
 
 	// Get drivers
+	// We do this here to ensure they're initialized
 	let psram = PSRAM_DRIVER
 		.lock()
-		.unwrap();
-	let sd_card = SD_CARD
+		.expect("Failed to lock PSRAM driver");
+	let fs = FS
 		.lock()
-		.unwrap();
+		.expect("Failed to lock FS driver");
 	let tft = LCD
 		.lock()
-		.unwrap();
+		.expect("Failed to lock LCD driver");
 	let touch_screen = TOUCH
 		.lock()
-		.unwrap();
+		.expect("Failed to lock TouchScreen driver");
 	let flash_led = FLASH_LED
 		.lock()
-		.unwrap();
+		.expect("Failed to lock FlashLED driver");
 	// let camera = drivers::camera::Camera::new();
 
 	if constants::RUN_DIAGNOSTICS {
 		// Run PSRAM test
 		psram.test_psram();
 
-		// Run SD card test
-		sd_card.test_sd_card();
+		// Run FS test
+		fs.test_fs();
 
 		// Run display test
 		tft.test_display();
 
-		// Run flash LED test
-		flash_led.test_flash();
-
 		// TODO Run camera test
 		// camera.test_camera();
 
+		// Run flash LED test
+		flash_led.test_flash();
+
 		// Run touch screen test
 		touch_screen.test_touch();
-	}
 
-	log::debug!("Diagnostics completed.");
+		log::debug!("Diagnostics completed.");
+	}
 
 	// Run boot animation
 	tft.boot_animation();
@@ -254,7 +255,7 @@ extern "C" fn system_setup() {
 	drop(flash_led);
 	drop(touch_screen);
 	drop(tft);
-	drop(sd_card);
+	drop(fs);
 	drop(psram);
 
 	// Testing Reset
@@ -339,11 +340,14 @@ pub extern "C" fn system_loop() -> i32 {
 							log::debug!("Setup Wizard completed successfully");
 							log::debug!("Saving encrypted seed to file...");
 
+							let fs: alloc::sync::MutexGuard<'_, drivers::fs::FS> = FS
+								.lock()
+								.expect("Failed to lock FS driver");
+
 							// Store the encrypted seed to file
-							if let Err(e) = drivers::sd_card::SDCard::write_file(
-								crate::constants::ENCRYPTED_SEED_FILE,
-								encrypted_seed.as_bytes(),
-							) {
+							if let Err(e) =
+								fs.write_file(crate::constants::ENCRYPTED_SEED_FILE, encrypted_seed.as_bytes())
+							{
 								log::error!("Failed to write encrypted seed to file: {}", e);
 								// Report error but allow restart
 								report_status(UiThreadStatus::Error);

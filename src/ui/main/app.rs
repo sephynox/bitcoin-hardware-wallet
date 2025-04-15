@@ -3,13 +3,11 @@ use alloc::sync::Arc;
 use alloc::time::Duration;
 use core::str;
 
-use log::{debug, error, info};
 use slint::{ComponentHandle, Image, SharedString, Timer};
 
 use crate::constants;
 use crate::core::btc::wallet::BitcoinWallet;
 use crate::core::Wallet;
-use crate::drivers::sd_card::SDCard;
 use crate::ui::main::settings::SettingsManager;
 use crate::ui::utils::slint_buffer_to_image;
 use crate::ui::{AppState, SlintMainApp};
@@ -58,7 +56,7 @@ impl MainAppWindow {
 
 		self.ui
 			.on_pin_entered(move |pin| {
-				debug!("PIN entered, verifying...");
+				log::debug!("PIN entered, verifying...");
 				let ui = ui_weak.unwrap();
 
 				// Show initial loading screen
@@ -76,43 +74,34 @@ impl MainAppWindow {
 					// Update loading message
 					ui.invoke_show_loading("Verifying PIN".into(), "Loading wallet file...".into());
 
+					let fs = crate::FS
+						.lock()
+						.expect("Failed to lock FS driver");
+
 					// Check if wallet file exists
-					if !SDCard::file_exists(constants::ENCRYPTED_SEED_FILE) {
-						error!("Encrypted seed file not found");
+					if !fs.file_exists(constants::ENCRYPTED_SEED_FILE) {
+						log::error!("Encrypted seed file not found");
 						ui.invoke_hide_loading();
 						ui.invoke_show_error("Wallet not found. Please set up a wallet first.".into());
 						return;
 					}
 
-					// Open the file
-					if !SDCard::open_file(constants::ENCRYPTED_SEED_FILE) {
-						error!("Failed to open encrypted seed file");
-						ui.invoke_hide_loading();
-						ui.invoke_show_error("Failed to open wallet file. Please try again.".into());
-						return;
-					}
-
-					// Get the file size and prepare buffer
-					let file_size = SDCard::get_file_size() as usize;
-					let mut buffer = vec![0u8; file_size];
-
 					// Read the file contents
-					if !SDCard::read_bytes(&mut buffer) {
-						error!("Failed to read encrypted seed file");
-						SDCard::close_file();
-						ui.invoke_hide_loading();
-						ui.invoke_show_error("Failed to read wallet file. Please try again.".into());
-						return;
-					}
-
-					// Close the file
-					SDCard::close_file();
+					let buffer = match fs.read_file(constants::ENCRYPTED_SEED_FILE) {
+						Ok(data) => data,
+						Err(e) => {
+							log::error!("Failed to read encrypted seed file: {}", e);
+							ui.invoke_hide_loading();
+							ui.invoke_show_error("Failed to read wallet file. Please try again.".into());
+							return;
+						}
+					};
 
 					// Convert to string
 					let encrypted_seed = match str::from_utf8(&buffer) {
 						Ok(content) => content.trim(),
 						Err(e) => {
-							error!("Failed to convert file content to string: {}", e);
+							log::error!("Failed to convert file content to string: {}", e);
 							ui.invoke_hide_loading();
 							ui.invoke_show_error("Wallet file is corrupted. Please set up a new wallet.".into());
 							return;
@@ -135,7 +124,7 @@ impl MainAppWindow {
 						// Verify the PIN by attempting to decrypt the seed and create the wallet
 						match <BitcoinWallet as Wallet>::from_encrypted_seed(&encrypted_seed_clone, &pin_clone2) {
 							Ok(wallet_instance) => {
-								info!("PIN verified successfully and wallet created");
+								log::info!("PIN verified successfully and wallet created");
 
 								// Clone for next step
 								let wallet_ref_clone3 = Arc::clone(&wallet_ref_clone2);
@@ -170,7 +159,7 @@ impl MainAppWindow {
 												}
 											}
 											Err(e) => {
-												error!("Failed to get Bitcoin address: {}", e);
+												log::error!("Failed to get Bitcoin address: {}", e);
 												ui.set_bitcoin_address(SharedString::from("Error loading address"));
 											}
 										}
@@ -183,7 +172,7 @@ impl MainAppWindow {
 								});
 							}
 							Err(e) => {
-								error!("Failed to verify PIN: {}", e);
+								log::error!("Failed to verify PIN: {}", e);
 								ui.invoke_hide_loading();
 								// Reset the PIN and show error
 								ui.invoke_show_error("Invalid PIN. Please try again.".into());
@@ -199,7 +188,7 @@ impl MainAppWindow {
 			.as_weak();
 		self.ui
 			.on_settings_clicked(move || {
-				debug!("Settings button clicked");
+				log::debug!("Settings button clicked");
 				let ui = ui_weak.unwrap();
 
 				// Switch to settings screen
@@ -211,7 +200,7 @@ impl MainAppWindow {
 			.as_weak();
 		self.ui
 			.on_send_clicked(move || {
-				debug!("Send button clicked");
+				log::debug!("Send button clicked");
 				let _ui = ui_weak.unwrap();
 				// TODO: Implement send screen
 			});
@@ -221,7 +210,7 @@ impl MainAppWindow {
 			.as_weak();
 		self.ui
 			.on_receive_clicked(move || {
-				debug!("Receive button clicked");
+				log::debug!("Receive button clicked");
 				let _ui = ui_weak.unwrap();
 				// TODO: Implement receive screen
 			});
@@ -231,7 +220,7 @@ impl MainAppWindow {
 			.as_weak();
 		self.ui
 			.on_next_receive_address(move || {
-				debug!("Flashlight button clicked");
+				log::debug!("Flashlight button clicked");
 				let _ui = ui_weak.unwrap();
 				// TODO: Get the next receive address
 			});

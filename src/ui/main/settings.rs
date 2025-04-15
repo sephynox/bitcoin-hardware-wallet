@@ -1,6 +1,5 @@
 use alloc::rc::Rc;
 
-use log::{debug, error, info};
 use slint::ComponentHandle;
 
 use crate::ui::{AppState, SlintMainApp};
@@ -32,7 +31,7 @@ impl SettingsManager {
 			.as_weak();
 		self.ui
 			.on_back_clicked(move || {
-				debug!("Settings back button clicked");
+				log::debug!("Settings back button clicked");
 				let ui = ui_weak.unwrap();
 
 				// Switch back to the main screen
@@ -46,9 +45,9 @@ impl SettingsManager {
 			.ui
 			.as_weak();
 		self.ui.on_reset_device_clicked(move || {
-            debug!("Reset device button clicked");
-            let ui = ui_weak.unwrap();
+            log::debug!("Reset device button clicked");
 
+            let ui = ui_weak.unwrap();
             // Show confirmation dialog
             ui.invoke_show_confirmation(
                 "Reset Device".into(),
@@ -68,15 +67,15 @@ impl SettingsManager {
 			.as_weak();
 		self.ui
 			.on_confirm_clicked(move || {
-				debug!("Reset device confirmed");
+				log::debug!("Reset device confirmed");
 				let ui = ui_weak.unwrap();
 
 				// Reset the device
 				if let Err(e) = helpers::reset_device() {
-					error!("Failed to reset device: {}", e);
+					log::error!("Failed to reset device: {}", e);
 					ui.invoke_show_error("Failed to reset device".into());
 				} else {
-					info!("Device reset successfully. Rebooting...");
+					log::info!("Device reset successfully. Rebooting...");
 					// Restart the device
 					crate::reboot_device();
 				}
@@ -89,5 +88,5 @@ pub fn init_settings(_ui: &SlintMainApp) {
 	// This function is kept for backward compatibility
 	// It's not used in the current implementation
 	// The SettingsManager is created directly in main.rs
-	debug!("init_settings called - this is deprecated");
+	log::debug!("init_settings called - this is deprecated");
 }

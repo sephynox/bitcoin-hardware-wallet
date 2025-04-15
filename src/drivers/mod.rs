@@ -1,7 +1,9 @@
 pub mod camera;
 pub mod flash;
+pub mod fs;
 pub mod lcd;
 pub mod psram;
 pub mod random;
 pub mod sd_card;
+pub mod spiffs;
 pub mod touch;

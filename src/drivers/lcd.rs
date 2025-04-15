@@ -1,5 +1,6 @@
 use core::sync::atomic::{AtomicBool, Ordering};
 
+use crate::drivers::fs::FS;
 use crate::utils::colors::*;
 
 extern "C" {
@@ -21,13 +22,7 @@ extern "C" {
 	fn lcd_draw_circle(x: i16, y: i16, r: i16, color: u32);
 	fn lcd_fill_circle(x: i16, y: i16, r: i16, color: u32);
 
-	// SD card functions needed for draw_image_from_sd
-	fn sd_card_open_file(filename: *const u8, len: u8) -> bool;
-	fn sd_card_read_bytes(buffer: *mut u8, len: usize) -> bool;
-	fn sd_card_close_file();
-
 	// Utilities
-	fn debug_println(level: u8, msg: *const u8);
 	fn delay_ms(ms: u32);
 }
 
@@ -176,7 +171,8 @@ impl TFT {
 		let logo_y = (screen_y as u16 - logo_height) / 3; // Position in upper third
 
 		// Draw the bitcoin logo centered
-		self.draw_image_from_sd(logo_x, logo_y, "/bitcoin.raw");
+		// Use the unified method to load from SPIFFS
+		self.draw_image_from_file(logo_x, logo_y, "/images/bitcoin.raw");
 
 		// Display welcome text below the logo
 		unsafe {
@@ -207,7 +203,7 @@ impl TFT {
 		}
 
 		unsafe {
-			delay_ms(5000);
+			delay_ms(3000);
 		}
 	}
 
@@ -457,66 +453,94 @@ impl TFT {
 		}
 	}
 
-	/// Draws an image from SD card at the specified coordinates
-	pub fn draw_image_from_sd(&self, x: u16, y: u16, filename: &str) -> bool {
+	/// Draws an image from any filesystem at the specified coordinates.
+	///
+	/// # Parameters
+	/// * `x` - X coordinate to draw the image
+	/// * `y` - Y coordinate to draw the image
+	/// * `filename` - Path to the image file
+	///
+	/// # Returns
+	/// * `bool` - True if successful, false otherwise
+	pub fn draw_image_from_file(&self, x: u16, y: u16, filename: &str) -> bool {
 		// Use a smaller buffer size to prevent stack overflow
 		const SAFE_CHUNK_SIZE: usize = 512;
 
+		// Create a new FS instance
+		let fs = FS::new();
+
+		// Read the entire file from the filesystem
+		let file_data = match fs.read_file(filename) {
+			Ok(data) => data,
+			Err(e) => {
+				log::error!("Failed to read image file {}: {}", filename, e);
+				return false;
+			}
+		};
+
+		// Check if file is large enough to contain a header
+		if file_data.len() < core::mem::size_of::<ImageHeader>() {
+			log::error!("Image file too small to contain header");
+			return false;
+		}
+
+		// Parse the header from the first bytes
 		let mut header = ImageHeader { width: 0, height: 0 };
-		// Allocate buffer on heap to avoid stack overflow
+		unsafe {
+			core::ptr::copy_nonoverlapping(
+				file_data.as_ptr(),
+				&mut header as *mut _ as *mut u8,
+				core::mem::size_of::<ImageHeader>(),
+			);
+		}
+
+		// Verify header dimensions are reasonable
+		if header.width == 0 || header.height == 0 || header.width > 320 || header.height > 240 {
+			log::error!("Invalid image dimensions: {}x{}", header.width, header.height);
+			return false;
+		}
+
+		// Skip the header in the file data
+		let image_data = &file_data[core::mem::size_of::<ImageHeader>()..];
+		let pixels_per_row = header.width as usize;
+		let total_rows = header.height as usize;
+		let mut current_y = y;
+		let mut rows_remaining = total_rows;
+
+		// Calculate max rows we can fit in our buffer
+		let max_rows_per_chunk = SAFE_CHUNK_SIZE / pixels_per_row;
+
+		if max_rows_per_chunk == 0 {
+			log::error!("Image too wide for buffer");
+			return false;
+		}
+
+		// Temporary buffer for pixel data
 		let mut buffer = [0u16; SAFE_CHUNK_SIZE];
 
-		// Ensure the filename starts with a slash
-		let filename_bytes = filename.as_bytes();
+		// Process the image data in chunks
+		let mut data_offset = 0;
+		while rows_remaining > 0 {
+			// Read complete rows only
+			let rows_in_chunk = core::cmp::min(max_rows_per_chunk, rows_remaining);
+			let pixels_in_chunk = rows_in_chunk * pixels_per_row;
+			let bytes_in_chunk = pixels_in_chunk * 2; // multiply by 2 because each pixel is 2 bytes
 
-		unsafe {
-			// Open the file and read the header
-			if !sd_card_open_file(filename_bytes.as_ptr(), filename_bytes.len() as u8) {
-				debug_println(0, c"Failed to open image file".as_ptr());
-				return false;
+			// Check if we have enough data left
+			if data_offset + bytes_in_chunk > image_data.len() {
+				log::error!("Unexpected end of image data");
+				break;
 			}
 
-			// Read image header
-			if !sd_card_read_bytes(&mut header as *mut _ as *mut u8, core::mem::size_of::<ImageHeader>()) {
-				debug_println(0, c"Failed to read image header".as_ptr());
-				sd_card_close_file();
-				return false;
-			}
-
-			// Verify header dimensions are reasonable
-			if header.width == 0 || header.height == 0 || header.width > 320 || header.height > 240 {
-				debug_println(0, c"Invalid image dimensions".as_ptr());
-				sd_card_close_file();
-				return false;
-			}
-
-			let pixels_per_row = header.width as usize;
-			let total_rows = header.height as usize;
-			let mut current_y = y;
-			let mut rows_remaining = total_rows;
-
-			// Calculate max rows we can fit in our buffer
-			let max_rows_per_chunk = SAFE_CHUNK_SIZE / pixels_per_row;
-
-			if max_rows_per_chunk == 0 {
-				debug_println(0, c"Image too wide for buffer".as_ptr());
-				sd_card_close_file();
-				return false;
-			}
-
-			while rows_remaining > 0 {
-				// Read complete rows only
-				let rows_in_chunk = core::cmp::min(max_rows_per_chunk, rows_remaining);
-				let pixels_in_chunk = rows_in_chunk * pixels_per_row;
-
-				if !sd_card_read_bytes(
+			// Copy pixel data to buffer
+			unsafe {
+				core::ptr::copy_nonoverlapping(
+					image_data[data_offset..].as_ptr(),
 					buffer.as_mut_ptr() as *mut u8,
-					pixels_in_chunk * 2, // multiply by 2 because each pixel is 2 bytes
-				) {
-					debug_println(0, c"Failed to read image data".as_ptr());
-					break;
-				}
+					bytes_in_chunk,
+				);
 
+				// Draw the chunk
 				lcd_draw_rgb_bitmap(
 					x as i16,
 					current_y as i16,
@@ -524,13 +548,13 @@ impl TFT {
 					header.width as i16,
 					rows_in_chunk as i16,
 				);
-
-				current_y += rows_in_chunk as u16;
-				rows_remaining -= rows_in_chunk;
 			}
 
-			sd_card_close_file();
+			current_y += rows_in_chunk as u16;
+			rows_remaining -= rows_in_chunk;
+			data_offset += bytes_in_chunk;
 		}
+
 		true
 	}
 

@@ -2,15 +2,17 @@
 #include <Wire.h>
 #include <SPI.h>
 #include <SD.h>
+#include <SPIFFS.h>
 #include <esp_task_wdt.h>
-#include <esp_spiram.h>
-#include <esp_himem.h>
+#include <esp32/spiram.h>
+#include <esp32/himem.h>
 #include "stdint.h"
 #include "lcd.h"
 #include "led.h"
 #include "sd_card.h"
 #include "camera.h"
 #include "touch.h"
+#include "spiffs_storage.h"
 
 // Define pins
 #define TFT_BL 2
@@ -111,6 +113,61 @@ extern "C"
 	void sd_card_close_file()
 	{
 		sd_close_file();
+	}
+
+	bool setup_spiffs_storage()
+	{
+		return setup_spiffs();
+	}
+
+	bool spiffs_storage_file_exists(const uint8_t *filename, uint8_t len)
+	{
+		return spiffs_file_exists(filename, len);
+	}
+
+	bool spiffs_storage_open_file(const uint8_t *filename, uint8_t len)
+	{
+		return spiffs_open_file(filename, len);
+	}
+
+	bool spiffs_storage_read_bytes(uint8_t *buffer, size_t len)
+	{
+		return spiffs_read_bytes(buffer, len);
+	}
+
+	void spiffs_storage_close_file()
+	{
+		spiffs_close_file();
+	}
+
+	uint64_t spiffs_storage_get_file_size()
+	{
+		return spiffs_get_file_size();
+	}
+
+	bool spiffs_storage_create_file(const uint8_t *filename, uint8_t len)
+	{
+		return spiffs_create_file(filename, len);
+	}
+
+	bool spiffs_storage_write_bytes(const uint8_t *buffer, size_t len)
+	{
+		return spiffs_write_bytes(buffer, len);
+	}
+
+	bool spiffs_storage_delete_file(const uint8_t *filename, uint8_t len)
+	{
+		return spiffs_delete_file(filename, len);
+	}
+
+	bool spiffs_storage_create_dir(const uint8_t *dirname, uint8_t len)
+	{
+		return spiffs_create_dir(dirname, len);
+	}
+
+	int32_t spiffs_storage_list_files(const uint8_t *dirname, uint8_t len, uint8_t *buffer, size_t buffer_len)
+	{
+		return spiffs_list_files(dirname, len, buffer, buffer_len);
 	}
 
 	void setup_camera()

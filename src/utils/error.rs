@@ -41,17 +41,6 @@ macro_rules! define_error_enum {
 ///
 /// This macro creates From implementations to convert between different error
 /// types.
-///
-/// # Examples
-///
-/// ```
-/// impl_error_conversions! {
-///     // Convert io::Error to AppError::Io
-///     std::io::Error => AppError::Io,
-///     // Convert serde_json::Error to AppError::Json
-///     serde_json::Error => AppError::Json,
-/// }
-/// ```
 #[macro_export]
 macro_rules! impl_error_conversions {
     ($(
@@ -68,12 +57,6 @@ macro_rules! impl_error_conversions {
 }
 
 /// Macro for creating a Result type alias for a specific error type
-///
-/// # Examples
-///
-/// ```
-/// define_result_type!(WalletResult, WalletError);
-/// ```
 #[macro_export]
 macro_rules! define_result_type {
 	($result_name:ident, $error_type:ty) => {

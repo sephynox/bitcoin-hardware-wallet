@@ -131,7 +131,7 @@ impl TouchScreen {
 			disable_watchdog_timer();
 
 			// Also disable the watchdog timer for the current task
-			esp_twdt_delete(std::ptr::null_mut::<c_void>());
+			esp_twdt_delete(core::ptr::null_mut::<c_void>());
 		}
 
 		// Now safe to log since we've disabled debug output to LCD

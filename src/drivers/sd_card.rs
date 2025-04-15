@@ -1,3 +1,6 @@
+use alloc::string::String;
+use alloc::vec::Vec;
+use core::str;
 use core::sync::atomic::{AtomicBool, Ordering};
 
 use crate::ui::setup_wizard::utils::set_setup_complete;
@@ -19,6 +22,8 @@ extern "C" {
 	fn sd_card_create_file(filename: *const u8, len: u8) -> bool;
 	fn sd_card_write_bytes(buffer: *const u8, len: usize) -> bool;
 	fn sd_card_delete_file(filename: *const u8, len: u8) -> bool;
+	fn sd_card_create_dir(dirname: *const u8, len: u8) -> bool;
+	fn sd_card_list_files(dirname: *const u8, len: u8, buffer: *mut u8, buffer_len: usize) -> i32;
 }
 
 static SD_CARD_SETUP: AtomicBool = AtomicBool::new(false);
@@ -49,6 +54,11 @@ impl SDCard {
 		}
 
 		SDCard
+	}
+
+	/// Check if the SD card is mounted and ready
+	pub fn is_mounted() -> bool {
+		SD_CARD_SETUP.load(Ordering::Relaxed)
 	}
 
 	/// Gets the size of the SD card
@@ -145,6 +155,113 @@ impl SDCard {
 			Ok(())
 		} else {
 			Err(format!("Failed to delete file: {}", filename))
+		}
+	}
+
+	/// Read data from a file on the SD card
+	///
+	/// # Parameters
+	/// * `filename` - Path to the file on the SD card
+	///
+	/// # Returns
+	/// * `Result<Vec<u8>, String>` - File contents or an error message
+	pub fn read_file(filename: &str) -> Result<Vec<u8>, String> {
+		if !Self::file_exists(filename) {
+			return Err(format!("File does not exist: {}", filename));
+		}
+
+		if !Self::open_file(filename) {
+			return Err(format!("Failed to open file: {}", filename));
+		}
+
+		// Get the file size
+		let file_size = Self::get_file_size() as usize;
+		if file_size == 0 {
+			Self::close_file();
+			return Ok(Vec::new());
+		}
+
+		// Allocate a buffer for the file contents
+		let mut buffer = Vec::with_capacity(file_size);
+		unsafe {
+			buffer.set_len(file_size);
+		}
+
+		// Read the file contents
+		if !Self::read_bytes(&mut buffer) {
+			Self::close_file();
+			return Err(format!("Failed to read file: {}", filename));
+		}
+
+		Self::close_file();
+		Ok(buffer)
+	}
+
+	/// Create a directory on the SD card
+	///
+	/// # Parameters
+	/// * `dirname` - Path to the directory to create
+	///
+	/// # Returns
+	/// * `Result<(), String>` - Success or an error message
+	pub fn create_dir(dirname: &str) -> Result<(), String> {
+		// Prepare a buffer for the null-terminated string
+		let mut buffer = [0u8; 256];
+		let len = to_c_string(dirname, &mut buffer);
+
+		// Call the C function with the properly null-terminated string
+		let result = unsafe { sd_card_create_dir(buffer.as_ptr(), (len - 1) as u8) };
+
+		if result {
+			Ok(())
+		} else {
+			Err(format!("Failed to create directory: {}", dirname))
+		}
+	}
+
+	/// List files in a directory on the SD card
+	///
+	/// # Parameters
+	/// * `dirname` - Path to the directory to list
+	///
+	/// # Returns
+	/// * `Result<Vec<String>, String>` - List of file names or an error message
+	pub fn list_files(dirname: &str) -> Result<Vec<String>, String> {
+		// Prepare a buffer for the null-terminated string
+		let mut path_buffer = [0u8; 256];
+		let len = to_c_string(dirname, &mut path_buffer);
+
+		// Prepare a buffer for the file list
+		let mut file_buffer = [0u8; 4096];
+
+		// Call the C function with the properly null-terminated string
+		let result = unsafe {
+			sd_card_list_files(
+				path_buffer.as_ptr(),
+				(len - 1) as u8,
+				file_buffer.as_mut_ptr(),
+				file_buffer.len(),
+			)
+		};
+
+		if result > 0 {
+			// Parse the file list
+			let file_list = unsafe { core::str::from_utf8_unchecked(&file_buffer[0..result as usize]) };
+
+			// Split the file list by newlines
+			let files: Vec<String> = file_list
+				.split('\n')
+				.filter(|s| !s.is_empty())
+				.map(|s| s.to_string())
+				.collect();
+
+			Ok(files)
+		} else if result == 0 {
+			// Empty directory
+			Ok(Vec::new())
+		} else {
+			// Error
+			Err(format!("Failed to list files in directory: {}", dirname))
 		}
 	}
 
