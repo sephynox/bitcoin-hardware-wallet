@@ -6,8 +6,7 @@ pub fn is_setup_complete() -> bool {
 	log::debug!("Checking if setup is complete...");
 
 	// Check if the .setup_completed file exists
-	let setup_complete =
-		drivers::sd_card::SDCard::file_exists(crate::constants::SETUP_FILE);
+	let setup_complete = drivers::sd_card::SDCard::file_exists(crate::constants::SETUP_FILE);
 
 	// Log the result
 	if setup_complete {
@@ -24,8 +23,5 @@ pub fn set_setup_complete() -> Result<(), String> {
 	// Create the setup file on the SD card
 	log::debug!("Marking setup as complete");
 
-	drivers::sd_card::SDCard::write_file(
-		crate::constants::SETUP_FILE,
-		"1".as_bytes(),
-	)
+	drivers::sd_card::SDCard::write_file(crate::constants::SETUP_FILE, "1".as_bytes())
 }

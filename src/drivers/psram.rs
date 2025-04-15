@@ -200,19 +200,13 @@ impl PSRAM {
 				for i in 0..size {
 					if *buffer.add(i) != (0xAA + (i % 26) as u8) {
 						test_passed = false;
-						log::error!(
-							"❌ Memory verification failed at offset {}",
-							i
-						);
+						log::error!("❌ Memory verification failed at offset {}", i);
 						break;
 					}
 				}
 
 				if test_passed {
-					log::info!(
-						"✅ Memory verification passed for {}KB",
-						size_kb
-					);
+					log::info!("✅ Memory verification passed for {}KB", size_kb);
 				}
 
 				// Free the buffer
@@ -256,10 +250,7 @@ impl<T> PsramBuffer<T> {
 				return None;
 			}
 
-			Some(Self {
-				ptr: buffer_ptr,
-				len: size,
-			})
+			Some(Self { ptr: buffer_ptr, len: size })
 		}
 	}
 
@@ -286,7 +277,10 @@ impl<T> PsramBuffer<T> {
 
 impl<T> Drop for PsramBuffer<T> {
 	fn drop(&mut self) {
-		if !self.ptr.is_null() {
+		if !self
+			.ptr
+			.is_null()
+		{
 			unsafe {
 				heap_caps_free(self.ptr as *mut u8);
 			}

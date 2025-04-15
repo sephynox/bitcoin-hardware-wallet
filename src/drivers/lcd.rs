@@ -100,13 +100,7 @@ impl TFT {
 				let x = (i * block_width) as i16;
 
 				for j in 0..block_height {
-					lcd_draw_line(
-						x,
-						block_height + j,
-						x + block_width - 1,
-						block_height + j,
-						color as u32,
-					);
+					lcd_draw_line(x, block_height + j, x + block_width - 1, block_height + j, color as u32);
 				}
 			}
 
@@ -121,13 +115,7 @@ impl TFT {
 				let x = (i * block_width) as i16;
 
 				for j in 0..block_height {
-					lcd_draw_line(
-						x,
-						2 * block_height + j,
-						x + block_width - 1,
-						2 * block_height + j,
-						color as u32,
-					);
+					lcd_draw_line(x, 2 * block_height + j, x + block_width - 1, 2 * block_height + j, color as u32);
 				}
 			}
 
@@ -137,20 +125,32 @@ impl TFT {
 
 			// Row 1 labels
 			lcd_set_cursor(
-				(block_width / 2 - 10).try_into().unwrap(),
-				(block_height - 10).try_into().unwrap(),
+				(block_width / 2 - 10)
+					.try_into()
+					.unwrap(),
+				(block_height - 10)
+					.try_into()
+					.unwrap(),
 			);
 			lcd_print_text(c"RED".as_ptr());
 
 			lcd_set_cursor(
-				(block_width + block_width / 2 - 20).try_into().unwrap(),
-				(block_height - 10).try_into().unwrap(),
+				(block_width + block_width / 2 - 20)
+					.try_into()
+					.unwrap(),
+				(block_height - 10)
+					.try_into()
+					.unwrap(),
 			);
 			lcd_print_text(c"GREEN".as_ptr());
 
 			lcd_set_cursor(
-				(2 * block_width + block_width / 2 - 15).try_into().unwrap(),
-				(block_height - 10).try_into().unwrap(),
+				(2 * block_width + block_width / 2 - 15)
+					.try_into()
+					.unwrap(),
+				(block_height - 10)
+					.try_into()
+					.unwrap(),
 			);
 			lcd_print_text(c"BLUE".as_ptr());
 
@@ -241,7 +241,9 @@ impl TFT {
 	pub fn print_text(&self, text: &str) {
 		let mut buffer = [0u8; 64];
 		let bytes = text.as_bytes();
-		let len = bytes.len().min(buffer.len() - 1);
+		let len = bytes
+			.len()
+			.min(buffer.len() - 1);
 
 		buffer[..len].copy_from_slice(&bytes[..len]);
 		buffer[len] = 0;
@@ -295,14 +297,7 @@ impl TFT {
 	}
 
 	/// Draws an RGB bitmap at the specified coordinates
-	pub fn draw_rgb_bitmap(
-		&self,
-		x: i16,
-		y: i16,
-		bitmap: &[u16],
-		width: i16,
-		height: i16,
-	) {
+	pub fn draw_rgb_bitmap(&self, x: i16, y: i16, bitmap: &[u16], width: i16, height: i16) {
 		unsafe {
 			lcd_draw_rgb_bitmap(x, y, bitmap.as_ptr(), width, height);
 		}
@@ -324,15 +319,7 @@ impl TFT {
 	}
 
 	/// Draws a string centered at the specified coordinates
-	pub fn draw_string_center(
-		&self,
-		text: &str,
-		x: i16,
-		y: i16,
-		size: u32,
-		color: u16,
-		bg_color: u16,
-	) {
+	pub fn draw_string_center(&self, text: &str, x: i16, y: i16, size: u32, color: u16, bg_color: u16) {
 		// Calculate the width of the text
 		let char_width = 6 * size; // Approximate width of each character
 		let text_width = text.len() as i16 * char_width as i16;
@@ -473,10 +460,7 @@ impl TFT {
 		// Use a smaller buffer size to prevent stack overflow
 		const SAFE_CHUNK_SIZE: usize = 512;
 
-		let mut header = ImageHeader {
-			width: 0,
-			height: 0,
-		};
+		let mut header = ImageHeader { width: 0, height: 0 };
 		// Allocate buffer on heap to avoid stack overflow
 		let mut buffer = [0u16; SAFE_CHUNK_SIZE];
 
@@ -485,30 +469,20 @@ impl TFT {
 
 		unsafe {
 			// Open the file and read the header
-			if !sd_card_open_file(
-				filename_bytes.as_ptr(),
-				filename_bytes.len() as u8,
-			) {
+			if !sd_card_open_file(filename_bytes.as_ptr(), filename_bytes.len() as u8) {
 				debug_println(0, c"Failed to open image file".as_ptr());
 				return false;
 			}
 
 			// Read image header
-			if !sd_card_read_bytes(
-				&mut header as *mut _ as *mut u8,
-				core::mem::size_of::<ImageHeader>(),
-			) {
+			if !sd_card_read_bytes(&mut header as *mut _ as *mut u8, core::mem::size_of::<ImageHeader>()) {
 				debug_println(0, c"Failed to read image header".as_ptr());
 				sd_card_close_file();
 				return false;
 			}
 
 			// Verify header dimensions are reasonable
-			if header.width == 0
-				|| header.height == 0
-				|| header.width > 320
-				|| header.height > 240
-			{
+			if header.width == 0 || header.height == 0 || header.width > 320 || header.height > 240 {
 				debug_println(0, c"Invalid image dimensions".as_ptr());
 				sd_card_close_file();
 				return false;
@@ -530,8 +504,7 @@ impl TFT {
 
 			while rows_remaining > 0 {
 				// Read complete rows only
-				let rows_in_chunk =
-					core::cmp::min(max_rows_per_chunk, rows_remaining);
+				let rows_in_chunk = core::cmp::min(max_rows_per_chunk, rows_remaining);
 				let pixels_in_chunk = rows_in_chunk * pixels_per_row;
 
 				if !sd_card_read_bytes(

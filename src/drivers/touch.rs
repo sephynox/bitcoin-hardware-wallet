@@ -9,28 +9,13 @@ extern "C" {
 	fn touch_screen_has_signal() -> bool;
 	fn touch_screen_touched(x: *mut i32, y: *mut i32) -> bool;
 	fn touch_screen_released() -> bool;
-	fn touch_is_button_pressed(
-		x: i32,
-		y: i32,
-		w: i32,
-		h: i32,
-		touch_x: i32,
-		touch_y: i32,
-	) -> bool;
+	fn touch_is_button_pressed(x: i32, y: i32, w: i32, h: i32, touch_x: i32, touch_y: i32) -> bool;
 	fn touch_screen_get_x() -> i32;
 	fn touch_screen_get_y() -> i32;
 	fn touch_is_in_progress() -> bool;
 
 	// LCD functions needed for touch test
-	fn lcd_draw_button(
-		x: i32,
-		y: i32,
-		w: i32,
-		h: i32,
-		label: *const i8,
-		color: u32,
-		text_color: u32,
-	) -> bool;
+	fn lcd_draw_button(x: i32, y: i32, w: i32, h: i32, label: *const i8, color: u32, text_color: u32) -> bool;
 	fn lcd_fill_screen(color: u32);
 	fn lcd_set_text_color(color: u32);
 	fn lcd_set_text_size(size: u32);
@@ -82,8 +67,7 @@ impl TouchScreen {
 		// First check for touch
 		let mut initial_x = 0;
 		let mut initial_y = 0;
-		let initial_touch =
-			unsafe { touch_screen_touched(&mut initial_x, &mut initial_y) };
+		let initial_touch = unsafe { touch_screen_touched(&mut initial_x, &mut initial_y) };
 
 		// If no initial touch, return None immediately
 		if !initial_touch {
@@ -98,8 +82,7 @@ impl TouchScreen {
 		// Check for touch again after debounce
 		let mut second_x = 0;
 		let mut second_y = 0;
-		let second_touch =
-			unsafe { touch_screen_touched(&mut second_x, &mut second_y) };
+		let second_touch = unsafe { touch_screen_touched(&mut second_x, &mut second_y) };
 
 		// If no second touch, return None
 		if !second_touch {
@@ -212,11 +195,7 @@ impl TouchScreen {
 
 				// The get_touch() method now includes debounce logic
 				if let Some((touch_x, touch_y)) = self.get_touch() {
-					log::debug!(
-						"Touch coordinates: ({}, {})",
-						touch_x,
-						touch_y
-					);
+					log::debug!("Touch coordinates: ({}, {})", touch_x, touch_y);
 					// Check if button is pressed
 					log::debug!(
 						"Checking if button at ({}, {}, {}, {}) is pressed",
@@ -225,14 +204,8 @@ impl TouchScreen {
 						button_width,
 						button_height
 					);
-					let button_pressed = self.is_button_pressed(
-						button_x,
-						button_y,
-						button_width,
-						button_height,
-						touch_x,
-						touch_y,
-					);
+					let button_pressed =
+						self.is_button_pressed(button_x, button_y, button_width, button_height, touch_x, touch_y);
 					log::debug!("Button pressed: {}", button_pressed);
 
 					if button_pressed {
@@ -284,15 +257,11 @@ impl TouchScreen {
 				if result {
 					lcd_print_text(c"Touch Test PASSED!".as_ptr());
 					lcd_set_cursor(50, 80);
-					lcd_print_text(
-						c"Touch screen is working correctly.".as_ptr(),
-					);
+					lcd_print_text(c"Touch screen is working correctly.".as_ptr());
 				} else {
 					lcd_print_text(c"Touch Test FAILED!".as_ptr());
 					lcd_set_cursor(50, 80);
-					lcd_print_text(
-						c"No touch detected within timeout period.".as_ptr(),
-					);
+					lcd_print_text(c"No touch detected within timeout period.".as_ptr());
 				}
 			}
 		});
@@ -305,16 +274,7 @@ impl TouchScreen {
 
 	// Helper function to draw a button
 	#[allow(clippy::too_many_arguments)]
-	pub fn draw_button(
-		&self,
-		x: i32,
-		y: i32,
-		w: i32,
-		h: i32,
-		label: &str,
-		color: u32,
-		text_color: u32,
-	) {
+	pub fn draw_button(&self, x: i32, y: i32, w: i32, h: i32, label: &str, color: u32, text_color: u32) {
 		// Use the utility function to create a null-terminated C string
 		let c_label = crate::utils::string::to_c_string_64(label);
 
@@ -322,15 +282,7 @@ impl TouchScreen {
 
 		unsafe {
 			// The lcd_draw_button function now handles all LCD state management
-			lcd_draw_button(
-				x,
-				y,
-				w,
-				h,
-				c_label.as_ptr() as *const i8,
-				color,
-				text_color,
-			);
+			lcd_draw_button(x, y, w, h, c_label.as_ptr() as *const i8, color, text_color);
 
 			// After drawing, ensure the LCD is in a clean state for subsequent operations
 			lcd_set_text_color(0xFFFF); // White
@@ -340,15 +292,7 @@ impl TouchScreen {
 	}
 
 	// Helper function to check if a button is pressed
-	pub fn is_button_pressed(
-		&self,
-		x: i32,
-		y: i32,
-		w: i32,
-		h: i32,
-		touch_x: i32,
-		touch_y: i32,
-	) -> bool {
+	pub fn is_button_pressed(&self, x: i32, y: i32, w: i32, h: i32, touch_x: i32, touch_y: i32) -> bool {
 		unsafe { touch_is_button_pressed(x, y, w, h, touch_x, touch_y) }
 	}
 }

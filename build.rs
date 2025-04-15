@@ -5,37 +5,47 @@ use std::io::Write;
 use std::path::Path;
 
 fn convert_bmp(bmp_path: &Path, out_dir: &Path) -> std::io::Result<()> {
-	let file_stem =
-		bmp_path.file_stem().and_then(|s| s.to_str()).ok_or_else(|| {
-			std::io::Error::new(
-				std::io::ErrorKind::InvalidData,
-				"Invalid file name",
-			)
-		})?;
+	let file_stem = bmp_path
+		.file_stem()
+		.and_then(|s| s.to_str())
+		.ok_or_else(|| std::io::Error::new(std::io::ErrorKind::InvalidData, "Invalid file name"))?;
 	let dest_path = out_dir.join(format!("{}.rs", file_stem));
 
 	let bmp_data = std::fs::read(bmp_path)?;
 
 	if bmp_data.len() < 54 || &bmp_data[0..2] != b"BM" {
-		return Err(std::io::Error::new(
-			std::io::ErrorKind::InvalidData,
-			"Invalid BMP file format",
-		));
+		return Err(std::io::Error::new(std::io::ErrorKind::InvalidData, "Invalid BMP file format"));
 	}
 
-	let data_offset =
-		u32::from_le_bytes(bmp_data[10..14].try_into().unwrap()) as usize;
-	let width = u32::from_le_bytes(bmp_data[18..22].try_into().unwrap()) as u16;
-	let height =
-		u32::from_le_bytes(bmp_data[22..26].try_into().unwrap()) as u16;
-	let bits_per_pixel =
-		u16::from_le_bytes(bmp_data[28..30].try_into().unwrap()) as usize;
+	let data_offset = u32::from_le_bytes(
+		bmp_data[10..14]
+			.try_into()
+			.unwrap(),
+	) as usize;
+	let width = u32::from_le_bytes(
+		bmp_data[18..22]
+			.try_into()
+			.unwrap(),
+	) as u16;
+	let height = u32::from_le_bytes(
+		bmp_data[22..26]
+			.try_into()
+			.unwrap(),
+	) as u16;
+	let bits_per_pixel = u16::from_le_bytes(
+		bmp_data[28..30]
+			.try_into()
+			.unwrap(),
+	) as usize;
 
 	if bits_per_pixel != 24 && bits_per_pixel != 32 {
 		return Err(std::io::Error::new(
-            std::io::ErrorKind::InvalidData,
-            format!("Unsupported BMP format: {} bits per pixel. Only 24-bit and 32-bit BMPs are supported", bits_per_pixel),
-        ));
+			std::io::ErrorKind::InvalidData,
+			format!(
+				"Unsupported BMP format: {} bits per pixel. Only 24-bit and 32-bit BMPs are supported",
+				bits_per_pixel
+			),
+		));
 	}
 
 	let bytes_per_pixel = bits_per_pixel / 8;
@@ -73,7 +83,10 @@ fn convert_bmp(bmp_path: &Path, out_dir: &Path) -> std::io::Result<()> {
 	// Write pixel data
 	writeln!(file, "#[link_section = \".progmem.data\"]")?;
 	writeln!(file, "static PIXEL_DATA: [u16; {}] = [", pixels.len())?;
-	for (i, pixel) in pixels.iter().enumerate() {
+	for (i, pixel) in pixels
+		.iter()
+		.enumerate()
+	{
 		write!(file, "0x{:04X}", pixel)?;
 		if i < pixels.len() - 1 {
 			writeln!(file, ",")?;
@@ -82,11 +95,7 @@ fn convert_bmp(bmp_path: &Path, out_dir: &Path) -> std::io::Result<()> {
 	writeln!(file, "];")?;
 
 	// Create the Image instance
-	writeln!(
-		file,
-		"\npub static {}: Image = Image {{",
-		file_stem.to_uppercase()
-	)?;
+	writeln!(file, "\npub static {}: Image = Image {{", file_stem.to_uppercase())?;
 	writeln!(file, "    width: {},", width)?;
 	writeln!(file, "    height: {},", height)?;
 	writeln!(file, "    data: &PIXEL_DATA,")?;
@@ -95,10 +104,7 @@ fn convert_bmp(bmp_path: &Path, out_dir: &Path) -> std::io::Result<()> {
 	Ok(())
 }
 
-fn generate_mod_file(
-	out_dir: &Path,
-	image_names: &[String],
-) -> std::io::Result<()> {
+fn generate_mod_file(out_dir: &Path, image_names: &[String]) -> std::io::Result<()> {
 	let mut file = File::create(out_dir.join("resources_generated.rs"))?;
 
 	writeln!(file, "#[allow(dead_code)]")?;
@@ -111,11 +117,7 @@ fn generate_mod_file(
 
 	for name in image_names {
 		writeln!(file, "\nmod {} {{", name)?;
-		writeln!(
-			file,
-			"    include!(concat!(env!(\"OUT_DIR\"), \"/{}.rs\"));",
-			name
-		)?;
+		writeln!(file, "    include!(concat!(env!(\"OUT_DIR\"), \"/{}.rs\"));", name)?;
 		writeln!(file, "}}")?;
 		writeln!(file, "pub use {}::*;", name)?;
 	}
@@ -127,18 +129,17 @@ fn main() -> std::io::Result<()> {
 	// Set the path to the LVGL configuration file
 	println!(
 		"cargo:rustc-env=DEP_LV_CONFIG_PATH={}",
-		std::env::current_dir().unwrap().join("lv_conf.h").display()
+		std::env::current_dir()
+			.unwrap()
+			.join("lv_conf.h")
+			.display()
 	);
 
 	println!("cargo:rerun-if-changed=assets");
 	println!("cargo:rerun-if-changed=src/ui/*.slint");
 
-	let out_dir = env::var("OUT_DIR").map_err(|e| {
-		std::io::Error::new(
-			std::io::ErrorKind::Other,
-			format!("Failed to get OUT_DIR: {}", e),
-		)
-	})?;
+	let out_dir = env::var("OUT_DIR")
+		.map_err(|e| std::io::Error::new(std::io::ErrorKind::Other, format!("Failed to get OUT_DIR: {}", e)))?;
 	let out_dir = Path::new(&out_dir);
 	let assets_dir = Path::new("assets/images");
 
@@ -151,11 +152,16 @@ fn main() -> std::io::Result<()> {
 	if let Ok(entries) = fs::read_dir(assets_dir) {
 		for entry in entries.flatten() {
 			let path = entry.path();
-			if path.extension().and_then(|s| s.to_str()) == Some("bmp") {
+			if path
+				.extension()
+				.and_then(|s| s.to_str())
+				== Some("bmp")
+			{
 				println!("cargo:rerun-if-changed={}", path.display());
 
-				if let Some(file_stem) =
-					path.file_stem().and_then(|s| s.to_str())
+				if let Some(file_stem) = path
+					.file_stem()
+					.and_then(|s| s.to_str())
 				{
 					image_names.push(file_stem.to_string());
 					convert_bmp(&path, out_dir)?;
@@ -171,9 +177,7 @@ fn main() -> std::io::Result<()> {
 	// Compile Slint UI files
 	slint_build::compile_with_config(
 		"src/ui/main.slint",
-		CompilerConfiguration::new().embed_resources(
-			slint_build::EmbedResourcesKind::EmbedForSoftwareRenderer,
-		),
+		CompilerConfiguration::new().embed_resources(slint_build::EmbedResourcesKind::EmbedForSoftwareRenderer),
 	)
 	.unwrap_or_else(|e| {
 		panic!("Failed to compile {}: {}", "src/ui/main.slint", e);

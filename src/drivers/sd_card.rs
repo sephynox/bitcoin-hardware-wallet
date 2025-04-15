@@ -139,8 +139,7 @@ impl SDCard {
 		let len = to_c_string(filename, &mut buffer);
 
 		// Call the C function with the properly null-terminated string
-		let result =
-			unsafe { sd_card_delete_file(buffer.as_ptr(), (len - 1) as u8) };
+		let result = unsafe { sd_card_delete_file(buffer.as_ptr(), (len - 1) as u8) };
 
 		if result {
 			Ok(())
@@ -212,11 +211,7 @@ impl SDCard {
 		log::debug!("Read content: {}", content);
 
 		if content != test_data {
-			log::error!(
-				"Content verification failed. Expected: '{}', Got: '{}'",
-				test_data,
-				content
-			);
+			log::error!("Content verification failed. Expected: '{}', Got: '{}'", test_data, content);
 			return;
 		}
 

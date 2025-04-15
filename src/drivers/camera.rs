@@ -12,9 +12,9 @@ extern "C" {
 pub struct Camera;
 
 impl Default for Camera {
-    fn default() -> Self {
-        Self::new()
-    }
+	fn default() -> Self {
+		Self::new()
+	}
 }
 
 impl Camera {

@@ -36,21 +36,15 @@ pub fn generate_mnemonic(word_count: u16) -> Mnemonic {
 		Ok(mnemonic) => {
 			// Log the first few words of the mnemonic for debugging
 			let mnemonic_str = mnemonic.to_string();
-			let words: Vec<&str> = mnemonic_str.split_whitespace().collect();
-			log::info!(
-				"Generated {} word mnemonic (actual words: {})",
-				word_count,
-				words.len()
-			);
+			let words: Vec<&str> = mnemonic_str
+				.split_whitespace()
+				.collect();
+			log::info!("Generated {} word mnemonic (actual words: {})", word_count, words.len());
 
 			// Log the first few words to verify
 			if !words.is_empty() {
 				let preview = if words.len() > 3 {
-					format!(
-						"{}... (and {} more)",
-						words[0..3].join(" "),
-						words.len() - 3
-					)
+					format!("{}... (and {} more)", words[0..3].join(" "), words.len() - 3)
 				} else {
 					words.join(" ")
 				};

@@ -27,19 +27,24 @@ impl SettingsManager {
 
 	/// Set up the back button handler
 	fn setup_back_button(&self) {
-		let ui_weak = self.ui.as_weak();
-		self.ui.on_back_clicked(move || {
-			debug!("Settings back button clicked");
-			let ui = ui_weak.unwrap();
+		let ui_weak = self
+			.ui
+			.as_weak();
+		self.ui
+			.on_back_clicked(move || {
+				debug!("Settings back button clicked");
+				let ui = ui_weak.unwrap();
 
-			// Switch back to the main screen
-			ui.set_current_state(AppState::Home);
-		});
+				// Switch back to the main screen
+				ui.set_current_state(AppState::Home);
+			});
 	}
 
 	/// Set up the reset device button handler
 	fn setup_reset_device(&self) {
-		let ui_weak = self.ui.as_weak();
+		let ui_weak = self
+			.ui
+			.as_weak();
 		self.ui.on_reset_device_clicked(move || {
             debug!("Reset device button clicked");
             let ui = ui_weak.unwrap();
@@ -58,21 +63,24 @@ impl SettingsManager {
 
 	/// Set up the confirmation dialog handler
 	fn setup_confirmation_handler(&self) {
-		let ui_weak = self.ui.as_weak();
-		self.ui.on_confirm_clicked(move || {
-			debug!("Reset device confirmed");
-			let ui = ui_weak.unwrap();
+		let ui_weak = self
+			.ui
+			.as_weak();
+		self.ui
+			.on_confirm_clicked(move || {
+				debug!("Reset device confirmed");
+				let ui = ui_weak.unwrap();
 
-			// Reset the device
-			if let Err(e) = helpers::reset_device() {
-				error!("Failed to reset device: {}", e);
-				ui.invoke_show_error("Failed to reset device".into());
-			} else {
-				info!("Device reset successfully. Rebooting...");
-				// Restart the device
-				crate::reboot_device();
-			}
-		});
+				// Reset the device
+				if let Err(e) = helpers::reset_device() {
+					error!("Failed to reset device: {}", e);
+					ui.invoke_show_error("Failed to reset device".into());
+				} else {
+					info!("Device reset successfully. Rebooting...");
+					// Restart the device
+					crate::reboot_device();
+				}
+			});
 	}
 }
 

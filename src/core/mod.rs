@@ -54,10 +54,7 @@ pub trait Wallet: Debug + Send + Sync + Sized {
 	fn encrypt(&self, passphrase: &str) -> WalletResult<String>;
 
 	/// Create a wallet from an encrypted seed and passphrase
-	fn from_encrypted_seed(
-		encrypted_seed: &str,
-		passphrase: &str,
-	) -> WalletResult<Self>;
+	fn from_encrypted_seed(encrypted_seed: &str, passphrase: &str) -> WalletResult<Self>;
 
 	// /// Get the xpub for the wallet
 	// fn get_xpub(&self);

@@ -29,8 +29,8 @@ define_result_type!(QrCodeResult, QrCodeError);
 /// * `QrCodeResult<Vec<u8>>` - The QR code buffer, or an error if generation failed
 pub fn generate_qr_code(data: &str, size: usize) -> QrCodeResult<Vec<u8>> {
 	// Create a QR code with medium error correction
-	let qr_code = QrCode::encode_text(data, QrCodeEcc::High)
-		.map_err(|e| QrCodeError::GenerationError(e.to_string()))?;
+	let qr_code =
+		QrCode::encode_text(data, QrCodeEcc::High).map_err(|e| QrCodeError::GenerationError(e.to_string()))?;
 
 	// Get the QR code dimensions
 	let module_count = qr_code.size() as usize;
@@ -77,10 +77,7 @@ pub fn generate_qr_code(data: &str, size: usize) -> QrCodeResult<Vec<u8>> {
 ///
 /// # Returns
 /// * `QrCodeResult<Vec<u8>>` - The QR code buffer, or an error if generation failed
-pub fn generate_bip21_qr_code(
-	address: &str,
-	size: Option<usize>,
-) -> QrCodeResult<Vec<u8>> {
+pub fn generate_bip21_qr_code(address: &str, size: Option<usize>) -> QrCodeResult<Vec<u8>> {
 	// Format the address according to BIP-21
 	// Format: bitcoin:<address>[?amount=<amount>][&label=<label>][&message=<message>]
 	let bip21_uri = format!("bitcoin:{}", address);
@@ -99,10 +96,7 @@ pub fn generate_bip21_qr_code(
 ///
 /// # Returns
 /// * `QrCodeResult<Vec<u8>>` - The QR code buffer with logo, or an error if generation failed
-pub fn generate_bitcoin_logo_qr_code(
-	address: &str,
-	size: Option<usize>,
-) -> QrCodeResult<Vec<u8>> {
+pub fn generate_bitcoin_logo_qr_code(address: &str, size: Option<usize>) -> QrCodeResult<Vec<u8>> {
 	// Use default size if not specified
 	let size = size.unwrap_or(350);
 	// Generate the QR code buffer
@@ -113,11 +107,8 @@ pub fn generate_bitcoin_logo_qr_code(
 	let btc_logo_data = include_bytes!("../ui/assets/icons/btc-brands.svg");
 
 	// Load and render the logo
-	let svg_tree =
-		Tree::from_data(btc_logo_data, &resvg::usvg::Options::default())
-			.map_err(|e| {
-				QrCodeError::ImageError(format!("Failed to parse SVG: {}", e))
-			})?;
+	let svg_tree = Tree::from_data(btc_logo_data, &resvg::usvg::Options::default())
+		.map_err(|e| QrCodeError::ImageError(format!("Failed to parse SVG: {}", e)))?;
 
 	// Calculate scaling to fit logo_size while preserving aspect ratio
 	let svg_size = svg_tree.size();
@@ -126,16 +117,10 @@ pub fn generate_bitcoin_logo_qr_code(
 	// Determine dimensions based on aspect ratio
 	let (logo_width, logo_height) = if svg_aspect_ratio > 1.0 {
 		// Wider than tall
-		(
-			logo_size as u32,
-			(logo_size as f32 / svg_aspect_ratio) as u32,
-		)
+		(logo_size as u32, (logo_size as f32 / svg_aspect_ratio) as u32)
 	} else {
 		// Taller than wide or square
-		(
-			(logo_size as f32 * svg_aspect_ratio) as u32,
-			logo_size as u32,
-		)
+		((logo_size as f32 * svg_aspect_ratio) as u32, logo_size as u32)
 	};
 
 	// Ensure minimum size of 1 pixel
@@ -148,11 +133,7 @@ pub fn generate_bitcoin_logo_qr_code(
 
 	// Render SVG to a pixmap with correct dimensions
 	let mut pixmap = resvg::tiny_skia::Pixmap::new(logo_width, logo_height)
-		.ok_or_else(|| {
-			QrCodeError::ImageError(
-				"Failed to create pixmap for SVG rendering".to_string(),
-			)
-		})?;
+		.ok_or_else(|| QrCodeError::ImageError("Failed to create pixmap for SVG rendering".to_string()))?;
 
 	let transform = resvg::tiny_skia::Transform::from_scale(scale_x, scale_y);
 
@@ -162,11 +143,7 @@ pub fn generate_bitcoin_logo_qr_code(
 	// Convert pixmap to image
 	let logo_buffer = pixmap.take();
 	let logo_img = RgbaImage::from_raw(logo_width, logo_height, logo_buffer)
-		.ok_or_else(|| {
-			QrCodeError::ImageError(
-				"Failed to convert SVG pixmap to image".to_string(),
-			)
-		})?;
+		.ok_or_else(|| QrCodeError::ImageError("Failed to convert SVG pixmap to image".to_string()))?;
 	let logo_img = DynamicImage::ImageRgba8(logo_img);
 
 	// Colorize the logo with Bitcoin orange (#f7931a)
@@ -182,13 +159,7 @@ pub fn generate_bitcoin_logo_qr_code(
 	let colored_buffer = colored_img.into_raw();
 
 	// Add the colored Bitcoin logo to the QR code
-	watermark_qr_code(
-		&qr_buffer,
-		size,
-		&colored_buffer,
-		colored_width,
-		colored_height,
-	)
+	watermark_qr_code(&qr_buffer, size, &colored_buffer, colored_width, colored_height)
 }
 
 /// Add a watermark/logo to a QR code buffer
@@ -219,22 +190,12 @@ pub fn watermark_qr_code(
 	}
 
 	// Convert QR code buffer to image
-	let mut qr_img =
-		RgbaImage::from_raw(qr_size as u32, qr_size as u32, qr_buffer.to_vec())
-			.ok_or_else(|| {
-				QrCodeError::ImageError(
-					"Failed to create QR code image from buffer".to_string(),
-				)
-			})?;
+	let mut qr_img = RgbaImage::from_raw(qr_size as u32, qr_size as u32, qr_buffer.to_vec())
+		.ok_or_else(|| QrCodeError::ImageError("Failed to create QR code image from buffer".to_string()))?;
 
 	// Load the logo from the buffer with the provided dimensions
-	let logo_img =
-		RgbaImage::from_raw(logo_width, logo_height, logo_buffer.to_vec())
-			.ok_or_else(|| {
-				QrCodeError::ImageError(
-					"Failed to create logo image from buffer".to_string(),
-				)
-			})?;
+	let logo_img = RgbaImage::from_raw(logo_width, logo_height, logo_buffer.to_vec())
+		.ok_or_else(|| QrCodeError::ImageError("Failed to create logo image from buffer".to_string()))?;
 	let logo_img = DynamicImage::ImageRgba8(logo_img);
 
 	// Calculate logo position (center)
@@ -263,12 +224,7 @@ pub fn watermark_qr_code(
 	let mut qr_img_dynamic = DynamicImage::ImageRgba8(qr_img);
 
 	// Overlay logo at the center position
-	imageops::overlay(
-		&mut qr_img_dynamic,
-		&logo_img,
-		x_offset as i64,
-		y_offset as i64,
-	);
+	imageops::overlay(&mut qr_img_dynamic, &logo_img, x_offset as i64, y_offset as i64);
 
 	// Convert back to buffer
 	let rgba_img = qr_img_dynamic.to_rgba8();

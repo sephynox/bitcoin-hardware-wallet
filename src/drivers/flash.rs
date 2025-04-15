@@ -21,9 +21,9 @@ static FLASH_SETUP: AtomicBool = AtomicBool::new(false);
 pub struct FlashLED;
 
 impl Default for FlashLED {
-    fn default() -> Self {
-        Self::new()
-    }
+	fn default() -> Self {
+		Self::new()
+	}
 }
 
 impl FlashLED {

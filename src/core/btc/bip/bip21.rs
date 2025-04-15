@@ -54,10 +54,7 @@ impl PaymentURI for BitcoinURI {
 			log::warn!("Bitcoin address format validation failed: {}", address);
 		}
 
-		BitcoinURI {
-			address: address.to_string(),
-			parameters: BTreeMap::new(),
-		}
+		BitcoinURI { address: address.to_string(), parameters: BTreeMap::new() }
 	}
 
 	fn with_amount(&mut self, amount: f64) -> &mut Self {
@@ -72,41 +69,45 @@ impl PaymentURI for BitcoinURI {
 			.trim_end_matches('.')
 			.to_string();
 
-		self.parameters.insert("amount".to_string(), amount_str);
+		self.parameters
+			.insert("amount".to_string(), amount_str);
 		self
 	}
 
 	fn with_label(&mut self, label: &str) -> &mut Self {
 		let escaped_label = Self::escape_parameter(label);
-		self.parameters.insert("label".to_string(), escaped_label);
+		self.parameters
+			.insert("label".to_string(), escaped_label);
 		self
 	}
 
 	fn with_message(&mut self, message: &str) -> &mut Self {
 		let escaped_message = Self::escape_parameter(message);
-		self.parameters.insert("message".to_string(), escaped_message);
+		self.parameters
+			.insert("message".to_string(), escaped_message);
 		self
 	}
 
 	fn with_parameter(&mut self, key: &str, value: &str) -> &mut Self {
 		// Don't allow overriding standard parameters with this method
 		if key == "amount" || key == "label" || key == "message" {
-			log::warn!(
-				"Cannot override standard parameter '{}' with with_parameter()",
-				key
-			);
+			log::warn!("Cannot override standard parameter '{}' with with_parameter()", key);
 			return self;
 		}
 
 		let escaped_value = Self::escape_parameter(value);
-		self.parameters.insert(key.to_string(), escaped_value);
+		self.parameters
+			.insert(key.to_string(), escaped_value);
 		self
 	}
 
 	fn build(&self) -> String {
 		let mut uri = format!("bitcoin:{}", self.address);
 
-		if !self.parameters.is_empty() {
+		if !self
+			.parameters
+			.is_empty()
+		{
 			uri.push('?');
 			let params: Vec<String> = self
 				.parameters
@@ -138,8 +139,7 @@ mod tests {
 
 	#[test]
 	fn test_bitcoin_uri_with_amount() {
-		let mut uri_builder =
-			BitcoinURI::new("1A1zP1eP5QGefi2DMPTfTL5SLmv7DivfNa");
+		let mut uri_builder = BitcoinURI::new("1A1zP1eP5QGefi2DMPTfTL5SLmv7DivfNa");
 		uri_builder.with_amount(1.23456789);
 		assert_eq!(
 			uri_builder.build(),
@@ -147,43 +147,44 @@ mod tests {
 		);
 
 		// Test amount formatting - trailing zeros should be removed
-		let mut uri_builder =
-			BitcoinURI::new("1A1zP1eP5QGefi2DMPTfTL5SLmv7DivfNa");
+		let mut uri_builder = BitcoinURI::new("1A1zP1eP5QGefi2DMPTfTL5SLmv7DivfNa");
 		uri_builder.with_amount(1.20000000);
-		assert_eq!(
-			uri_builder.build(),
-			"bitcoin:1A1zP1eP5QGefi2DMPTfTL5SLmv7DivfNa?amount=1.2"
-		);
+		assert_eq!(uri_builder.build(), "bitcoin:1A1zP1eP5QGefi2DMPTfTL5SLmv7DivfNa?amount=1.2");
 	}
 
 	#[test]
 	fn test_bitcoin_uri_with_label() {
-		let mut uri_builder =
-			BitcoinURI::new("1A1zP1eP5QGefi2DMPTfTL5SLmv7DivfNa");
+		let mut uri_builder = BitcoinURI::new("1A1zP1eP5QGefi2DMPTfTL5SLmv7DivfNa");
 		uri_builder.with_label("Satoshi Nakamoto");
-		assert_eq!(uri_builder.build(), "bitcoin:1A1zP1eP5QGefi2DMPTfTL5SLmv7DivfNa?label=Satoshi%20Nakamoto");
+		assert_eq!(
+			uri_builder.build(),
+			"bitcoin:1A1zP1eP5QGefi2DMPTfTL5SLmv7DivfNa?label=Satoshi%20Nakamoto"
+		);
 	}
 
 	#[test]
 	fn test_bitcoin_uri_with_message() {
-		let mut uri_builder =
-			BitcoinURI::new("1A1zP1eP5QGefi2DMPTfTL5SLmv7DivfNa");
+		let mut uri_builder = BitcoinURI::new("1A1zP1eP5QGefi2DMPTfTL5SLmv7DivfNa");
 		uri_builder.with_message("Donation for project xyz");
-		assert_eq!(uri_builder.build(), "bitcoin:1A1zP1eP5QGefi2DMPTfTL5SLmv7DivfNa?message=Donation%20for%20project%20xyz");
+		assert_eq!(
+			uri_builder.build(),
+			"bitcoin:1A1zP1eP5QGefi2DMPTfTL5SLmv7DivfNa?message=Donation%20for%20project%20xyz"
+		);
 	}
 
 	#[test]
 	fn test_bitcoin_uri_with_custom_parameter() {
-		let mut uri_builder =
-			BitcoinURI::new("1A1zP1eP5QGefi2DMPTfTL5SLmv7DivfNa");
+		let mut uri_builder = BitcoinURI::new("1A1zP1eP5QGefi2DMPTfTL5SLmv7DivfNa");
 		uri_builder.with_parameter("req-somethingrequired", "required value");
-		assert_eq!(uri_builder.build(), "bitcoin:1A1zP1eP5QGefi2DMPTfTL5SLmv7DivfNa?req-somethingrequired=required%20value");
+		assert_eq!(
+			uri_builder.build(),
+			"bitcoin:1A1zP1eP5QGefi2DMPTfTL5SLmv7DivfNa?req-somethingrequired=required%20value"
+		);
 	}
 
 	#[test]
 	fn test_bitcoin_uri_with_multiple_parameters() {
-		let mut uri_builder =
-			BitcoinURI::new("1A1zP1eP5QGefi2DMPTfTL5SLmv7DivfNa");
+		let mut uri_builder = BitcoinURI::new("1A1zP1eP5QGefi2DMPTfTL5SLmv7DivfNa");
 		uri_builder
 			.with_amount(1.2)
 			.with_label("Satoshi")

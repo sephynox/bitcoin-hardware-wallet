@@ -8,10 +8,7 @@ use image::DynamicImage;
 ///
 /// # Returns
 /// * `DynamicImage` - The colorized image
-pub fn colorize_image(
-	image: &DynamicImage,
-	color: (u8, u8, u8),
-) -> DynamicImage {
+pub fn colorize_image(image: &DynamicImage, color: (u8, u8, u8)) -> DynamicImage {
 	let mut colored_img = image.to_rgba8();
 
 	// Apply the color to non-transparent pixels

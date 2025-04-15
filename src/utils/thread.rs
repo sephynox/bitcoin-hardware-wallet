@@ -23,18 +23,15 @@ pub struct Builder {
 }
 
 impl Default for Builder {
-    fn default() -> Self {
-        Self::new()
-    }
+	fn default() -> Self {
+		Self::new()
+	}
 }
 
 impl Builder {
 	/// Create a new thread builder with default configuration
 	pub fn new() -> Self {
-		Builder {
-			name: None,
-			stack_size: None,
-		}
+		Builder { name: None, stack_size: None }
 	}
 
 	/// Set the name of the thread
@@ -68,7 +65,9 @@ impl Builder {
 				builder = builder.stack_size(stack_size);
 			}
 
-			builder.spawn(f).map_err(|e| ThreadError::SpawnError(e.to_string()))
+			builder
+				.spawn(f)
+				.map_err(|e| ThreadError::SpawnError(e.to_string()))
 		}
 
 		#[cfg(not(feature = "std"))]
@@ -78,23 +77,22 @@ impl Builder {
 			use esp_idf_sys::{xTaskCreate, TaskHandle_t};
 
 			// Default stack size if not specified
-			let stack_size = self.stack_size.unwrap_or(4096);
+			let stack_size = self
+				.stack_size
+				.unwrap_or(4096);
 
 			// Default name if not specified
-			let name = self.name.unwrap_or_else(|| "task".to_string());
-			let name_cstr = alloc::ffi::CString::new(name).map_err(|_| {
-				ThreadError::SpawnError("Invalid task name".to_string())
-			})?;
+			let name = self
+				.name
+				.unwrap_or_else(|| "task".to_string());
+			let name_cstr =
+				alloc::ffi::CString::new(name).map_err(|_| ThreadError::SpawnError("Invalid task name".to_string()))?;
 
 			// Box the closure and its return value
-			let task_data = Box::new(TaskData {
-				function: Box::new(f),
-				result: None,
-			});
+			let task_data = Box::new(TaskData { function: Box::new(f), result: None });
 
 			// Convert the Box to a raw pointer
-			let task_data_ptr =
-				Box::into_raw(task_data) as *mut core::ffi::c_void;
+			let task_data_ptr = Box::into_raw(task_data) as *mut core::ffi::c_void;
 
 			// Create the task handle
 			let mut task_handle: TaskHandle_t = core::ptr::null_mut();
@@ -112,18 +110,13 @@ impl Builder {
 			};
 
 			if result != 0 {
-				Ok(JoinHandle {
-					task_handle,
-					_phantom: core::marker::PhantomData,
-				})
+				Ok(JoinHandle { task_handle, _phantom: core::marker::PhantomData })
 			} else {
 				// Clean up the boxed data if task creation failed
 				unsafe {
 					let _ = Box::from_raw(task_data_ptr as *mut TaskData<F, T>);
 				}
-				Err(ThreadError::SpawnError(
-					"Failed to create task".to_string(),
-				))
+				Err(ThreadError::SpawnError("Failed to create task".to_string()))
 			}
 		}
 	}
@@ -157,9 +150,7 @@ impl<T> JoinHandle<T> {
 	pub fn join(self) -> Result<T, ThreadError> {
 		// In FreeRTOS, we would need to implement a way to wait for the task to complete
 		// and retrieve its result. This is a simplified implementation.
-		Err(ThreadError::JoinError(
-			"Join not fully implemented for FreeRTOS".to_string(),
-		))
+		Err(ThreadError::JoinError("Join not fully implemented for FreeRTOS".to_string()))
 	}
 }
 
@@ -184,16 +175,12 @@ pub fn sleep(duration: Duration) {
 pub fn current() -> Thread {
 	#[cfg(feature = "std")]
 	{
-		Thread {
-			inner: std_thread::current(),
-		}
+		Thread { inner: std_thread::current() }
 	}
 
 	#[cfg(not(feature = "std"))]
 	{
-		Thread {
-			handle: unsafe { esp_idf_sys::xTaskGetCurrentTaskHandle() },
-		}
+		Thread { handle: unsafe { esp_idf_sys::xTaskGetCurrentTaskHandle() } }
 	}
 }
 
@@ -214,15 +201,15 @@ impl Thread {
 		#[cfg(feature = "std")]
 		{
 			ThreadId {
-				inner: self.inner.id(),
+				inner: self
+					.inner
+					.id(),
 			}
 		}
 
 		#[cfg(not(feature = "std"))]
 		{
-			ThreadId {
-				handle: self.handle,
-			}
+			ThreadId { handle: self.handle }
 		}
 	}
 
@@ -230,7 +217,8 @@ impl Thread {
 	pub fn name(&self) -> Option<&str> {
 		#[cfg(feature = "std")]
 		{
-			self.inner.name()
+			self.inner
+				.name()
 		}
 
 		#[cfg(not(feature = "std"))]

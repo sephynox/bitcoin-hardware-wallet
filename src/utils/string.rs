@@ -23,7 +23,9 @@ pub fn to_c_string(s: &str, buffer: &mut [u8]) -> usize {
 	}
 
 	// Calculate the length to copy, leaving room for null terminator
-	let copy_len = bytes.len().min(max_len - 1);
+	let copy_len = bytes
+		.len()
+		.min(max_len - 1);
 
 	// Copy the string bytes
 	buffer[..copy_len].copy_from_slice(&bytes[..copy_len]);
@@ -101,7 +103,11 @@ mod tests {
 
 		assert_eq!(len, s.len() + 1);
 
-		for (i, &byte) in s.as_bytes().iter().enumerate() {
+		for (i, &byte) in s
+			.as_bytes()
+			.iter()
+			.enumerate()
+		{
 			assert_eq!(buffer[i], byte);
 		}
 
@@ -126,7 +132,10 @@ mod tests {
 
 		assert_eq!(len, 5);
 
-		for (i, &byte) in s.as_bytes()[..4].iter().enumerate() {
+		for (i, &byte) in s.as_bytes()[..4]
+			.iter()
+			.enumerate()
+		{
 			assert_eq!(small_buffer[i], byte);
 		}
 
@@ -140,7 +149,11 @@ mod tests {
 
 		assert_eq!(c_label[label.len()], 0);
 
-		for (i, &byte) in label.as_bytes().iter().enumerate() {
+		for (i, &byte) in label
+			.as_bytes()
+			.iter()
+			.enumerate()
+		{
 			assert_eq!(c_label[i], byte);
 		}
 	}

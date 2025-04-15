@@ -48,8 +48,7 @@ pub enum SetupResult {
 }
 
 /// State for setup process
-#[derive(Debug)]
-#[derive(Default)]
+#[derive(Debug, Default)]
 struct SetupState {
 	// Word selection state
 	word_count: Option<WordCount>,
@@ -76,17 +75,16 @@ impl SetupState {
 	}
 
 	/// Generate a mnemonic based on selected word count
-	fn generate_mnemonic(
-		&mut self,
-		word_count: u16,
-	) -> Result<Vec<String>, String> {
+	fn generate_mnemonic(&mut self, word_count: u16) -> Result<Vec<String>, String> {
 		// Generate mnemonic with selected word count
 		let mnemonic_phrase = mnemonic::generate_mnemonic(word_count);
 		let mnemonic_string = mnemonic_phrase.to_string();
 
 		// Split into words
-		let words: Vec<String> =
-			mnemonic_string.split_whitespace().map(|w| w.to_string()).collect();
+		let words: Vec<String> = mnemonic_string
+			.split_whitespace()
+			.map(|w| w.to_string())
+			.collect();
 
 		// Store both formats
 		self.mnemonic = Some(words.clone());
@@ -106,24 +104,22 @@ impl SetupState {
 
 	/// Get a random unverified word
 	fn get_next_verification_word(&mut self) -> Result<Option<usize>, String> {
-		if let (Some(mnemonic), Some(verification)) =
-			(&self.mnemonic, &self.word_verification)
-		{
+		if let (Some(mnemonic), Some(verification)) = (&self.mnemonic, &self.word_verification) {
 			// Find all unverified word indices
 			let unverified_indices: Vec<usize> = mnemonic
 				.iter()
 				.enumerate()
 				.filter(|(_, word)| {
 					verification
-						.get(*word).is_none_or(|status| status.is_none())
+						.get(*word)
+						.is_none_or(|status| status.is_none())
 				})
 				.map(|(i, _)| i)
 				.collect();
 
 			if !unverified_indices.is_empty() {
 				// Select a random unverified word
-				let rnd_idx = crate::drivers::random::random_u32() as usize
-					% unverified_indices.len();
+				let rnd_idx = crate::drivers::random::random_u32() as usize % unverified_indices.len();
 				let word_idx = unverified_indices[rnd_idx];
 
 				// Store the current word index
@@ -139,10 +135,7 @@ impl SetupState {
 	}
 
 	/// Generate verification options for a word
-	fn generate_verification_options(
-		&mut self,
-		word_idx: usize,
-	) -> Option<(Vec<String>, usize)> {
+	fn generate_verification_options(&mut self, word_idx: usize) -> Option<(Vec<String>, usize)> {
 		if let Some(mnemonic) = &self.mnemonic {
 			if word_idx >= mnemonic.len() {
 				return None;
@@ -166,11 +159,7 @@ impl SetupState {
 			}
 
 			// Take first two incorrect options
-			let mut options = vec![
-				correct_word.clone(),
-				other_words[0].clone(),
-				other_words[1].clone(),
-			];
+			let mut options = vec![correct_word.clone(), other_words[0].clone(), other_words[1].clone()];
 
 			// Shuffle all options
 			for i in (1..options.len()).rev() {
@@ -179,19 +168,17 @@ impl SetupState {
 			}
 
 			// Find correct position
-			let correct_idx =
-				options.iter().position(|w| w == &correct_word).unwrap_or(0);
+			let correct_idx = options
+				.iter()
+				.position(|w| w == &correct_word)
+				.unwrap_or(0);
 
 			// Store current verification state
 			self.current_options = Some(options.clone());
 			self.correct_option_idx = Some(correct_idx);
 
 			// Log the options for verification
-			log::info!(
-				"Setting verification options: {:?}, correct: {}",
-				options,
-				correct_idx
-			);
+			log::info!("Setting verification options: {:?}, correct: {}", options, correct_idx);
 
 			Some((options, correct_idx))
 		} else {
@@ -228,22 +215,19 @@ impl SetupState {
 	}
 }
 
-
 pub struct SetupWizardWindow {
 	state: Arc<Mutex<SetupState>>,
 }
 
 impl Default for SetupWizardWindow {
-    fn default() -> Self {
-        Self::new()
-    }
+	fn default() -> Self {
+		Self::new()
+	}
 }
 
 impl SetupWizardWindow {
 	pub fn new() -> Self {
-		Self {
-			state: Arc::new(Mutex::new(SetupState::default())),
-		}
+		Self { state: Arc::new(Mutex::new(SetupState::default())) }
 	}
 
 	/// Quit the event loop
@@ -264,27 +248,32 @@ impl SetupWizardWindow {
 		ui.on_word_count_selected(move |count| {
 			log::debug!("Generate mnemonic..");
 
-			let ui = ui_weak.upgrade().expect("Failed to upgrade UI");
+			let ui = ui_weak
+				.upgrade()
+				.expect("Failed to upgrade UI");
 
 			// Show loading screen during mnemonic generation
-			ui.invoke_show_loading_screen(
-				"Please wait...".into(),
-				"Generating mnemonic...".into(),
-			);
+			ui.invoke_show_loading_screen("Please wait...".into(), "Generating mnemonic...".into());
 
 			let state_ptr = Arc::clone(&state_ptr);
 			slint::Timer::single_shot(
 				// Small delay to allow UI to update
 				Duration::from_millis(1000),
 				move || {
-					let mut mutex_guard =
-						state_ptr.try_lock().expect("Failed to lock mutex");
+					let mut mutex_guard = state_ptr
+						.try_lock()
+						.expect("Failed to lock mutex");
 					let words = mutex_guard
 						.generate_mnemonic(count as u16)
 						.expect("Failed to generate mnemonic");
 					// Convert words to slint SharedString for UI
-					let shared_words: Vec<SharedString> =
-						words.iter().map(|w| w.clone().into()).collect();
+					let shared_words: Vec<SharedString> = words
+						.iter()
+						.map(|w| {
+							w.clone()
+								.into()
+						})
+						.collect();
 
 					log::debug!("Mnemonic generated: {:?}", shared_words.len());
 
@@ -306,9 +295,12 @@ impl SetupWizardWindow {
 		ui.on_seed_generated(move || {
 			log::info!("Seed generated, moving to verification");
 
-			let ui = ui_weak.upgrade().expect("Failed to upgrade UI");
-			let mut mutex_guard =
-				state_ptr.lock().expect("Failed to lock mutex");
+			let ui = ui_weak
+				.upgrade()
+				.expect("Failed to upgrade UI");
+			let mut mutex_guard = state_ptr
+				.lock()
+				.expect("Failed to lock mutex");
 
 			// Get the next word to verify
 			// Use match statement for cleaner code flow
@@ -319,22 +311,21 @@ impl SetupWizardWindow {
 						.generate_verification_options(word_idx)
 						.expect("Failed to generate verification options");
 					// Convert options to SharedString for UI
-					let option_strings: Vec<SharedString> =
-						options.iter().map(|o| o.clone().into()).collect();
+					let option_strings: Vec<SharedString> = options
+						.iter()
+						.map(|o| {
+							o.clone()
+								.into()
+						})
+						.collect();
 
 					// Initialize verification arrays
-					let (verified, incorrect) =
-						Self::create_verification_arrays(&mutex_guard);
-					let (verified_model, incorrect_model) =
-						Self::bool_arrays_to_slint_models(
-							&verified, &incorrect,
-						);
+					let (verified, incorrect) = Self::create_verification_arrays(&mutex_guard);
+					let (verified_model, incorrect_model) = Self::bool_arrays_to_slint_models(&verified, &incorrect);
 
 					// Set properties directly on SlintSetupWizard
 					ui.set_current_word_index(word_idx as i32);
-					ui.set_verification_options(slint::ModelRc::from(
-						option_strings.as_slice(),
-					));
+					ui.set_verification_options(slint::ModelRc::from(option_strings.as_slice()));
 					ui.set_verified_words(verified_model);
 					ui.set_incorrect_words(incorrect_model);
 				}
@@ -356,9 +347,12 @@ impl SetupWizardWindow {
 		let state_ptr = Arc::clone(&self.state);
 		let ui_weak = ui.as_weak();
 		ui.on_option_selected(move |option_index| {
-			let ui = ui_weak.upgrade().expect("Failed to upgrade UI");
-			let mut mutex_guard =
-				state_ptr.lock().expect("Failed to lock mutex");
+			let ui = ui_weak
+				.upgrade()
+				.expect("Failed to upgrade UI");
+			let mut mutex_guard = state_ptr
+				.lock()
+				.expect("Failed to lock mutex");
 
 			// Extract immutable values first
 			let word_idx = match mutex_guard.current_word_idx {
@@ -389,10 +383,8 @@ impl SetupWizardWindow {
 			verification.insert(current_word.clone(), Some(is_correct));
 
 			// Update UI with verification status
-			let (verified, incorrect) =
-				Self::create_verification_arrays(&mutex_guard);
-			let (verified_model, incorrect_model) =
-				Self::bool_arrays_to_slint_models(&verified, &incorrect);
+			let (verified, incorrect) = Self::create_verification_arrays(&mutex_guard);
+			let (verified_model, incorrect_model) = Self::bool_arrays_to_slint_models(&verified, &incorrect);
 
 			// Update verification status in UI directly
 			ui.set_verified_words(verified_model);
@@ -406,7 +398,8 @@ impl SetupWizardWindow {
 					"Incorrect Selection!".into(),
 					"Tip: You must select the correct word in the correct order. \
 					The word verification is conducted in a random order. Take \
-					note of the word number being verified.".into(),
+					note of the word number being verified."
+						.into(),
 					true,
 				);
 
@@ -427,8 +420,9 @@ impl SetupWizardWindow {
 						// Small delay to allow UI to update
 						Duration::from_millis(1000),
 						move || {
-							let mut mutex_guard =
-								state_ptr.lock().expect("Failed to lock mutex");
+							let mut mutex_guard = state_ptr
+								.lock()
+								.expect("Failed to lock mutex");
 
 							// All words verified, mark as complete
 							mutex_guard.set_verification_complete(true);
@@ -438,8 +432,7 @@ impl SetupWizardWindow {
 								.as_ref()
 								.expect("Mnemonic string not initialized");
 							// Create a wallet from the mnemonic
-							let mut wallet =
-								BitcoinWallet::from(mnemonic_string.as_str());
+							let mut wallet = BitcoinWallet::from(mnemonic_string.as_str());
 							// Get a bitcoin address
 							let _address = wallet
 								.get_new_address()
@@ -458,9 +451,7 @@ impl SetupWizardWindow {
 					);
 				} else {
 					// Get next word to verify
-					if let Ok(Some(next_word_idx)) =
-						mutex_guard.get_next_verification_word()
-					{
+					if let Ok(Some(next_word_idx)) = mutex_guard.get_next_verification_word() {
 						// Generate options for next word
 						let (next_options, _next_correct_idx) = mutex_guard
 							.generate_verification_options(next_word_idx)
@@ -471,7 +462,10 @@ impl SetupWizardWindow {
 						// Convert options to SharedString for UI
 						let option_strings: Vec<SharedString> = next_options
 							.iter()
-							.map(|o| o.clone().into())
+							.map(|o| {
+								o.clone()
+									.into()
+							})
 							.collect();
 
 						// Reset highlight state before moving to next word
@@ -479,9 +473,7 @@ impl SetupWizardWindow {
 						// Update for the next word
 						ui.set_current_word_index(next_word_idx as i32);
 						// Update options
-						ui.set_verification_options(slint::ModelRc::from(
-							option_strings.as_slice(),
-						));
+						ui.set_verification_options(slint::ModelRc::from(option_strings.as_slice()));
 					}
 				}
 			}
@@ -493,9 +485,12 @@ impl SetupWizardWindow {
 		ui.on_pin_created(move |pin| {
 			log::debug!("PIN created successfully: {}", pin);
 
-			let ui = ui_weak.upgrade().expect("Failed to upgrade UI");
-			let mut mutex_guard =
-				state_ptr.lock().expect("Failed to lock mutex");
+			let ui = ui_weak
+				.upgrade()
+				.expect("Failed to upgrade UI");
+			let mut mutex_guard = state_ptr
+				.lock()
+				.expect("Failed to lock mutex");
 
 			// Store the PIN in state
 			mutex_guard.pin = Some(pin.to_string());
@@ -512,9 +507,12 @@ impl SetupWizardWindow {
 		ui.on_cancelled(move || {
 			log::info!("Setup cancelled by user");
 
-			let ui = ui_weak.upgrade().expect("Failed to upgrade UI");
-			let mut mutex_guard =
-				state_ptr.lock().expect("Failed to lock mutex");
+			let ui = ui_weak
+				.upgrade()
+				.expect("Failed to upgrade UI");
+			let mut mutex_guard = state_ptr
+				.lock()
+				.expect("Failed to lock mutex");
 
 			// Reset the state completely
 			mutex_guard.reset();
@@ -531,11 +529,20 @@ impl SetupWizardWindow {
 			log::info!("Setup completed successfully");
 			log::debug!("Encrypting seed with PIN...");
 
-			let mut mutex_guard = state_ptr.lock().expect("Failed to lock");
-			let wallet = mutex_guard.wallet.take().expect("Wallet not set");
-			let pin = mutex_guard.pin.take().expect("PIN not set");
-			let encrypted_seed =
-				wallet.encrypt(pin.as_str()).expect("Failed to encrypt seed");
+			let mut mutex_guard = state_ptr
+				.lock()
+				.expect("Failed to lock");
+			let wallet = mutex_guard
+				.wallet
+				.take()
+				.expect("Wallet not set");
+			let pin = mutex_guard
+				.pin
+				.take()
+				.expect("PIN not set");
+			let encrypted_seed = wallet
+				.encrypt(pin.as_str())
+				.expect("Failed to encrypt seed");
 
 			// Save encrypted seed to state
 			mutex_guard.encrypted_seed = Some(encrypted_seed.clone());
@@ -555,7 +562,9 @@ impl SetupWizardWindow {
 			// Reset and return to word selection screen
 			log::info!("Setup cancelled by user");
 
-			let mut mutex_guard = state_ptr.lock().expect("Failed to lock");
+			let mut mutex_guard = state_ptr
+				.lock()
+				.expect("Failed to lock");
 
 			// Reset the state completely
 			mutex_guard.reset();
@@ -566,10 +575,16 @@ impl SetupWizardWindow {
 		});
 
 		// Show the UI
-		ui.run().expect("Failed to run Setup Wizard UI");
+		ui.run()
+			.expect("Failed to run Setup Wizard UI");
 
-		let mut mutex_guard = self.state.lock().expect("Failed to lock");
-		let encrypted_seed = mutex_guard.encrypted_seed.take();
+		let mut mutex_guard = self
+			.state
+			.lock()
+			.expect("Failed to lock");
+		let encrypted_seed = mutex_guard
+			.encrypted_seed
+			.take();
 
 		if let Some(encrypted_seed) = encrypted_seed {
 			log::info!("Setup complete, returning encrypted seed");
@@ -581,18 +596,17 @@ impl SetupWizardWindow {
 	}
 
 	/// Create verification tracking arrays for UI
-	fn create_verification_arrays(
-		state: &SetupState,
-	) -> (Vec<bool>, Vec<bool>) {
-		if let (Some(mnemonic), Some(verification)) =
-			(&state.mnemonic, &state.word_verification)
-		{
+	fn create_verification_arrays(state: &SetupState) -> (Vec<bool>, Vec<bool>) {
+		if let (Some(mnemonic), Some(verification)) = (&state.mnemonic, &state.word_verification) {
 			// Create arrays for verified and incorrect words
 			let mut verified = vec![false; mnemonic.len()];
 			let mut incorrect = vec![false; mnemonic.len()];
 
 			// Fill arrays based on verification status
-			for (idx, word) in mnemonic.iter().enumerate() {
+			for (idx, word) in mnemonic
+				.iter()
+				.enumerate()
+			{
 				if let Some(Some(status)) = verification.get(word) {
 					if *status {
 						verified[idx] = true;
@@ -614,9 +628,6 @@ impl SetupWizardWindow {
 		incorrect: &[bool],
 	) -> (slint::ModelRc<bool>, slint::ModelRc<bool>) {
 		// Convert directly to ModelRc<bool> without string conversion
-		(
-			slint::ModelRc::from(verified),
-			slint::ModelRc::from(incorrect),
-		)
+		(slint::ModelRc::from(verified), slint::ModelRc::from(incorrect))
 	}
 }

@@ -127,10 +127,7 @@ pub fn check_memory_usage() {
 
 	// Create a small array on the stack to test stack usage
 	let stack_array = [0u8; 128]; // 128 bytes on stack
-	log::debug!(
-		"Stack array address: 0x{:08x}",
-		stack_array.as_ptr() as usize
-	);
+	log::debug!("Stack array address: 0x{:08x}", stack_array.as_ptr() as usize);
 
 	// Try to allocate memory with increasing sizes to find available heap
 	let sizes = [16, 32, 64, 128, 256, 512, 1024];
@@ -174,8 +171,7 @@ pub fn init_slint() {
 	log::debug!("Initializing Slint platform...");
 
 	// Initialize platform
-	slint::platform::set_platform(Box::new(ESP32Backend::new()))
-		.expect("Failed to set Slint platform");
+	slint::platform::set_platform(Box::new(ESP32Backend::new())).expect("Failed to set Slint platform");
 
 	log::debug!("Slint platform initialized successfully");
 }
@@ -211,11 +207,21 @@ extern "C" fn system_setup() {
 	log::info!("Starting Alloy Wallet...");
 
 	// Get drivers
-	let psram = PSRAM_DRIVER.lock().unwrap();
-	let sd_card = SD_CARD.lock().unwrap();
-	let tft = LCD.lock().unwrap();
-	let touch_screen = TOUCH.lock().unwrap();
-	let flash_led = FLASH_LED.lock().unwrap();
+	let psram = PSRAM_DRIVER
+		.lock()
+		.unwrap();
+	let sd_card = SD_CARD
+		.lock()
+		.unwrap();
+	let tft = LCD
+		.lock()
+		.unwrap();
+	let touch_screen = TOUCH
+		.lock()
+		.unwrap();
+	let flash_led = FLASH_LED
+		.lock()
+		.unwrap();
 	// let camera = drivers::camera::Camera::new();
 
 	if constants::RUN_DIAGNOSTICS {
@@ -312,16 +318,11 @@ pub extern "C" fn system_loop() -> i32 {
 							app.init();
 
 							// Start the main app's event loop
-							log::info!(
-								"Starting Slint main app - this will block"
-							);
+							log::info!("Starting Slint main app - this will block");
 							app.run();
 						}
 						Err(e) => {
-							log::error!(
-								"Failed to create MainAppWindow: {:?}",
-								e
-							);
+							log::error!("Failed to create MainAppWindow: {:?}", e);
 							// Report error but allow restart
 							report_status(UiThreadStatus::Error);
 						}
@@ -331,12 +332,9 @@ pub extern "C" fn system_loop() -> i32 {
 					log::info!("Setup not complete, running setup wizard");
 
 					// Create and run the setup wizard
-					let mut setup_wizard =
-						crate::ui::setup_wizard::SetupWizardWindow::new();
+					let mut setup_wizard = crate::ui::setup_wizard::SetupWizardWindow::new();
 					match setup_wizard.run() {
-						crate::ui::setup_wizard::SetupResult::Complete(
-							encrypted_seed,
-						) => {
+						crate::ui::setup_wizard::SetupResult::Complete(encrypted_seed) => {
 							log::debug!("Setup Wizard completed successfully");
 							log::debug!("Saving encrypted seed to file...");
 
@@ -352,10 +350,7 @@ pub extern "C" fn system_loop() -> i32 {
 
 							// Create the .setup_completed file
 							if let Err(e) = set_setup_complete() {
-								log::error!(
-									"Failed to mark setup as complete: {}",
-									e
-								);
+								log::error!("Failed to mark setup as complete: {}", e);
 								// Report error but allow restart
 								report_status(UiThreadStatus::Error);
 							}
