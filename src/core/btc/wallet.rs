@@ -129,22 +129,50 @@ impl BitcoinWallet {
 
 		Ok((external_descriptor, internal_descriptor))
 	}
+
+	/// Helper method to extract a substring from a descriptor based on
+	/// delimiters
+	///
+	/// # Parameters
+	/// * `descriptor` - The descriptor string to extract from
+	/// * `start_delimiter` - The character that marks the start of the
+	///   substring (exclusive)
+	/// * `end_delimiter` - The string that marks the end of the substring
+	///   (exclusive)
+	/// * `error_context` - Context for error messages (e.g., "xpub" or
+	///   "fingerprint")
+	///
+	/// # Returns
+	/// * `WalletResult<String>` - The extracted substring or an error
+	fn extract_from_descriptor(
+		&self,
+		descriptor: &str,
+		start_delimiter: char,
+		end_delimiter: &str,
+	) -> WalletResult<String> {
+		// Find the start index (after the delimiter)
+		let start_idx = descriptor
+			.find(start_delimiter)
+			.ok_or_else(|| {
+				WalletError::DescriptorError {
+					message: format!("Failed to find {} delimiter in descriptor", start_delimiter),
+				}
+			})? + 1; // Move past the delimiter
+
+		// Find the end index
+		let end_idx = descriptor
+			.find(end_delimiter)
+			.ok_or_else(|| {
+				WalletError::DescriptorError { message: format!("Failed to find {} in descriptor", end_delimiter) }
+			})?;
+
+		// Extract and return the substring
+		Ok(descriptor[start_idx..end_idx].to_string())
+	}
 }
 
 /// Implementation of the generic Wallet trait for Bitcoin
 impl Wallet for BitcoinWallet {
-	/// Encrypts the wallet's mnemonic phrase using the provided passphrase.
-	///
-	/// This method uses XOR encryption with a key derived from the passphrase
-	/// using SHA-256. The encrypted data is then hex-encoded for storage.
-	///
-	/// # Parameters
-	/// * `passphrase` - The passphrase to encrypt the mnemonic with (typically
-	///   a PIN)
-	///
-	/// # Returns
-	/// * `WalletResult<String>` - The hex-encoded encrypted mnemonic or an
-	///   error
 	fn encrypt(&self, passphrase: &str) -> WalletResult<String> {
 		// Encrypt the mnemonic phrase using XOR with the passphrase-derived key
 		let encrypted_data = Self::xor_with_key(
@@ -158,20 +186,6 @@ impl Wallet for BitcoinWallet {
 		Ok(encrypted_hex)
 	}
 
-	/// Creates a wallet from an encrypted seed and passphrase
-	///
-	/// This method decrypts the encrypted seed using the provided passphrase,
-	/// validates the resulting mnemonic, and creates a new wallet instance.
-	/// It's typically used for wallet restoration or PIN verification.
-	///
-	/// # Parameters
-	/// * `encrypted_seed` - The hex-encoded encrypted mnemonic
-	/// * `passphrase` - The passphrase to decrypt the mnemonic (typically a
-	///   PIN)
-	///
-	/// # Returns
-	/// * `WalletResult<Self>` - A new wallet instance or an error (e.g.,
-	///   incorrect PIN)
 	fn from_encrypted_seed(encrypted_seed: &str, passphrase: &str) -> WalletResult<Self> {
 		// This function validates the PIN and creates a wallet if successful
 		log::debug!("Validating PIN and creating wallet");
@@ -179,7 +193,9 @@ impl Wallet for BitcoinWallet {
 		// Decode the hex-encoded encrypted seed
 		let encrypted_data = match hex::decode(encrypted_seed) {
 			Ok(data) => data,
-			Err(_) => return Err(WalletError::DecryptionError("Failed to decode encrypted seed".to_string())),
+			Err(_) => {
+				return Err(WalletError::DecryptionError { message: "Failed to decode encrypted seed".to_string() })
+			}
 		};
 
 		// Decrypt the seed using XOR with the passphrase-derived key
@@ -188,14 +204,16 @@ impl Wallet for BitcoinWallet {
 		// Convert the decrypted data to a string (mnemonic)
 		let mnemonic_phrase = match String::from_utf8(decrypted_data) {
 			Ok(phrase) => phrase,
-			Err(_) => return Err(WalletError::DecryptionError("Decrypted data is not valid UTF-8".to_string())),
+			Err(_) => {
+				return Err(WalletError::DecryptionError { message: "Decrypted data is not valid UTF-8".to_string() })
+			}
 		};
 
 		// Validate the mnemonic without creating a wallet
 		if Mnemonic::parse(&mnemonic_phrase).is_err() {
-			return Err(WalletError::DecryptionError(
-				"Invalid mnemonic phrase - incorrect PIN".to_string(),
-			));
+			return Err(WalletError::DecryptionError {
+				message: "Invalid mnemonic phrase - incorrect PIN".to_string(),
+			});
 		}
 
 		// Now create a real wallet from the mnemonic
@@ -205,14 +223,14 @@ impl Wallet for BitcoinWallet {
 		let mnemonic = match Mnemonic::parse(&mnemonic_phrase) {
 			Ok(m) => m,
 			Err(e) => {
-				return Err(WalletError::DecryptionError(format!("Failed to parse mnemonic: {}", e)));
+				return Err(WalletError::DecryptionError { message: format!("Failed to parse mnemonic: {}", e) });
 			}
 		};
 
 		// Create descriptors
 		let (external_descriptor, internal_descriptor) = match Self::create_descriptors(&mnemonic, network) {
 			Ok(descriptors) => descriptors,
-			Err(e) => return Err(WalletError::DescriptorError(e)),
+			Err(e) => return Err(WalletError::DescriptorError { message: e }),
 		};
 
 		// Create the wallet
@@ -222,7 +240,7 @@ impl Wallet for BitcoinWallet {
 		{
 			Ok(w) => w,
 			Err(e) => {
-				return Err(WalletError::CreationError(format!("Failed to create wallet: {}", e)));
+				return Err(WalletError::CreationError { message: format!("Failed to create wallet: {}", e) });
 			}
 		};
 
@@ -233,6 +251,28 @@ impl Wallet for BitcoinWallet {
 			external_descriptor: Some(external_descriptor),
 			internal_descriptor: Some(internal_descriptor),
 		})
+	}
+
+	fn get_xpub(&self) -> WalletResult<String> {
+		// Get the descriptor
+		let descriptor = self
+			.external_descriptor
+			.as_ref()
+			.ok_or_else(|| WalletError::DescriptorError { message: "No external descriptor available".to_string() })?;
+
+		// Extract the xpub (between ']' and '/0/*')
+		self.extract_from_descriptor(descriptor, ']', "/0/*")
+	}
+
+	fn get_fingerprint(&self) -> WalletResult<String> {
+		// Get the descriptor
+		let descriptor = self
+			.external_descriptor
+			.as_ref()
+			.ok_or_else(|| WalletError::DescriptorError { message: "No external descriptor available".to_string() })?;
+
+		// Extract the fingerprint (between '[' and '/')
+		self.extract_from_descriptor(descriptor, '[', "/")
 	}
 
 	fn get_external_descriptor(&self) -> Option<String> {

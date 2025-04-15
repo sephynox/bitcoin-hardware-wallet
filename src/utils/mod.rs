@@ -1,6 +1,6 @@
 pub mod buffer;
 pub mod colors;
-pub mod error;
+pub mod errors;
 pub mod helpers;
 pub mod image;
 pub mod mutex;

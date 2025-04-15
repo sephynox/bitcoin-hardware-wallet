@@ -2,22 +2,11 @@ use image::{imageops, DynamicImage, Rgba, RgbaImage};
 use qrcodegen::{QrCode, QrCodeEcc};
 use resvg::usvg::Tree;
 
+use crate::utils::errors::QrCodeError;
 use crate::utils::image::colorize_image;
 
-use crate::define_error_enum;
-use crate::define_result_type;
-
-define_error_enum! {
-	/// Error type for QR code operations
-	pub enum QrCodeError {
-		/// Error during QR code generation
-		GenerationError(String) => "QR code generation",
-		/// Error during image processing
-		ImageError(String) => "QR code image",
-	}
-}
-
-define_result_type!(QrCodeResult, QrCodeError);
+/// Result type that uses the QrCodeError type
+pub type QrCodeResult<T = ()> = Result<T, QrCodeError>;
 
 /// Generate a raw QR code buffer from input data
 ///
@@ -30,8 +19,8 @@ define_result_type!(QrCodeResult, QrCodeError);
 ///   failed
 pub fn generate_qr_code(data: &str, size: usize) -> QrCodeResult<Vec<u8>> {
 	// Create a QR code with medium error correction
-	let qr_code =
-		QrCode::encode_text(data, QrCodeEcc::High).map_err(|e| QrCodeError::GenerationError(e.to_string()))?;
+	let qr_code = QrCode::encode_text(data, QrCodeEcc::High)
+		.map_err(|e| QrCodeError::GenerationError { message: e.to_string() })?;
 
 	// Get the QR code dimensions
 	let module_count = qr_code.size() as usize;
@@ -112,7 +101,7 @@ pub fn generate_bitcoin_logo_qr_code(address: &str, size: Option<usize>) -> QrCo
 
 	// Load and render the logo
 	let svg_tree = Tree::from_data(btc_logo_data, &resvg::usvg::Options::default())
-		.map_err(|e| QrCodeError::ImageError(format!("Failed to parse SVG: {}", e)))?;
+		.map_err(|e| QrCodeError::ImageError { message: format!("Failed to parse SVG: {}", e) })?;
 
 	// Calculate scaling to fit logo_size while preserving aspect ratio
 	let svg_size = svg_tree.size();
@@ -137,7 +126,7 @@ pub fn generate_bitcoin_logo_qr_code(address: &str, size: Option<usize>) -> QrCo
 
 	// Render SVG to a pixmap with correct dimensions
 	let mut pixmap = resvg::tiny_skia::Pixmap::new(logo_width, logo_height)
-		.ok_or_else(|| QrCodeError::ImageError("Failed to create pixmap for SVG rendering".to_string()))?;
+		.ok_or_else(|| QrCodeError::ImageError { message: "Failed to create pixmap for SVG rendering".to_string() })?;
 
 	let transform = resvg::tiny_skia::Transform::from_scale(scale_x, scale_y);
 
@@ -147,7 +136,7 @@ pub fn generate_bitcoin_logo_qr_code(address: &str, size: Option<usize>) -> QrCo
 	// Convert pixmap to image
 	let logo_buffer = pixmap.take();
 	let logo_img = RgbaImage::from_raw(logo_width, logo_height, logo_buffer)
-		.ok_or_else(|| QrCodeError::ImageError("Failed to convert SVG pixmap to image".to_string()))?;
+		.ok_or_else(|| QrCodeError::ImageError { message: "Failed to convert SVG pixmap to image".to_string() })?;
 	let logo_img = DynamicImage::ImageRgba8(logo_img);
 
 	// Colorize the logo with Bitcoin orange (#f7931a)
@@ -187,20 +176,22 @@ pub fn watermark_qr_code(
 ) -> QrCodeResult<Vec<u8>> {
 	// Validate buffer size
 	if qr_buffer.len() != qr_size * qr_size * 4 {
-		return Err(QrCodeError::ImageError(format!(
-			"Invalid QR buffer size: expected {}, got {}",
-			qr_size * qr_size * 4,
-			qr_buffer.len()
-		)));
+		return Err(QrCodeError::ImageError {
+			message: format!(
+				"Invalid QR buffer size: expected {}, got {}",
+				qr_size * qr_size * 4,
+				qr_buffer.len()
+			),
+		});
 	}
 
 	// Convert QR code buffer to image
 	let mut qr_img = RgbaImage::from_raw(qr_size as u32, qr_size as u32, qr_buffer.to_vec())
-		.ok_or_else(|| QrCodeError::ImageError("Failed to create QR code image from buffer".to_string()))?;
+		.ok_or_else(|| QrCodeError::ImageError { message: "Failed to create QR code image from buffer".to_string() })?;
 
 	// Load the logo from the buffer with the provided dimensions
 	let logo_img = RgbaImage::from_raw(logo_width, logo_height, logo_buffer.to_vec())
-		.ok_or_else(|| QrCodeError::ImageError("Failed to create logo image from buffer".to_string()))?;
+		.ok_or_else(|| QrCodeError::ImageError { message: "Failed to create logo image from buffer".to_string() })?;
 	let logo_img = DynamicImage::ImageRgba8(logo_img);
 
 	// Calculate logo position (center)

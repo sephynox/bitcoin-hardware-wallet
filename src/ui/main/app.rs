@@ -12,7 +12,7 @@ use crate::ui::main::settings::SettingsManager;
 use crate::ui::utils::slint_buffer_to_image;
 use crate::ui::{AppState, SlintMainApp};
 use crate::utils::mutex::Mutex;
-use crate::utils::qr::{generate_bitcoin_logo_qr_code, QrCodeError};
+use crate::utils::qr::generate_bitcoin_logo_qr_code;
 
 /// Main application window manager
 pub struct MainAppWindow {
@@ -24,7 +24,7 @@ pub struct MainAppWindow {
 
 impl MainAppWindow {
 	/// Generate a QR code image from a Bitcoin address using BIP-21 format
-	fn generate_qr_code(address: &str) -> Result<Image, QrCodeError> {
+	fn generate_qr_code(address: &str) -> Result<Image, Box<dyn std::error::Error>> {
 		let size: usize = 350;
 		// Generate the QR code buffer using BIP-21 format
 		let buffer = generate_bitcoin_logo_qr_code(address, Some(size))?;

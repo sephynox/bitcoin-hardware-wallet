@@ -1,0 +1,54 @@
+use snafu::prelude::*;
+
+use crate::utils::errors::QrCodeError;
+
+/// Error type for wallet operations
+#[derive(Debug, Snafu)]
+#[snafu(visibility(pub))]
+pub enum WalletError {
+	/// Invalid address format
+	#[snafu(display("Invalid address: {message}"))]
+	InvalidAddress { message: String },
+
+	/// Invalid amount
+	#[snafu(display("Invalid amount: {message}"))]
+	InvalidAmount { message: String },
+
+	/// Invalid parameter
+	#[snafu(display("Invalid parameter: {message}"))]
+	InvalidParameter { message: String },
+
+	/// Error during wallet creation
+	#[snafu(display("Wallet creation error: {message}"))]
+	CreationError { message: String },
+
+	/// Error during descriptor creation
+	#[snafu(display("Descriptor creation error: {message}"))]
+	DescriptorError { message: String },
+
+	/// Error during wallet encryption
+	#[snafu(display("Wallet encryption error: {message}"))]
+	EncryptionError { message: String },
+
+	/// Error during wallet decryption
+	#[snafu(display("Wallet decryption error: {message}"))]
+	DecryptionError { message: String },
+
+	/// Error during wallet address generation
+	#[snafu(display("Address generation error: {message}"))]
+	AddressGenerationError { message: String },
+
+	/// QR code generation error
+	#[snafu(display("QR code generation error: {message}"))]
+	QrCodeError { message: String },
+}
+
+/// Result type that uses the WalletError type
+pub type WalletResult<T = ()> = Result<T, WalletError>;
+
+/// Convert QrCodeError to WalletError
+impl From<QrCodeError> for WalletError {
+	fn from(error: QrCodeError) -> Self {
+		WalletError::QrCodeError { message: error.to_string() }
+	}
+}
