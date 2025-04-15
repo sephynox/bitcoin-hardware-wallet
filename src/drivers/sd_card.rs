@@ -181,13 +181,8 @@ impl SDCard {
 			return Ok(Vec::new());
 		}
 
-		// Allocate a buffer for the file contents
-		let mut buffer = Vec::with_capacity(file_size);
-		unsafe {
-			buffer.set_len(file_size);
-		}
-
 		// Read the file contents
+		let mut buffer = vec![0u8; file_size];
 		if !Self::read_bytes(&mut buffer) {
 			Self::close_file();
 			return Err(format!("Failed to read file: {}", filename));
@@ -244,24 +239,28 @@ impl SDCard {
 			)
 		};
 
-		if result > 0 {
-			// Parse the file list
-			let file_list = unsafe { core::str::from_utf8_unchecked(&file_buffer[0..result as usize]) };
+		match result.cmp(&0) {
+			core::cmp::Ordering::Greater => {
+				// Parse the file list
+				let file_list = unsafe { core::str::from_utf8_unchecked(&file_buffer[0..result as usize]) };
 
-			// Split the file list by newlines
-			let files: Vec<String> = file_list
-				.split('\n')
-				.filter(|s| !s.is_empty())
-				.map(|s| s.to_string())
-				.collect();
+				// Split the file list by newlines
+				let files: Vec<String> = file_list
+					.split('\n')
+					.filter(|s| !s.is_empty())
+					.map(|s| s.to_string())
+					.collect();
 
-			Ok(files)
-		} else if result == 0 {
-			// Empty directory
-			Ok(Vec::new())
-		} else {
-			// Error
-			Err(format!("Failed to list files in directory: {}", dirname))
+				Ok(files)
+			}
+			core::cmp::Ordering::Equal => {
+				// Empty directory
+				Ok(Vec::new())
+			}
+			core::cmp::Ordering::Less => {
+				// Error
+				Err(format!("Failed to list files in directory: {}", dirname))
+			}
 		}
 	}
 

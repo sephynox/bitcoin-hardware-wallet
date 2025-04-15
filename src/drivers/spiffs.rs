@@ -146,10 +146,8 @@ impl SPIFFS {
 			return Ok(Vec::new());
 		}
 
-		// Allocate a buffer for the file contents
-		let mut data = Vec::with_capacity(file_size);
-		unsafe { data.set_len(file_size) };
-
+		// Create a zeroed buffer to avoid uninitialized memory
+		let mut data = vec![0u8; file_size];
 		// Read the file contents
 		let result = unsafe { spiffs_storage_read_bytes(data.as_mut_ptr(), file_size) };
 
