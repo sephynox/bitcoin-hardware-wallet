@@ -39,7 +39,8 @@ macro_rules! define_error_enum {
 
 /// Macro for creating error conversion implementations
 ///
-/// This macro creates From implementations to convert between different error types.
+/// This macro creates From implementations to convert between different error
+/// types.
 ///
 /// # Examples
 ///

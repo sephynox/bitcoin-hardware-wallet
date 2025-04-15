@@ -5,7 +5,8 @@ use crate::core::PaymentURI;
 /// BitcoinURI struct for creating BIP-21 compliant Bitcoin payment URIs
 ///
 /// BIP-21 defines a URI scheme for making Bitcoin payments.
-/// Format: bitcoin:<address>[?amount=<amount>][&label=<label>][&message=<message>][&<key>=<value>]
+/// Format: bitcoin:<address>[?amount=<amount>][&label=<label>][&
+/// message=<message>][&<key>=<value>]
 ///
 /// See: https://github.com/bitcoin/bips/blob/master/bip-0021.mediawiki
 #[derive(Debug, Clone)]
@@ -13,7 +14,8 @@ pub struct BitcoinURI {
 	/// The Bitcoin address
 	address: String,
 	/// Optional parameters (amount, label, message, etc.)
-	/// Using BTreeMap to maintain parameters in sorted order for consistent output
+	/// Using BTreeMap to maintain parameters in sorted order for consistent
+	/// output
 	parameters: BTreeMap<String, String>,
 }
 

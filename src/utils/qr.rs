@@ -26,7 +26,8 @@ define_result_type!(QrCodeResult, QrCodeError);
 /// * `size` - The size of the QR code image in pixels
 ///
 /// # Returns
-/// * `QrCodeResult<Vec<u8>>` - The QR code buffer, or an error if generation failed
+/// * `QrCodeResult<Vec<u8>>` - The QR code buffer, or an error if generation
+///   failed
 pub fn generate_qr_code(data: &str, size: usize) -> QrCodeResult<Vec<u8>> {
 	// Create a QR code with medium error correction
 	let qr_code =
@@ -76,10 +77,12 @@ pub fn generate_qr_code(data: &str, size: usize) -> QrCodeResult<Vec<u8>> {
 /// * `size` - Optional size of the QR code image in pixels (default: 350)
 ///
 /// # Returns
-/// * `QrCodeResult<Vec<u8>>` - The QR code buffer, or an error if generation failed
+/// * `QrCodeResult<Vec<u8>>` - The QR code buffer, or an error if generation
+///   failed
 pub fn generate_bip21_qr_code(address: &str, size: Option<usize>) -> QrCodeResult<Vec<u8>> {
 	// Format the address according to BIP-21
-	// Format: bitcoin:<address>[?amount=<amount>][&label=<label>][&message=<message>]
+	// Format: bitcoin:<address>[?amount=<amount>][&label=<label>][&
+	// message=<message>]
 	let bip21_uri = format!("bitcoin:{}", address);
 	// Use default size if not specified
 	let size = size.unwrap_or(350);
@@ -95,7 +98,8 @@ pub fn generate_bip21_qr_code(address: &str, size: Option<usize>) -> QrCodeResul
 /// * `size` - Optional size of the QR code in pixels (default: 350)
 ///
 /// # Returns
-/// * `QrCodeResult<Vec<u8>>` - The QR code buffer with logo, or an error if generation failed
+/// * `QrCodeResult<Vec<u8>>` - The QR code buffer with logo, or an error if
+///   generation failed
 pub fn generate_bitcoin_logo_qr_code(address: &str, size: Option<usize>) -> QrCodeResult<Vec<u8>> {
 	// Use default size if not specified
 	let size = size.unwrap_or(350);
@@ -172,7 +176,8 @@ pub fn generate_bitcoin_logo_qr_code(address: &str, size: Option<usize>) -> QrCo
 /// * `logo_height` - The height of the logo in pixels
 ///
 /// # Returns
-/// * `QrCodeResult<Vec<u8>>` - The watermarked QR code buffer, or an error if watermarking failed
+/// * `QrCodeResult<Vec<u8>>` - The watermarked QR code buffer, or an error if
+///   watermarking failed
 pub fn watermark_qr_code(
 	qr_buffer: &[u8],
 	qr_size: usize,

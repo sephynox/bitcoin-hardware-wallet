@@ -148,8 +148,8 @@ where
 impl<T> JoinHandle<T> {
 	/// Wait for the thread to finish and return its result
 	pub fn join(self) -> Result<T, ThreadError> {
-		// In FreeRTOS, we would need to implement a way to wait for the task to complete
-		// and retrieve its result. This is a simplified implementation.
+		// In FreeRTOS, we would need to implement a way to wait for the task to
+		// complete and retrieve its result. This is a simplified implementation.
 		Err(ThreadError::JoinError("Join not fully implemented for FreeRTOS".to_string()))
 	}
 }

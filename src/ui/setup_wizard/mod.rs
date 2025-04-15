@@ -1,7 +1,6 @@
 //! Setup Wizard Module
 //!
 //! This module provides a setup wizard for the Bitcoin Hardware Wallet.
-//!
 pub mod utils;
 
 mod constants;

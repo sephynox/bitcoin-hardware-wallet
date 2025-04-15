@@ -1,5 +1,5 @@
-// Conditional Mutex implementation that uses std::sync::Mutex when the std feature is enabled
-// and spin::Mutex when it's not.
+// Conditional Mutex implementation that uses std::sync::Mutex when the std
+// feature is enabled and spin::Mutex when it's not.
 
 #[cfg(feature = "std")]
 pub use std::sync::Mutex;

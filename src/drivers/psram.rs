@@ -339,8 +339,10 @@ impl PsramUtils {
 	}
 }
 
-// Safety: Send is safe because we manage the raw pointer ourselves and ensure exclusive access
+// Safety: Send is safe because we manage the raw pointer ourselves and ensure
+// exclusive access
 unsafe impl<T> Send for PsramBuffer<T> {}
 
-// Safety: Sync is safe because we ensure exclusive access to the buffer through &mut self in as_slice_mut
+// Safety: Sync is safe because we ensure exclusive access to the buffer through
+// &mut self in as_slice_mut
 unsafe impl<T> Sync for PsramBuffer<T> {}

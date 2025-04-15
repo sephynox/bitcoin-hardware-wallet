@@ -9,17 +9,35 @@ use sha2::{Digest, Sha256};
 use super::constants::NETWORK;
 use crate::core::{Wallet, WalletError, WalletResult};
 
+/// Bitcoin wallet implementation using BDK (Bitcoin Development Kit)
+///
+/// This struct provides a high-level interface for Bitcoin wallet operations,
+/// including address generation, balance checking, and secure storage.
+/// It uses BIP84 derivation paths for SegWit addresses (P2WPKH).
 #[derive(Debug)]
 pub struct BitcoinWallet {
+	/// The underlying BDK wallet instance
 	wallet: BdkWallet,
+	/// The Bitcoin network (Mainnet, Testnet, etc.)
 	network: Network,
+	/// The wallet's mnemonic phrase (BIP39)
 	mnemonic: String,
+	/// Descriptor for external addresses (receiving addresses)
 	external_descriptor: Option<String>,
+	/// Descriptor for internal addresses (change addresses)
 	internal_descriptor: Option<String>,
 }
 
 impl BitcoinWallet {
-	/// Get a new receiving address
+	/// Generates a new Bitcoin receiving address from the wallet.
+	///
+	/// This method derives a new unused address from the external keychain
+	/// (for receiving funds). Each call will return a different address
+	/// following the BIP84 derivation path.
+	///
+	/// # Returns
+	/// * `Result<Address, String>` - The new Bitcoin address or an error
+	///   message
 	pub fn get_new_address(&mut self) -> Result<Address, String> {
 		let address_info = self
 			.wallet
@@ -27,34 +45,54 @@ impl BitcoinWallet {
 		Ok(address_info.address)
 	}
 
-	/// Get the current balance
-	pub fn get_balance(&self) -> u64 {
-		self.wallet
-			.balance()
-			.confirmed
-			.to_sat()
-	}
-
-	/// Get the wallet's network
+	/// Gets the Bitcoin network this wallet is configured for
+	///
+	/// # Returns
+	/// * `Network` - The Bitcoin network (e.g., Mainnet, Testnet, Regtest)
 	pub fn get_network(&self) -> Network {
 		self.network
 	}
 
-	// Simple XOR encryption/decryption with a key derived from the passphrase
+	/// Performs simple XOR encryption/decryption with a key derived from
+	/// the passphrase.
+	///
+	/// This method uses SHA-256 to derive a key from the passphrase, then
+	/// XORs each byte of the input data with the corresponding byte of the
+	/// key (cycling through the key). The same function can be used for both
+	/// encryption and decryption due to XOR properties.
+	///
+	/// # Parameters
+	/// * `data` - The data to encrypt or decrypt
+	/// * `passphrase` - The passphrase to derive the encryption key from
+	///
+	/// # Returns
+	/// * `Vec<u8>` - The encrypted or decrypted data
 	fn xor_with_key(data: &[u8], passphrase: &str) -> Vec<u8> {
 		// Derive a key from the passphrase using SHA-256
 		let mut hasher = Sha256::new();
 		hasher.update(passphrase.as_bytes());
 		let key = hasher.finalize();
 
-		// XOR each byte of data with the corresponding byte of the key (cycling through the key)
+		// XOR each byte of data with the corresponding byte of the key (cycling through
+		// the key)
 		data.iter()
 			.enumerate()
 			.map(|(i, &byte)| byte ^ key[i % key.len()])
 			.collect()
 	}
 
-	/// Create descriptors for wallet
+	/// Creates output descriptors for the wallet from a mnemonic.
+	///
+	/// This method generates the external (receiving) and internal (change)
+	/// descriptors using BIP84 derivation paths for SegWit addresses (P2WPKH).
+	///
+	/// # Parameters
+	/// * `mnemonic` - The BIP39 mnemonic to derive keys from
+	/// * `network` - The Bitcoin network to use (Mainnet, Testnet, etc.)
+	///
+	/// # Returns
+	/// * `Result<(String, String), String>` - A tuple of (external_descriptor,
+	///   internal_descriptor) or an error
 	fn create_descriptors(mnemonic: &Mnemonic, network: Network) -> Result<(String, String), String> {
 		// Generate the extended key from the mnemonic
 		log::debug!("Generating extended key from mnemonic");
@@ -93,7 +131,20 @@ impl BitcoinWallet {
 	}
 }
 
+/// Implementation of the generic Wallet trait for Bitcoin
 impl Wallet for BitcoinWallet {
+	/// Encrypts the wallet's mnemonic phrase using the provided passphrase.
+	///
+	/// This method uses XOR encryption with a key derived from the passphrase
+	/// using SHA-256. The encrypted data is then hex-encoded for storage.
+	///
+	/// # Parameters
+	/// * `passphrase` - The passphrase to encrypt the mnemonic with (typically
+	///   a PIN)
+	///
+	/// # Returns
+	/// * `WalletResult<String>` - The hex-encoded encrypted mnemonic or an
+	///   error
 	fn encrypt(&self, passphrase: &str) -> WalletResult<String> {
 		// Encrypt the mnemonic phrase using XOR with the passphrase-derived key
 		let encrypted_data = Self::xor_with_key(
@@ -107,7 +158,20 @@ impl Wallet for BitcoinWallet {
 		Ok(encrypted_hex)
 	}
 
-	/// Create a wallet from an encrypted seed and passphrase
+	/// Creates a wallet from an encrypted seed and passphrase
+	///
+	/// This method decrypts the encrypted seed using the provided passphrase,
+	/// validates the resulting mnemonic, and creates a new wallet instance.
+	/// It's typically used for wallet restoration or PIN verification.
+	///
+	/// # Parameters
+	/// * `encrypted_seed` - The hex-encoded encrypted mnemonic
+	/// * `passphrase` - The passphrase to decrypt the mnemonic (typically a
+	///   PIN)
+	///
+	/// # Returns
+	/// * `WalletResult<Self>` - A new wallet instance or an error (e.g.,
+	///   incorrect PIN)
 	fn from_encrypted_seed(encrypted_seed: &str, passphrase: &str) -> WalletResult<Self> {
 		// This function validates the PIN and creates a wallet if successful
 		log::debug!("Validating PIN and creating wallet");

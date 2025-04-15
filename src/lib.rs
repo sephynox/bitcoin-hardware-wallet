@@ -40,8 +40,9 @@ extern "C" {
 	fn esp_twdt_reset();
 }
 
-// We're not using this as a global allocator because it conflicts with esp_alloc
-// Instead, we're configuring ESP-IDF to use PSRAM for its heap in init_heap()
+// We're not using this as a global allocator because it conflicts with
+// esp_alloc Instead, we're configuring ESP-IDF to use PSRAM for its heap in
+// init_heap()
 
 // Define a global LCD instance using lazy_static
 lazy_static! {

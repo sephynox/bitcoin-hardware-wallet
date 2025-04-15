@@ -33,7 +33,8 @@ impl Camera {
 
 	/// Tests the camera by streaming to the LCD for a specified duration
 	///
-	/// This function streams the camera feed to the LCD display for testing purposes.
+	/// This function streams the camera feed to the LCD display for testing
+	/// purposes.
 	pub fn test_camera(&self) {
 		log::debug!("Testing camera...");
 

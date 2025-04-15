@@ -183,7 +183,8 @@ impl TFT {
 			lcd_set_text_color(BTC_ORANGE as u32);
 			lcd_set_text_size(3); // Slightly larger text
 
-			// Calculate center position for text (assuming "Alloy Wallet" is about 12 chars)
+			// Calculate center position for text (assuming "Alloy Wallet" is about 12
+			// chars)
 			let text_width = 12 * 18; // Approximate width based on character count and size
 			let text_x = (screen_x as u32 - text_width) / 2;
 			let text_y = logo_y as u32 + logo_height as u32 + 40; // Position below logo with some spacing
@@ -195,7 +196,8 @@ impl TFT {
 			lcd_set_text_color(WHITE as u32);
 			lcd_set_text_size(2);
 
-			// Calculate center position for text (assuming "Hello, world!" is about 13 chars)
+			// Calculate center position for text (assuming "Hello, world!" is about 13
+			// chars)
 			let text_width = 13 * 12; // Approximate width based on character count and size
 			let x_pos = ((screen_x - text_width) / 2) as u32;
 			let y_pos = (screen_y - 50) as u32; // Position near bottom of screen

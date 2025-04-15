@@ -1,6 +1,7 @@
 //! Random number generation module
 //!
-//! This module provides a safe Rust interface to the ESP32's hardware random number generator.
+//! This module provides a safe Rust interface to the ESP32's hardware random
+//! number generator.
 #![allow(dead_code)]
 
 use crate::delay_ms;
@@ -44,9 +45,9 @@ pub fn fill_random(buffer: &mut [u8]) {
 
 /// Get a random u32 using ESP32's hardware RNG with increased entropy
 ///
-/// This function collects multiple samples from the hardware RNG and combines them
-/// using XOR operations to increase entropy. It uses a constant-time approach by
-/// always iterating 10 times with a small delay between iterations.
+/// This function collects multiple samples from the hardware RNG and combines
+/// them using XOR operations to increase entropy. It uses a constant-time
+/// approach by always iterating 10 times with a small delay between iterations.
 pub fn random_u32() -> u32 {
 	// Start with an initial random value
 	let mut result = unsafe { esp_random() };

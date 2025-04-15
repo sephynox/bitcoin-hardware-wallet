@@ -93,8 +93,8 @@ impl TouchScreen {
 		Some((second_x, second_y))
 	}
 
-	/// Checks if the touch screen is touched and updates the provided coordinates
-	/// This version is used by the Slint platform integration
+	/// Checks if the touch screen is touched and updates the provided
+	/// coordinates This version is used by the Slint platform integration
 	pub fn touched(&self, x: &mut i32, y: &mut i32) -> bool {
 		if let Some((touch_x, touch_y)) = self.get_touch() {
 			*x = touch_x;
