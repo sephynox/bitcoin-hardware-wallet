@@ -43,6 +43,12 @@ pub struct ESP32Backend {
 	start_time_ms: u64,
 }
 
+impl Default for ESP32Backend {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl ESP32Backend {
 	pub fn new() -> Self {
 		// Get the LCD dimensions

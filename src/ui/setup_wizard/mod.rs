@@ -5,10 +5,9 @@
 pub mod utils;
 
 mod constants;
-//mod pin_creation;
-mod setup_wizard;
+mod wizard;
 
 // Re-export the main screen and types
 pub use constants::*;
-pub use setup_wizard::SetupResult;
-pub use setup_wizard::SetupWizardWindow;
+pub use wizard::SetupResult;
+pub use wizard::SetupWizardWindow;

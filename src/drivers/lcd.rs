@@ -43,6 +43,12 @@ static TFT_SETUP: AtomicBool = AtomicBool::new(false);
 #[derive(Clone)]
 pub struct TFT;
 
+impl Default for TFT {
+	fn default() -> Self {
+		Self::new()
+	}
+}
+
 impl TFT {
 	/// Creates a new TFT instance and initializes the display
 	pub fn new() -> Self {
@@ -134,19 +140,19 @@ impl TFT {
 				(block_width / 2 - 10).try_into().unwrap(),
 				(block_height - 10).try_into().unwrap(),
 			);
-			lcd_print_text(b"RED\0".as_ptr());
+			lcd_print_text(c"RED".as_ptr());
 
 			lcd_set_cursor(
 				(block_width + block_width / 2 - 20).try_into().unwrap(),
 				(block_height - 10).try_into().unwrap(),
 			);
-			lcd_print_text(b"GREEN\0".as_ptr());
+			lcd_print_text(c"GREEN".as_ptr());
 
 			lcd_set_cursor(
 				(2 * block_width + block_width / 2 - 15).try_into().unwrap(),
 				(block_height - 10).try_into().unwrap(),
 			);
-			lcd_print_text(b"BLUE\0".as_ptr());
+			lcd_print_text(c"BLUE".as_ptr());
 
 			// Wait for a moment
 			delay_ms(5000);
@@ -183,7 +189,7 @@ impl TFT {
 			let text_y = logo_y as u32 + logo_height as u32 + 40; // Position below logo with some spacing
 
 			lcd_set_cursor(text_x, text_y);
-			lcd_print_text(b"Alloy Wallet\0".as_ptr());
+			lcd_print_text(c"Alloy Wallet".as_ptr());
 
 			// Center the text at the bottom of the screen
 			lcd_set_text_color(WHITE as u32);
@@ -195,7 +201,7 @@ impl TFT {
 			let y_pos = (screen_y - 50) as u32; // Position near bottom of screen
 
 			lcd_set_cursor(x_pos, y_pos);
-			lcd_print_text(b"V0.1 ALPHA\0".as_ptr());
+			lcd_print_text(c"V0.1 ALPHA".as_ptr());
 		}
 
 		unsafe {
@@ -483,7 +489,7 @@ impl TFT {
 				filename_bytes.as_ptr(),
 				filename_bytes.len() as u8,
 			) {
-				debug_println(0, b"Failed to open image file\0".as_ptr());
+				debug_println(0, c"Failed to open image file".as_ptr());
 				return false;
 			}
 
@@ -492,7 +498,7 @@ impl TFT {
 				&mut header as *mut _ as *mut u8,
 				core::mem::size_of::<ImageHeader>(),
 			) {
-				debug_println(0, b"Failed to read image header\0".as_ptr());
+				debug_println(0, c"Failed to read image header".as_ptr());
 				sd_card_close_file();
 				return false;
 			}
@@ -503,7 +509,7 @@ impl TFT {
 				|| header.width > 320
 				|| header.height > 240
 			{
-				debug_println(0, b"Invalid image dimensions\0".as_ptr());
+				debug_println(0, c"Invalid image dimensions".as_ptr());
 				sd_card_close_file();
 				return false;
 			}
@@ -517,7 +523,7 @@ impl TFT {
 			let max_rows_per_chunk = SAFE_CHUNK_SIZE / pixels_per_row;
 
 			if max_rows_per_chunk == 0 {
-				debug_println(0, b"Image too wide for buffer\0".as_ptr());
+				debug_println(0, c"Image too wide for buffer".as_ptr());
 				sd_card_close_file();
 				return false;
 			}
@@ -532,7 +538,7 @@ impl TFT {
 					buffer.as_mut_ptr() as *mut u8,
 					pixels_in_chunk * 2, // multiply by 2 because each pixel is 2 bytes
 				) {
-					debug_println(0, b"Failed to read image data\0".as_ptr());
+					debug_println(0, c"Failed to read image data".as_ptr());
 					break;
 				}
 

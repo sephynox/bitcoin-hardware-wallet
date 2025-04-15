@@ -11,6 +11,12 @@ extern "C" {
 /// Safe wrapper for Camera functionality
 pub struct Camera;
 
+impl Default for Camera {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl Camera {
 	/// Creates a new Camera instance
 	pub fn new() -> Self {

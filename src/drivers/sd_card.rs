@@ -27,6 +27,12 @@ static SD_CARD_SETUP: AtomicBool = AtomicBool::new(false);
 #[derive(Clone)]
 pub struct SDCard;
 
+impl Default for SDCard {
+	fn default() -> Self {
+		Self::new()
+	}
+}
+
 impl SDCard {
 	/// Creates a new SDCard instance and initializes the SD card
 	pub fn new() -> Self {
@@ -103,11 +109,7 @@ impl SDCard {
 	/// Creates the .setup_completed file to indicate that setup is complete
 	pub fn mark_setup_complete() -> bool {
 		// Create the .setup_completed file
-		if let Ok(()) = set_setup_complete() {
-			return true;
-		} else {
-			return false;
-		}
+		matches!(set_setup_complete(), Ok(()))
 	}
 
 	/// Writes data to a file on the SD card
@@ -126,7 +128,7 @@ impl SDCard {
 				Err(format!("Failed to write to file: {}", filename))
 			}
 		} else {
-			return Err(format!("Failed to create file: {}", filename));
+			Err(format!("Failed to create file: {}", filename))
 		}
 	}
 
@@ -159,8 +161,7 @@ impl SDCard {
 		log::debug!("Step 1: Writing '{}' to {}", test_data, test_filename);
 
 		// Step 1: Write to file
-		if let Err(_) = SDCard::write_file(test_filename, test_data.as_bytes())
-		{
+		if SDCard::write_file(test_filename, test_data.as_bytes()).is_err() {
 			log::error!("Failed to write test file");
 			return;
 		}
@@ -223,7 +224,7 @@ impl SDCard {
 		log::debug!("Step 4: Deleting file");
 
 		// Step 4: Delete file
-		if let Err(_) = SDCard::delete_file(test_filename) {
+		if SDCard::delete_file(test_filename).is_err() {
 			log::error!("Failed to remove test file");
 			return;
 		}

@@ -20,6 +20,12 @@ static FLASH_SETUP: AtomicBool = AtomicBool::new(false);
 /// Safe wrapper for Flash LED functionality
 pub struct FlashLED;
 
+impl Default for FlashLED {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl FlashLED {
 	/// Creates a new FlashLED instance and initializes the flash LED
 	pub fn new() -> Self {

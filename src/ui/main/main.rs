@@ -34,6 +34,10 @@ impl MainAppWindow {
 
 	/// Create a new main application window
 	pub fn new() -> Result<Self, slint::PlatformError> {
+		// We're using Arc here because we need to share the UI across multiple callbacks
+		// even though SlintMainApp is not Send+Sync. This is safe because we're only
+		// accessing it from the main thread.
+		#[allow(clippy::arc_with_non_send_sync)]
 		let ui = Arc::new(SlintMainApp::new().unwrap());
 
 		// Initialize the window

@@ -253,7 +253,7 @@ extern "C" fn system_setup() {
 	// Testing Reset
 	if constants::RESET_DEVICE_ON_BOOT {
 		log::debug!("Resetting device on boot...");
-		if let Ok(_) = helpers::reset_device() {
+		if helpers::reset_device().is_ok() {
 			log::debug!("Device reset successfully");
 		} else {
 			log::debug!("Failed to reset device");

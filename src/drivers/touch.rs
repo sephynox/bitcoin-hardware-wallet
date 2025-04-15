@@ -49,6 +49,12 @@ static TOUCH_SETUP: AtomicBool = AtomicBool::new(false);
 #[derive(Clone)]
 pub struct TouchScreen;
 
+impl Default for TouchScreen {
+	fn default() -> Self {
+		Self::new()
+	}
+}
+
 impl TouchScreen {
 	/// Creates a new TouchScreen instance and initializes the touch screen
 	pub fn new() -> Self {
@@ -142,7 +148,7 @@ impl TouchScreen {
 			disable_watchdog_timer();
 
 			// Also disable the watchdog timer for the current task
-			esp_twdt_delete(0 as *mut c_void);
+			esp_twdt_delete(std::ptr::null_mut::<c_void>());
 		}
 
 		// Now safe to log since we've disabled debug output to LCD
@@ -166,9 +172,9 @@ impl TouchScreen {
 
 				// Draw instructions
 				lcd_set_cursor(50, 50);
-				lcd_print_text(b"Touch Test\0".as_ptr());
+				lcd_print_text(c"Touch Test".as_ptr());
 				lcd_set_cursor(50, 80);
-				lcd_print_text(b"Please tap the button below:\0".as_ptr());
+				lcd_print_text(c"Please tap the button below:".as_ptr());
 
 				// Draw a test button
 				self.draw_button(
@@ -247,9 +253,9 @@ impl TouchScreen {
 								lcd_set_text_color(0xFFFF); // White
 								lcd_set_text_size(2);
 								lcd_set_cursor(50, 50);
-								lcd_print_text(b"Button Pressed!\0".as_ptr());
+								lcd_print_text(c"Button Pressed!".as_ptr());
 								lcd_set_cursor(50, 80);
-								lcd_print_text(b"Touch confirmed!\0".as_ptr());
+								lcd_print_text(c"Touch confirmed!".as_ptr());
 							}
 						});
 
@@ -276,16 +282,16 @@ impl TouchScreen {
 				lcd_set_cursor(50, 50);
 
 				if result {
-					lcd_print_text(b"Touch Test PASSED!\0".as_ptr());
+					lcd_print_text(c"Touch Test PASSED!".as_ptr());
 					lcd_set_cursor(50, 80);
 					lcd_print_text(
-						b"Touch screen is working correctly.\0".as_ptr(),
+						c"Touch screen is working correctly.".as_ptr(),
 					);
 				} else {
-					lcd_print_text(b"Touch Test FAILED!\0".as_ptr());
+					lcd_print_text(c"Touch Test FAILED!".as_ptr());
 					lcd_set_cursor(50, 80);
 					lcd_print_text(
-						b"No touch detected within timeout period.\0".as_ptr(),
+						c"No touch detected within timeout period.".as_ptr(),
 					);
 				}
 			}
@@ -298,6 +304,7 @@ impl TouchScreen {
 	}
 
 	// Helper function to draw a button
+	#[allow(clippy::too_many_arguments)]
 	pub fn draw_button(
 		&self,
 		x: i32,

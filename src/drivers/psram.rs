@@ -32,6 +32,12 @@ static PSRAM_INITIALIZED: AtomicBool = AtomicBool::new(false);
 /// Main driver for PSRAM functionality
 pub struct PSRAM;
 
+impl Default for PSRAM {
+	fn default() -> Self {
+		Self::new()
+	}
+}
+
 impl PSRAM {
 	/// Create a new PSRAM driver instance and initialize PSRAM
 	pub fn new() -> Self {
@@ -114,11 +120,15 @@ impl PSRAM {
 	}
 
 	/// Free PSRAM memory allocation
-	pub fn free(&self, ptr: *mut u8) {
+	///
+	/// # Safety
+	///
+	/// This function is unsafe because it dereferences a raw pointer.
+	/// The caller must ensure that the pointer is valid and was previously
+	/// allocated by this PSRAM allocator.
+	pub unsafe fn free(&self, ptr: *mut u8) {
 		if !ptr.is_null() {
-			unsafe {
-				heap_caps_free(ptr);
-			}
+			heap_caps_free(ptr);
 		}
 	}
 

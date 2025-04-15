@@ -49,6 +49,7 @@ pub enum SetupResult {
 
 /// State for setup process
 #[derive(Debug)]
+#[derive(Default)]
 struct SetupState {
 	// Word selection state
 	word_count: Option<WordCount>,
@@ -114,8 +115,7 @@ impl SetupState {
 				.enumerate()
 				.filter(|(_, word)| {
 					verification
-						.get(*word)
-						.map_or(true, |status| status.is_none())
+						.get(*word).is_none_or(|status| status.is_none())
 				})
 				.map(|(i, _)| i)
 				.collect();
@@ -228,26 +228,15 @@ impl SetupState {
 	}
 }
 
-impl Default for SetupState {
-	fn default() -> Self {
-		Self {
-			word_count: None,
-			wallet: None,
-			encrypted_seed: None,
-			mnemonic: None,
-			mnemonic_string: None,
-			word_verification: None,
-			current_word_idx: None,
-			current_options: None,
-			correct_option_idx: None,
-			is_verified: None,
-			pin: None,
-		}
-	}
-}
 
 pub struct SetupWizardWindow {
 	state: Arc<Mutex<SetupState>>,
+}
+
+impl Default for SetupWizardWindow {
+    fn default() -> Self {
+        Self::new()
+    }
 }
 
 impl SetupWizardWindow {
@@ -467,8 +456,6 @@ impl SetupWizardWindow {
 							ui.invoke_hide_loading_screen();
 						},
 					);
-
-					return;
 				} else {
 					// Get next word to verify
 					if let Ok(Some(next_word_idx)) =
@@ -495,8 +482,6 @@ impl SetupWizardWindow {
 						ui.set_verification_options(slint::ModelRc::from(
 							option_strings.as_slice(),
 						));
-
-						return;
 					}
 				}
 			}

@@ -1,4 +1,4 @@
-use alloc::sync::Arc;
+use alloc::rc::Rc;
 
 use log::{debug, error, info};
 use slint::ComponentHandle;
@@ -8,12 +8,13 @@ use crate::utils::helpers;
 
 /// Settings manager for handling settings screen functionality
 pub struct SettingsManager {
-	ui: Arc<SlintMainApp>,
+	/// Non-thread-safe reference to the UI
+	ui: Rc<SlintMainApp>,
 }
 
 impl SettingsManager {
 	/// Create a new settings manager
-	pub fn new(ui: Arc<SlintMainApp>) -> Self {
+	pub fn new(ui: Rc<SlintMainApp>) -> Self {
 		Self { ui }
 	}
 
@@ -49,8 +50,8 @@ impl SettingsManager {
                 "This will delete all wallet data and reset the device to factory settings. This action cannot be undone.".into(),
                 "Cancel".into(),
                 "Reset Device".into(),
-                false.into(), // Not dangerous
-                true.into(),  // Is dangerous
+                false, // Not dangerous
+                true,  // Is dangerous
             );
         });
 	}

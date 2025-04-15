@@ -1,5 +1,5 @@
 /// Utility functions for string handling
-
+///
 /// Converts a Rust string to a null-terminated C string
 ///
 /// # Arguments

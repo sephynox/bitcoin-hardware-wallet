@@ -22,6 +22,12 @@ pub struct Builder {
 	stack_size: Option<usize>,
 }
 
+impl Default for Builder {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl Builder {
 	/// Create a new thread builder with default configuration
 	pub fn new() -> Self {

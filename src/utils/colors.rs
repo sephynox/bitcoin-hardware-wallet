@@ -32,12 +32,12 @@ pub const BTC_ORANGE: u16 = 0xFD40;
 // Add debug function to print color values
 pub fn debug_print_colors() {
 	unsafe {
-		debug_println(2, b"Color values:\0".as_ptr());
-		debug_println(2, b"BLACK: 0x0000\0".as_ptr());
-		debug_println(2, b"WHITE: 0xFFFF\0".as_ptr());
-		debug_println(2, b"RED: 0xF800\0".as_ptr());
-		debug_println(2, b"GREEN: 0x07E0\0".as_ptr());
-		debug_println(2, b"BLUE: 0x001F\0".as_ptr());
-		debug_println(2, b"BTC_ORANGE: 0xFD40\0".as_ptr());
+		debug_println(2, c"Color values:".as_ptr());
+		debug_println(2, c"BLACK: 0x0000".as_ptr());
+		debug_println(2, c"WHITE: 0xFFFF".as_ptr());
+		debug_println(2, c"RED: 0xF800".as_ptr());
+		debug_println(2, c"GREEN: 0x07E0".as_ptr());
+		debug_println(2, c"BLUE: 0x001F".as_ptr());
+		debug_println(2, c"BTC_ORANGE: 0xFD40".as_ptr());
 	}
 }

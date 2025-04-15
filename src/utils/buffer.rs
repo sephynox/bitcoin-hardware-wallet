@@ -52,7 +52,7 @@ impl<'a> BufferWriter<'a> {
 	}
 }
 
-impl<'a> Write for BufferWriter<'a> {
+impl Write for BufferWriter<'_> {
 	fn write_str(&mut self, s: &str) -> core::fmt::Result {
 		let remaining = self.buffer.len() - self.pos;
 		let bytes = s.as_bytes();
