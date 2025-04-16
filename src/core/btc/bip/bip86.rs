@@ -1,4 +1,5 @@
-use super::DerivationPathScheme;
+use crate::core::btc::ScriptContext;
+use crate::core::DerivationPathScheme;
 
 /// BIP86 derivation path scheme (Taproot addresses - P2TR).
 ///
@@ -39,3 +40,10 @@ impl DerivationPathScheme for TaprootDerivationPathScheme {
 		)
 	}
 }
+
+/// Taproot script context (P2TR addresses).
+///
+/// Used for addresses that start with 'bc1p' on mainnet.
+pub struct Tap;
+
+impl ScriptContext for Tap {}

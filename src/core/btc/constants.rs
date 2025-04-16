@@ -1,3 +1,3 @@
-use bdk_wallet::bitcoin::Network;
+use bitcoin::Network;
 
 pub const NETWORK: Network = Network::Testnet;

@@ -1,4 +1,5 @@
-use super::DerivationPathScheme;
+use crate::core::btc::ScriptContext;
+use crate::core::DerivationPathScheme;
 
 /// BIP84 derivation path scheme (SegWit v0 addresses - P2WPKH).
 ///
@@ -38,3 +39,11 @@ impl DerivationPathScheme for SegWitDerivationPathScheme {
 		)
 	}
 }
+
+/// SegWit v0 script context (P2WPKH addresses).
+///
+/// Used for addresses that start with 'bc1q' on mainnet.
+pub struct Segwitv0;
+
+// Implement the ScriptContext trait for SegWit v0
+impl ScriptContext for Segwitv0 {}

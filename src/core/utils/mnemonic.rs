@@ -1,4 +1,4 @@
-use bdk_wallet::bip39::Mnemonic;
+use bip39::Mnemonic;
 
 use crate::core::utils::constant_time::execute_in_constant_time;
 use crate::drivers::random;

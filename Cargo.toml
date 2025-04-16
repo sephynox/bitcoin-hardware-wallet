@@ -29,9 +29,11 @@ opt-level = "z"
 [features]
 sd_card = []
 std = [
-    "bdk_wallet/std",
     "hex/std",
+    "bitcoin/std",
+    "bip39/std",
     "sha2/std",
+    "hmac/std",
     "snafu/std",
     "zeroize/std",
     "rand_chacha/std",
@@ -97,14 +99,21 @@ version = "1.10.0"
 default-features = false
 features = ["compat-1-2", "unsafe-single-threaded", "libm", "renderer-software"]
 
-[dependencies.bdk_wallet]
-version = "1.2.0"
+[dependencies.bitcoin]
+version = "0.32.5"
 default-features = false
-features = ["all-keys"]
+
+[dependencies.bip39]
+version = "2.1.0"
+default-features = false
 
 [dependencies.hex]
 default-features = false
 version = "0.4.3"
+
+[dependencies.hmac]
+version = "0.12.1"
+default-features = false
 
 [dependencies.sha2]
 default-features = false

@@ -1,5 +1,5 @@
-use bdk_wallet::bitcoin::address::{NetworkUnchecked, ParseError};
-use bdk_wallet::bitcoin::Address;
+use bitcoin::address::{NetworkUnchecked, ParseError};
+use bitcoin::Address;
 
 use crate::core::btc::constants;
 use crate::core::{WalletError, WalletResult};

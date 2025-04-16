@@ -1,16 +1,22 @@
 use std::marker::PhantomData;
 
-use bdk_wallet::{
-	bitcoin::{secp256k1::Secp256k1, Address, Network},
-	keys::{bip39::Mnemonic, ScriptContext},
-	miniscript::{Legacy, Segwitv0, Tap},
-	KeychainKind, Wallet as BdkWallet,
-};
+use bip39::Mnemonic;
+use bitcoin::{secp256k1::Secp256k1, Address, Network};
 use zeroize::Zeroize;
 
-use super::bip32::{BIP32Key, ExtendedKey};
-use super::{DerivationPathScheme, SegWitDerivationPathScheme, TaprootDerivationPathScheme};
+use crate::core::btc::bip::bip32::{BIP32Key, ExtendedKey};
+use crate::core::btc::bip::bip84::{SegWitDerivationPathScheme, Segwitv0};
+use crate::core::btc::bip::bip86::{Tap, TaprootDerivationPathScheme};
+use crate::core::btc::{KeychainKind, ScriptContext};
 use crate::core::errors::{WalletError, WalletResult};
+use crate::core::DerivationPathScheme;
+
+/// Legacy script context (P2PKH addresses).
+///
+/// Used for addresses that start with '1' on mainnet.
+pub struct Legacy;
+
+impl ScriptContext for Legacy {}
 
 /// BIP44 derivation path scheme (Legacy addresses - P2PKH).
 ///
@@ -391,8 +397,8 @@ pub type TaprootWallet = HDWallet<Tap, TaprootDerivationPathScheme>;
 #[cfg(test)]
 mod tests {
 	use super::*;
-	use bdk_wallet::bitcoin::Network;
-	use bdk_wallet::keys::bip39::Mnemonic;
+	use bip39::Mnemonic;
+	use bitcoin::Network;
 
 	const TEST_MNEMONIC: &str =
 		"abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about";

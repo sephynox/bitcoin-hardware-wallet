@@ -72,26 +72,14 @@ impl From<QrCodeError> for WalletError {
 	}
 }
 
-impl From<bdk_wallet::bitcoin::bip32::Error> for WalletError {
-	fn from(err: bdk_wallet::bitcoin::bip32::Error) -> Self {
-		WalletError::Whatever { message: format!("BIP32 error: {}", err), source: Some(Box::new(err)) }
+impl From<bitcoin::bip32::Error> for WalletError {
+	fn from(error: bitcoin::bip32::Error) -> Self {
+		WalletError::DerivationError { message: error.to_string() }
 	}
 }
 
-impl From<bdk_wallet::keys::bip39::Error> for WalletError {
-	fn from(err: bdk_wallet::keys::bip39::Error) -> Self {
-		WalletError::Whatever { message: format!("BIP39 error: {}", err), source: Some(Box::new(err)) }
-	}
-}
-
-impl From<bdk_wallet::keys::KeyError> for WalletError {
-	fn from(err: bdk_wallet::keys::KeyError) -> Self {
-		WalletError::Whatever { message: format!("Key error: {}", err), source: Some(Box::new(err)) }
-	}
-}
-
-impl From<bdk_wallet::descriptor::DescriptorError> for WalletError {
-	fn from(err: bdk_wallet::descriptor::DescriptorError) -> Self {
-		WalletError::Whatever { message: format!("Descriptor error: {}", err), source: Some(Box::new(err)) }
+impl From<bip39::Error> for WalletError {
+	fn from(error: bip39::Error) -> Self {
+		WalletError::CreationError { message: error.to_string() }
 	}
 }

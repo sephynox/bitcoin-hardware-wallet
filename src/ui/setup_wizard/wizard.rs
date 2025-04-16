@@ -540,8 +540,12 @@ impl SetupWizardWindow {
 				.pin
 				.take()
 				.expect("PIN not set");
+			let mnemonic = mutex_guard
+				.mnemonic_string
+				.take()
+				.expect("Mnemonic not set");
 			let encrypted_seed = wallet
-				.encrypt(pin.as_str())
+				.encrypt(mnemonic, pin.as_str())
 				.expect("Failed to encrypt seed");
 
 			// Save encrypted seed to state
