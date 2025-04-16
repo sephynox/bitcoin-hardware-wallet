@@ -117,7 +117,7 @@ pub trait Wallet: Send + Sync + Sized {
 	/// # Returns
 	/// * `WalletResult<String>` - The master key fingerprint as a hex string or
 	///   an error
-	fn get_fingerprint(&self) -> WalletResult<String>;
+	fn get_master_fingerprint(&self) -> WalletResult<String>;
 
 	/// Get the external descriptor (for receiving addresses)
 	fn get_external_descriptor(&self) -> Option<String> {

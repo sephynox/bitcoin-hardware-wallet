@@ -1,7 +1,7 @@
 use bip39::Mnemonic;
+use bitcoin::CompressedPublicKey;
 use bitcoin::{secp256k1::Secp256k1, Address, Network};
 use secrecy::{ExposeSecret, SecretBox};
-use slint::ToSharedString;
 use zeroize::Zeroize;
 
 use crate::core::btc::bip::bip32::ExtendedKey;
@@ -206,6 +206,58 @@ impl HDWallet {
 		Ok((address, index))
 	}
 
+	/// Peek at an address at a specific index without incrementing the counter.
+	///
+	/// # Arguments
+	/// * `keychain_kind` - The keychain kind (external or internal)
+	/// * `index` - The address index
+	///
+	/// # Returns
+	/// The address at the specified index
+	pub fn peek_address(&self, keychain_kind: KeychainKind, index: u32) -> WalletResult<Address> {
+		// Determine the path based on the keychain kind
+		let change = u32::from(keychain_kind) as i32;
+		// Construct the derivation path
+		let path = format!(
+			"{}/{}/{}",
+			self.account_key
+				.path(),
+			change,
+			index
+		);
+
+		// Derive the key at the specified path
+		let child_key = self
+			.account_key
+			.derive_child(&path)?;
+		// Get the public key
+		let xpub = child_key.get_xpub()?;
+		let secp = Secp256k1::new();
+
+		// Create the address based on the derivation path scheme
+		let address = match self.scheme {
+			DerivationPath::Legacy(_) => {
+				// Convert to bitcoin::PublicKey
+				let bitcoin_pubkey = bitcoin::PublicKey::new(xpub.public_key);
+				Address::p2pkh(&bitcoin_pubkey, self.network) // Legacy (P2PKH)
+			}
+			DerivationPath::SegWit(_) => {
+				// For SegWit v0, we need a compressed public key
+				let pubkey = bitcoin::key::PublicKey::new(xpub.public_key);
+				let compressed_pubkey = CompressedPublicKey::try_from(pubkey)?;
+
+				Address::p2wpkh(&compressed_pubkey, self.network)
+			}
+			DerivationPath::Taproot(_) => {
+				// For Taproot, we need the x-only public key
+				let x_only_pubkey = bitcoin::key::XOnlyPublicKey::from(xpub.public_key);
+				Address::p2tr(&secp, x_only_pubkey, None, self.network)
+			}
+		};
+
+		Ok(address)
+	}
+
 	/// Derive an address at a specific index.
 	///
 	/// # Arguments
@@ -223,11 +275,7 @@ impl HDWallet {
 		};
 
 		// Get the address at the specified index
-		let address_info = self
-			.wallet
-			.peek_address(keychain_kind, index);
-
-		Ok(address_info.address)
+		self.peek_address(keychain_kind, index)
 	}
 
 	/// Helper method to extract a substring from a descriptor based on
@@ -319,7 +367,7 @@ impl HDWallet {
 	///
 	/// # Returns
 	/// The account derivation path
-	pub fn path(&self) -> String {
+	pub fn get_path(&self) -> String {
 		self.account_key
 			.path()
 			.to_string()
@@ -331,6 +379,14 @@ impl HDWallet {
 	/// The Bitcoin network
 	pub fn get_network(&self) -> Network {
 		self.network
+	}
+
+	/// Get the derivation scheme.
+	///
+	/// # Returns
+	/// The derivation scheme
+	pub fn get_derivation_scheme(&self) -> DerivationPath {
+		self.scheme
 	}
 
 	/// Get the coin type.
@@ -408,7 +464,7 @@ impl TryFrom<WalletConfig> for HDWallet {
 		let WalletConfig { mnemonic, coin_type, account, network, passphrase, scheme } = config;
 
 		// Get the scheme index
-		let purpose = scheme.purpose();
+		let purpose = scheme.get_purpose();
 		// Get the raw passphrase
 		let passphrase = passphrase
 			.expose_secret()

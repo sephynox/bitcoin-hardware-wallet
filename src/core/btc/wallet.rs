@@ -126,15 +126,6 @@ impl BitcoinWallet {
 			.account_xpub()
 	}
 
-	/// Get the master key fingerprint
-	///
-	/// # Returns
-	/// * `WalletResult<String>` - The master key fingerprint
-	pub fn master_fingerprint(&self) -> WalletResult<String> {
-		self.account
-			.get_master_fingerprint()
-	}
-
 	/// Load used addresses from a file
 	///
 	/// # Arguments
@@ -298,17 +289,22 @@ impl Wallet for BitcoinWallet {
 		self.account_xpub()
 	}
 
-	fn get_fingerprint(&self) -> WalletResult<String> {
-		self.master_fingerprint()
+	fn get_master_fingerprint(&self) -> WalletResult<String> {
+		self.account
+			.get_master_fingerprint()
 	}
 
 	fn get_external_descriptor(&self) -> Option<String> {
+		// Get the derivation scheme
+		let scheme = self
+			.account
+			.get_derivation_scheme();
 		// For the external descriptor, we need to use the account_xpub method
 		// and construct the descriptor manually
 		self.account_xpub()
 			.ok()
 			.map(|xpub| {
-				let prefix = Scheme::descriptor_prefix();
+				let prefix = scheme.get_descriptor_prefix();
 				format!("{prefix}({xpub}/0/*)")
 			})
 	}

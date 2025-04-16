@@ -6,17 +6,35 @@ pub mod wallet;
 use bip::bip44::LegacyDerivationPathScheme;
 use bip::bip84::SegWitDerivationPathScheme;
 use bip::bip86::TaprootDerivationPathScheme;
+use strum::{Display, EnumIter, EnumString, FromRepr};
+
+use crate::core::errors::WalletError;
 
 /// Enumeration of keychain kinds for address derivation.
 ///
 /// This enumeration is used to specify whether an address is derived from the
 /// external or internal keychain.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Display, EnumString, EnumIter, FromRepr)]
+#[repr(u32)]
 pub enum KeychainKind {
 	/// External keychain (used for receiving addresses)
-	External,
+	External = 0,
 	/// Internal keychain (used for change addresses)
-	Internal,
+	Internal = 1,
+}
+
+impl From<KeychainKind> for u32 {
+	fn from(kind: KeychainKind) -> Self {
+		kind as u32
+	}
+}
+
+impl TryFrom<u32> for KeychainKind {
+	type Error = WalletError;
+
+	fn try_from(value: u32) -> Result<Self, Self::Error> {
+		Self::from_repr(value).ok_or(WalletError::InvalidParameter { message: "Invalid keychain kind".to_string() })
+	}
 }
 
 /// Enumeration of different Bitcoin derivation paths.
@@ -35,11 +53,33 @@ pub enum DerivationPath {
 }
 
 impl DerivationPath {
-	pub fn purpose(&self) -> u32 {
+	/// Get the purpose value for this derivation path.
+	///
+	/// The purpose is the first level in the BIP32 path structure:
+	/// m/purpose'/coin_type'/account'/change/address_index
+	///
+	/// # Returns
+	/// The purpose value (e.g., 44 for BIP44, 84 for BIP84, 86 for BIP86)
+	pub fn get_purpose(&self) -> u32 {
 		match self {
 			DerivationPath::Legacy(_) => LegacyDerivationPathScheme::purpose(),
 			DerivationPath::SegWit(_) => SegWitDerivationPathScheme::purpose(),
 			DerivationPath::Taproot(_) => TaprootDerivationPathScheme::purpose(),
+		}
+	}
+
+	/// Get the descriptor prefix for this derivation path.
+	///
+	/// The descriptor prefix identifies the script type used for the addresses.
+	///
+	/// # Returns
+	/// The descriptor prefix (e.g., "pkh" for P2PKH, "wpkh" for P2WPKH, "tr"
+	/// for P2TR)
+	pub fn get_descriptor_prefix(&self) -> &'static str {
+		match self {
+			DerivationPath::Legacy(_) => LegacyDerivationPathScheme::descriptor_prefix(),
+			DerivationPath::SegWit(_) => SegWitDerivationPathScheme::descriptor_prefix(),
+			DerivationPath::Taproot(_) => TaprootDerivationPathScheme::descriptor_prefix(),
 		}
 	}
 }

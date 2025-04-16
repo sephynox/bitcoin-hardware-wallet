@@ -38,6 +38,10 @@ pub enum WalletError {
 	#[snafu(display("Address generation error: {message}"))]
 	AddressGenerationError { message: String },
 
+	/// Public key error
+	#[snafu(display("Public key error: {message}"))]
+	PublicKeyError { message: String },
+
 	/// QR code generation error
 	#[snafu(display("QR code generation error: {message}"))]
 	QrCodeError { message: String },
@@ -84,6 +88,12 @@ impl From<bitcoin::bip32::Error> for WalletError {
 impl From<bip39::Error> for WalletError {
 	fn from(error: bip39::Error) -> Self {
 		WalletError::CreationError { message: error.to_string() }
+	}
+}
+
+impl From<bitcoin::key::UncompressedPublicKeyError> for WalletError {
+	fn from(error: bitcoin::key::UncompressedPublicKeyError) -> Self {
+		WalletError::PublicKeyError { message: error.to_string() }
 	}
 }
 

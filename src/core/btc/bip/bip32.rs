@@ -47,7 +47,7 @@ impl ExtendedKey {
 	/// * `network` - The Bitcoin network
 	///
 	/// # Returns
-	/// * `WalletResult<Self>` - The BIP32 extended key or an error
+	/// The BIP32 extended key or an error
 	pub fn from_mnemonic(
 		mnemonic: SecretBox<Mnemonic>,
 		path: &str,
@@ -117,7 +117,7 @@ impl ExtendedKey {
 	/// * `network` - The Bitcoin network
 	///
 	/// # Returns
-	/// * `WalletResult<Self>` - The BIP32 extended key or an error
+	/// The BIP32 extended key or an error
 	pub fn from_xprv_str(xprv_str: &str, path: &str, network: Network) -> WalletResult<Self> {
 		let xprv = execute_in_constant_time(|| Xpriv::from_str(xprv_str), 1000 * 500 /* 500ms */)?;
 		Self::from_xprv(xprv, path, network)
@@ -131,7 +131,7 @@ impl ExtendedKey {
 	/// * `network` - The Bitcoin network
 	///
 	/// # Returns
-	/// * `WalletResult<Self>` - The BIP32 extended key or an error
+	/// The BIP32 extended key or an error
 	pub fn from_xprv(xprv: Xpriv, path: &str, network: Network) -> WalletResult<Self> {
 		if path.is_empty() {
 			return Err(WalletError::DerivationError { message: "Empty derivation path not allowed".to_string() });
@@ -162,7 +162,7 @@ impl ExtendedKey {
 	/// Get the network.
 	///
 	/// # Returns
-	/// * `Network` - The Bitcoin network
+	/// The Bitcoin network
 	pub fn network(&self) -> Network {
 		self.network
 	}
@@ -170,7 +170,7 @@ impl ExtendedKey {
 	/// Get the derivation path.
 	///
 	/// # Returns
-	/// * `&str` - The derivation path
+	/// The derivation path
 	pub fn path(&self) -> &str {
 		&self.path
 	}
@@ -182,7 +182,7 @@ impl ExtendedKey {
 	///   "1'/0") or absolute (e.g., "m/0/0")
 	///
 	/// # Returns
-	/// * `WalletResult<Self>` - The derived key or an error
+	/// The derived key or an error
 	pub fn derive_child(&self, path: &str) -> WalletResult<Self> {
 		let normalized_path = path.trim_start_matches("m/");
 		if normalized_path.is_empty() {
@@ -205,7 +205,7 @@ impl ExtendedKey {
 	/// Get the master key fingerprint.
 	///
 	/// # Returns
-	/// * `WalletResult<String>` - The master key fingerprint as a hex string
+	/// The master key fingerprint as a hex string
 	pub fn get_fingerprint(&self) -> WalletResult<String> {
 		Ok(hex::encode(self.fingerprint))
 	}
@@ -213,7 +213,7 @@ impl ExtendedKey {
 	/// Get the parent key fingerprint.
 	///
 	/// # Returns
-	/// * `WalletResult<[u8; 4]>` - The parent key fingerprint as a byte array
+	/// The parent key fingerprint as a byte array
 	pub fn get_parent_fingerprint(&self) -> WalletResult<[u8; 4]> {
 		let xprv = self.get_xpriv()?;
 		Ok(xprv
@@ -224,7 +224,7 @@ impl ExtendedKey {
 	/// Get the child number.
 	///
 	/// # Returns
-	/// * `WalletResult<u32>` - The child number
+	/// The child number
 	pub fn get_child_number(&self) -> WalletResult<u32> {
 		let xprv = self.get_xpriv()?;
 		Ok(xprv
@@ -235,7 +235,7 @@ impl ExtendedKey {
 	/// Check if this key is a private key.
 	///
 	/// # Returns
-	/// * `bool` - True if this is a private key, false otherwise
+	/// True if this is a private key, false otherwise
 	pub fn is_private(&self) -> bool {
 		self.get_xpriv()
 			.is_ok()
@@ -244,7 +244,7 @@ impl ExtendedKey {
 	/// Get the private key (xprv) if available.
 	///
 	/// # Returns
-	/// * `WalletResult<Xpriv>` - The private key or an error
+	/// The private key or an error
 	pub fn get_xpriv(&self) -> WalletResult<Xpriv> {
 		Ok(Xpriv::from_str(
 			self.xprv
@@ -255,7 +255,7 @@ impl ExtendedKey {
 	/// Get the public key (xpub).
 	///
 	/// # Returns
-	/// * `WalletResult<Xpub>` - The public key or an error
+	/// The public key or an error
 	pub fn get_xpub(&self) -> WalletResult<Xpub> {
 		let secp = Secp256k1::new();
 		let xprv = self.get_xpriv()?;
@@ -269,7 +269,7 @@ impl ExtendedKey {
 	/// * `path` - The derivation path to validate
 	///
 	/// # Returns
-	/// * `WalletResult<()>` - Ok if the path is valid, Err otherwise
+	/// Ok if the path is valid, Err otherwise
 	fn validate_path(path: &str) -> WalletResult<()> {
 		let deriv_path = DerivationPath::from_str(path)?;
 		let indices: Vec<_> = deriv_path
@@ -306,7 +306,7 @@ impl TryFrom<ExtendedKey> for String {
 	/// * `key` - The ExtendedKey to convert
 	///
 	/// # Returns
-	/// * `Result<String, WalletError>` - The string representation or an error
+	/// The string representation or an error
 	fn try_from(key: ExtendedKey) -> Result<Self, Self::Error> {
 		// Try to get the private key first
 		match key.get_xpriv() {
