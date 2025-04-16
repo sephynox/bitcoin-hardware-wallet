@@ -53,6 +53,13 @@ pub enum WalletError {
 	/// Wallet not initialized
 	#[snafu(display("Wallet not initialized: {message}"))]
 	WalletNotInitialized { message: String },
+
+	#[snafu(whatever, display("{message}"))]
+	Whatever {
+		message: String,
+		#[snafu(source(from(Box<dyn std::error::Error>, Some)))]
+		source: Option<Box<dyn std::error::Error>>,
+	},
 }
 
 /// Result type that uses the WalletError type
@@ -62,5 +69,23 @@ pub type WalletResult<T = ()> = Result<T, WalletError>;
 impl From<QrCodeError> for WalletError {
 	fn from(error: QrCodeError) -> Self {
 		WalletError::QrCodeError { message: error.to_string() }
+	}
+}
+
+impl From<bdk_wallet::bitcoin::bip32::Error> for WalletError {
+	fn from(err: bdk_wallet::bitcoin::bip32::Error) -> Self {
+		WalletError::Whatever { message: format!("BIP32 error: {}", err), source: Some(Box::new(err)) }
+	}
+}
+
+impl From<bdk_wallet::keys::bip39::Error> for WalletError {
+	fn from(err: bdk_wallet::keys::bip39::Error) -> Self {
+		WalletError::Whatever { message: format!("BIP39 error: {}", err), source: Some(Box::new(err)) }
+	}
+}
+
+impl From<bdk_wallet::keys::KeyError> for WalletError {
+	fn from(err: bdk_wallet::keys::KeyError) -> Self {
+		WalletError::Whatever { message: format!("Key error: {}", err), source: Some(Box::new(err)) }
 	}
 }

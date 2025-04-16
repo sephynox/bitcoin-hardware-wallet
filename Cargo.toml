@@ -35,6 +35,7 @@ std = [
     "snafu/std",
     "zeroize/std",
     "rand_chacha/std",
+    "regex/std",
 ]
 default = ["std", "little_endian", "experimental", "sd_card"]
 little_endian = []
@@ -86,6 +87,10 @@ features = ["derive"]
 
 [dependencies.secrecy]
 version = "0.10.3"
+
+[dependencies.regex]
+version = "1.11.1"
+default-features = false
 
 [dependencies.slint]
 version = "1.10.0"

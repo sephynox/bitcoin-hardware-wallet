@@ -489,6 +489,7 @@ dependencies = [
  "log",
  "qrcodegen",
  "rand_chacha 0.9.0",
+ "regex",
  "resvg",
  "secrecy",
  "sha2",
