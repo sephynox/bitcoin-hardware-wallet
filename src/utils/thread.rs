@@ -1,8 +1,6 @@
 // Conditional Thread implementation that uses std::thread when the std
 // feature is enabled and FreeRTOS tasks when it's not.
 
-use core::time::Duration;
-
 #[cfg(feature = "std")]
 use std::thread as std_thread;
 
@@ -151,23 +149,6 @@ impl<T> JoinHandle<T> {
 		// In FreeRTOS, we would need to implement a way to wait for the task to
 		// complete and retrieve its result. This is a simplified implementation.
 		Err(ThreadError::JoinError("Join not fully implemented for FreeRTOS".to_string()))
-	}
-}
-
-/// Sleep the current thread for the specified duration
-pub fn sleep(duration: Duration) {
-	#[cfg(feature = "std")]
-	{
-		std_thread::sleep(duration);
-	}
-
-	#[cfg(not(feature = "std"))]
-	{
-		// FreeRTOS implementation
-		let ms = duration.as_millis() as u32;
-		unsafe {
-			esp_idf_sys::vTaskDelay(ms / portTICK_PERIOD_MS);
-		}
 	}
 }
 

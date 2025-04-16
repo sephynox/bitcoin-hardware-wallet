@@ -41,6 +41,18 @@ pub enum WalletError {
 	/// QR code generation error
 	#[snafu(display("QR code generation error: {message}"))]
 	QrCodeError { message: String },
+
+	/// Key derivation error
+	#[snafu(display("Key derivation error: {message}"))]
+	DerivationError { message: String },
+
+	/// IO error
+	#[snafu(display("IO error: {message}"))]
+	IOError { message: String },
+
+	/// Wallet not initialized
+	#[snafu(display("Wallet not initialized: {message}"))]
+	WalletNotInitialized { message: String },
 }
 
 /// Result type that uses the WalletError type

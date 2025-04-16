@@ -40,7 +40,7 @@ impl BitcoinURI {
 
 impl PaymentURI for BitcoinURI {
 	fn new(address: &str) -> WalletResult<Self> {
-		if let Err(_) = validate_bitcoin_address(address) {
+		if validate_bitcoin_address(address).is_err() {
 			// Log a warning but still create the URI
 			// This allows for future address formats
 			log::warn!("Bitcoin address format validation failed: {}", address);

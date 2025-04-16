@@ -1,9 +1,19 @@
 use bdk_wallet::bip39::Mnemonic;
 
+use crate::core::utils::constant_time::execute_in_constant_time;
 use crate::drivers::random;
 
 /// Generates a new mnemonic with the specified word count
-pub fn generate_mnemonic(word_count: u16) -> Mnemonic {
+pub fn generate_mnemonic(word_count: u16) -> String {
+	// 1 second in microseconds
+	let time = 1 * 1000 * 1000;
+	// Execute the mnemonic generation in constant time
+	execute_in_constant_time(|| internal_generate_mnemonic(word_count).to_string(), time)
+}
+
+/// Generates a new mnemonic with the specified word count
+#[inline(always)]
+fn internal_generate_mnemonic(word_count: u16) -> Mnemonic {
 	// Determine the entropy size based on word count
 	// 16 bytes (128 bits) for 12 words
 	// 32 bytes (256 bits) for 24 words
@@ -22,16 +32,8 @@ pub fn generate_mnemonic(word_count: u16) -> Mnemonic {
 		*byte = random::random_u32() as u8;
 	}
 
-	// Log the entropy size to verify
-	log::debug!(
-		"Using entropy_slice of size {} for {}-word mnemonic",
-		entropy_slice.len(),
-		word_count
-	);
-
 	// Use a separate scope to limit the lifetime of temporary objects
 	let mnemonic_result = { Mnemonic::from_entropy(entropy_slice) };
-
 	match mnemonic_result {
 		Ok(mnemonic) => {
 			// Log the first few words of the mnemonic for debugging
@@ -39,17 +41,8 @@ pub fn generate_mnemonic(word_count: u16) -> Mnemonic {
 			let words: Vec<&str> = mnemonic_str
 				.split_whitespace()
 				.collect();
-			log::info!("Generated {} word mnemonic (actual words: {})", word_count, words.len());
 
-			// Log the first few words to verify
-			if !words.is_empty() {
-				let preview = if words.len() > 3 {
-					format!("{}... (and {} more)", words[0..3].join(" "), words.len() - 3)
-				} else {
-					words.join(" ")
-				};
-				log::debug!("Mnemonic preview: {}", preview);
-			}
+			log::debug!("Generated {} word mnemonic (actual words: {})", word_count, words.len());
 
 			mnemonic
 		}

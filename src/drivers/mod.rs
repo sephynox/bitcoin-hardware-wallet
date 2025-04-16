@@ -6,4 +6,5 @@ pub mod psram;
 pub mod random;
 pub mod sd_card;
 pub mod spiffs;
+pub mod time;
 pub mod touch;

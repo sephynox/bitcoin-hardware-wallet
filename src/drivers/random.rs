@@ -2,89 +2,57 @@
 //!
 //! This module provides a safe Rust interface to the ESP32's hardware random
 //! number generator.
-#![allow(dead_code)]
 
-use crate::delay_ms;
+use alloc::sync::Arc;
+
+use lazy_static::lazy_static;
+use rand_chacha::rand_core::{RngCore, SeedableRng};
+use rand_chacha::ChaCha20Rng;
+
+use crate::utils::mutex::Mutex;
 
 extern "C" {
 	// ESP-IDF random functions
 	fn esp_random() -> u32;
-	fn esp_fill_random(buf: *mut u8, len: usize);
 }
 
-/// Fill a buffer with random bytes using ESP32's hardware RNG
-pub fn fill_random(buffer: &mut [u8]) {
-	// Add detailed logging
-	log::debug!("fill_random: buffer length = {}", buffer.len());
-	log::debug!("fill_random: buffer pointer = {:p}", buffer.as_ptr());
+lazy_static! {
+	static ref CHACHA_RNG: Arc<Mutex<ChaCha20Rng>> = {
+		// For ChaCha20, we need a 32-byte seed (256 bits)
+		let mut seed = [0u8; 32];
+		for i in 0..8 {
+			let random_value = unsafe { esp_random() };
+			if random_value == 0 {
+				panic!("Random value is 0, cannot use as seed");
+			}
 
-	// Check for null or invalid pointers
-	if buffer.is_empty() {
-		log::error!("fill_random: buffer is empty");
-		return;
-	}
+			seed[i*4] = (random_value >> 24) as u8;
+			seed[i*4 + 1] = (random_value >> 16) as u8;
+			seed[i*4 + 2] = (random_value >> 8) as u8;
+			seed[i*4 + 3] = random_value as u8;
+		}
 
-	// Call the C function with additional safety checks
-	unsafe {
-		log::debug!("fill_random: calling esp_fill_random");
-		esp_fill_random(buffer.as_mut_ptr(), buffer.len());
-		log::debug!("fill_random: esp_fill_random completed");
-	}
-
-	// Log the first few bytes for debugging
-	if buffer.len() >= 4 {
-		log::debug!(
-			"fill_random: first 4 bytes = {:02x} {:02x} {:02x} {:02x}",
-			buffer[0],
-			buffer[1],
-			buffer[2],
-			buffer[3]
-		);
-	}
+		Arc::new(Mutex::new(ChaCha20Rng::from_seed(seed)))
+	};
 }
 
-/// Get a random u32 using ESP32's hardware RNG with increased entropy
+/// Get a cryptographically secure random u32 using ChaCha20.
 ///
-/// This function collects multiple samples from the hardware RNG and combines
-/// them using XOR operations to increase entropy. It uses a constant-time
-/// approach by always iterating 10 times with a small delay between iterations.
+/// This function uses the ChaCha20 algorithm, which is designed for
+/// cryptographic security. It's suitable for security-sensitive operations
+/// where the randomness quality is critical.
+///
+/// ChaCha20 provides:
+/// 1. Cryptographic security (suitable for keys, nonces, etc.)
+/// 2. Excellent statistical properties
+/// 3. Good performance on embedded systems
+///
+/// # Returns
+/// A cryptographically secure random 32-bit unsigned integer
 pub fn random_u32() -> u32 {
-	// Start with an initial random value
-	let mut result = unsafe { esp_random() };
+	let mut rng = CHACHA_RNG
+		.lock()
+		.expect("Failed to lock mutex");
 
-	// Collect 10 additional samples and XOR them with the result
-	for _ in 0..10 {
-		// Small delay to ensure different entropy sources
-		// This helps ensure we get different values from the hardware RNG
-		unsafe {
-			delay_ms(5);
-		}
-
-		// XOR with a new random sample
-		result ^= unsafe { esp_random() };
-	}
-
-	result
-}
-
-/// Generate a random number in the range [0, max)
-///
-/// This function uses the enhanced random_u32() function to generate a random
-/// number within the specified range. It ensures an unbiased distribution by
-/// rejecting values that would create bias.
-pub fn random_range(max: u32) -> u32 {
-	if max == 0 {
-		return 0;
-	}
-
-	// Calculate the largest multiple of max that fits in u32
-	let limit = u32::MAX - (u32::MAX % max);
-
-	// Generate random numbers until we get one within the unbiased range
-	loop {
-		let r = random_u32();
-		if r < limit {
-			return r % max;
-		}
-	}
+	rng.next_u32()
 }

@@ -229,6 +229,16 @@ extern "C"
 		delay(ms);
 	}
 
+	void delay_us(uint32_t us)
+	{
+		delayMicroseconds(us);
+	}
+
+	uint64_t micro_seconds()
+	{
+		return micros();
+	}
+
 	void esp_twdt_reset()
 	{
 		esp_task_wdt_reset();

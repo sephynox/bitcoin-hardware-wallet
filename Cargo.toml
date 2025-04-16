@@ -28,7 +28,14 @@ opt-level = "z"
 
 [features]
 sd_card = []
-std = ["bdk_wallet/std", "hex/std", "sha2/std", "snafu/std"]
+std = [
+    "bdk_wallet/std",
+    "hex/std",
+    "sha2/std",
+    "snafu/std",
+    "zeroize/std",
+    "rand_chacha/std",
+]
 default = ["std", "little_endian", "experimental", "sd_card"]
 little_endian = []
 
@@ -67,6 +74,18 @@ version = "0.7.0"
 
 [dependencies.lazy_static]
 version = "1.4.0"
+
+[dependencies.rand_chacha]
+version = "0.9.0"
+default-features = false
+
+[dependencies.zeroize]
+version = "1.8.1"
+default-features = false
+features = ["derive"]
+
+[dependencies.secrecy]
+version = "0.10.3"
 
 [dependencies.slint]
 version = "1.10.0"
