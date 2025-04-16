@@ -388,6 +388,7 @@ dependencies = [
  "bitcoin_hashes 0.13.0",
  "serde",
  "unicode-normalization",
+ "zeroize",
 ]
 
 [[package]]
@@ -441,6 +442,7 @@ dependencies = [
  "slint-build",
  "snafu",
  "spin",
+ "strum 0.27.1",
  "urlencoding",
  "zeroize",
 ]

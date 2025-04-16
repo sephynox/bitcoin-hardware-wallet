@@ -54,6 +54,9 @@ pub enum WalletError {
 	#[snafu(display("Wallet not initialized: {message}"))]
 	WalletNotInitialized { message: String },
 
+	#[snafu(display("Coin error: {message}"))]
+	CoinError { message: String, source: CoinError },
+
 	#[snafu(whatever, display("{message}"))]
 	Whatever {
 		message: String,
@@ -81,5 +84,23 @@ impl From<bitcoin::bip32::Error> for WalletError {
 impl From<bip39::Error> for WalletError {
 	fn from(error: bip39::Error) -> Self {
 		WalletError::CreationError { message: error.to_string() }
+	}
+}
+
+/// Error type for coin operations
+#[derive(Debug, PartialEq, Snafu)]
+#[snafu(visibility(pub))]
+pub enum CoinError {
+	/// Invalid coin type
+	#[snafu(display("Invalid coin type: {message}"))]
+	InvalidCoinType { message: String },
+}
+
+pub type CoinResult<T = ()> = Result<T, CoinError>;
+
+/// Convert CoinError to WalletError
+impl From<CoinError> for WalletError {
+	fn from(error: CoinError) -> Self {
+		WalletError::CoinError { message: error.to_string(), source: error }
 	}
 }

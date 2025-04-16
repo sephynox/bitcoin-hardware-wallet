@@ -6,15 +6,13 @@ use std::path::Path;
 use bip39::Mnemonic;
 use bitcoin::{Address, Network};
 use sha2::{Digest, Sha256};
+use zeroize::Zeroize;
 
 use crate::core::btc::bip::bip44::HDWallet;
-use crate::core::btc::bip::bip44::{Legacy, LegacyDerivationPathScheme};
-use crate::core::btc::bip::bip84::{SegWitDerivationPathScheme, Segwitv0};
-use crate::core::btc::bip::bip86::{Tap, TaprootDerivationPathScheme};
-use crate::core::btc::ScriptContext;
 use crate::core::errors::{WalletError, WalletResult};
-use crate::core::DerivationPathScheme;
 use crate::core::Wallet;
+
+use super::bip::bip44::WalletConfig;
 
 /// AddressManager handles address generation and tracking to prevent address
 /// reuse
@@ -30,69 +28,22 @@ use crate::core::Wallet;
 ///
 /// It maintains a record of used addresses to prevent reuse, even when
 /// restoring from a seed phrase on a new device.
-pub struct BitcoinWallet<Context: ScriptContext, Scheme: DerivationPathScheme> {
+#[derive(Zeroize)]
+pub struct BitcoinWallet {
 	/// The HD wallet for address derivation
-	account: HDWallet<Context, Scheme>,
+	account: HDWallet,
 	/// Set of used external (receiving) addresses
+	#[zeroize(skip)]
 	used_external_addresses: BTreeSet<String>,
 	/// Set of used internal (change) addresses
+	#[zeroize(skip)]
 	used_internal_addresses: BTreeSet<String>,
 	/// Path to the file storing used addresses
+	#[zeroize(skip)]
 	address_file_path: String,
 }
 
-impl<Context: ScriptContext, Scheme: DerivationPathScheme> BitcoinWallet<Context, Scheme> {
-	/// Create a new AddressManager from a mnemonic
-	///
-	/// # Arguments
-	/// * `mnemonic` - The BIP39 mnemonic
-	/// * `coin_type` - The coin type (0 for Bitcoin, 1 for Bitcoin Testnet)
-	/// * `account` - The account index
-	/// * `network` - The Bitcoin network
-	/// * `address_file_path` - Path to the file storing used addresses
-	///
-	/// # Returns
-	/// * `WalletResult<Self>` - The AddressManager or an error
-	pub fn new(
-		mnemonic: &Mnemonic,
-		coin_type: u32,
-		account: u32,
-		network: Network,
-		address_file_path: &str,
-	) -> WalletResult<Self> {
-		// Create the HD wallet
-		let mut account = HDWallet::from_mnemonic(mnemonic, coin_type, account, network)?;
-
-		// Initialize the used address sets
-		let mut used_external_addresses = BTreeSet::new();
-		let mut used_internal_addresses = BTreeSet::new();
-
-		// Load used addresses from file if it exists
-		if Path::new(address_file_path).exists() {
-			Self::load_addresses_from_file(
-				address_file_path,
-				&mut used_external_addresses,
-				&mut used_internal_addresses,
-			)?;
-
-			// Set the address indices based on the loaded addresses
-			if !used_external_addresses.is_empty() {
-				account.set_external_index(used_external_addresses.len() as u32);
-			}
-
-			if !used_internal_addresses.is_empty() {
-				account.set_internal_index(used_internal_addresses.len() as u32);
-			}
-		}
-
-		Ok(Self {
-			account,
-			used_external_addresses,
-			used_internal_addresses,
-			address_file_path: address_file_path.to_string(),
-		})
-	}
-
+impl BitcoinWallet {
 	/// Get a new unused receiving address
 	///
 	/// # Returns
@@ -154,7 +105,7 @@ impl<Context: ScriptContext, Scheme: DerivationPathScheme> BitcoinWallet<Context
 	/// * `u32` - The current external address index
 	pub fn external_index(&self) -> u32 {
 		self.account
-			.external_index()
+			.get_external_index()
 	}
 
 	/// Get the current internal (change) address index
@@ -163,7 +114,7 @@ impl<Context: ScriptContext, Scheme: DerivationPathScheme> BitcoinWallet<Context
 	/// * `u32` - The current internal address index
 	pub fn internal_index(&self) -> u32 {
 		self.account
-			.internal_index()
+			.get_internal_index()
 	}
 
 	/// Get the account extended public key (xpub)
@@ -181,7 +132,7 @@ impl<Context: ScriptContext, Scheme: DerivationPathScheme> BitcoinWallet<Context
 	/// * `WalletResult<String>` - The master key fingerprint
 	pub fn master_fingerprint(&self) -> WalletResult<String> {
 		self.account
-			.master_fingerprint()
+			.get_master_fingerprint()
 	}
 
 	/// Load used addresses from a file
@@ -261,10 +212,7 @@ impl<Context: ScriptContext, Scheme: DerivationPathScheme> BitcoinWallet<Context
 
 		Ok(())
 	}
-}
 
-/// Implementation of utility methods for AddressManager
-impl<Context: ScriptContext, Scheme: DerivationPathScheme> BitcoinWallet<Context, Scheme> {
 	/// Performs simple XOR encryption/decryption with a key derived from
 	/// the passphrase.
 	///
@@ -294,8 +242,8 @@ impl<Context: ScriptContext, Scheme: DerivationPathScheme> BitcoinWallet<Context
 	}
 }
 
-/// Implementation of the Wallet trait for AddressManager
-impl<Context: ScriptContext, Scheme: DerivationPathScheme> Wallet for BitcoinWallet<Context, Scheme> {
+/// Implementation of the Wallet trait for BitcoinWallet
+impl Wallet for BitcoinWallet {
 	fn encrypt(&self, mnemonic: String, passphrase: &str) -> WalletResult<String> {
 		// Encrypt the mnemonic phrase using XOR with the passphrase-derived key
 		let encrypted_data = Self::xor_with_key(mnemonic.as_bytes(), passphrase);
@@ -368,98 +316,60 @@ impl<Context: ScriptContext, Scheme: DerivationPathScheme> Wallet for BitcoinWal
 	fn get_internal_descriptor(&self) -> Option<String> {
 		// Use the account's methods to get the descriptors
 		self.account
-			.internal_descriptor()
+			.get_internal_descriptor()
 			.ok()
 	}
 }
 
-/// Type alias for a Legacy (P2PKH) address manager
-pub type LegacyAddressManager = BitcoinWallet<Legacy, LegacyDerivationPathScheme>;
+impl TryFrom<WalletConfig> for BitcoinWallet {
+	type Error = WalletError;
 
-/// Type alias for a SegWit v0 (P2WPKH) address manager
-pub type SegWitAddressManager = BitcoinWallet<Segwitv0, SegWitDerivationPathScheme>;
+	/// Create a new BitcoinWallet from a config
+	///
+	/// # Arguments
+	/// * `config` - The wallet configuration
+	///
+	/// # Returns
+	/// The BitcoinWallet or an error
+	fn try_from(config: WalletConfig) -> Result<Self, Self::Error> {
+		// Create the HD wallet
+		let mut account = HDWallet::try_from(config)?;
+		let fingerprint = account.get_master_fingerprint()?;
+		let address_file_path = format!(
+			"{}_{}_{}_addresses.txt",
+			fingerprint,
+			account.get_coin_type(),
+			account.get_account()
+		);
 
-/// Type alias for a Taproot (P2TR) address manager
-pub type TaprootAddressManager = BitcoinWallet<Tap, TaprootDerivationPathScheme>;
+		// Initialize the used address sets
+		let mut used_external_addresses = BTreeSet::new();
+		let mut used_internal_addresses = BTreeSet::new();
 
-/// Implementation of From<&str> for LegacyAddressManager
-impl From<&str> for LegacyAddressManager {
-	fn from(mnemonic_phrase: &str) -> Self {
-		// Parse the mnemonic
-		let mnemonic = match Mnemonic::parse(mnemonic_phrase) {
-			Ok(m) => m,
-			Err(e) => {
-				log::error!("Failed to parse mnemonic: {}", e);
-				panic!("Failed to parse mnemonic: {}", e);
+		// Load used addresses from file if it exists
+		if Path::new(&address_file_path).exists() {
+			Self::load_addresses_from_file(
+				&address_file_path,
+				&mut used_external_addresses,
+				&mut used_internal_addresses,
+			)?;
+
+			// Set the address indices based on the loaded addresses
+			if !used_external_addresses.is_empty() {
+				account.set_external_index(used_external_addresses.len() as u32);
 			}
-		};
 
-		// Create the address manager with a temporary file path
-		// The caller should update the file path if needed
-		let temp_file_path = "temp_addresses.txt";
-		let manager = match Self::new(&mnemonic, 0, 0, Network::Bitcoin, temp_file_path) {
-			Ok(m) => m,
-			Err(e) => {
-				log::error!("Failed to create address manager: {}", e);
-				panic!("Failed to create address manager: {}", e);
+			if !used_internal_addresses.is_empty() {
+				account.set_internal_index(used_internal_addresses.len() as u32);
 			}
-		};
+		}
 
-		manager
-	}
-}
-
-/// Implementation of From<&str> for SegWitAddressManager
-impl From<&str> for SegWitAddressManager {
-	fn from(mnemonic_phrase: &str) -> Self {
-		// Parse the mnemonic
-		let mnemonic = match Mnemonic::parse(mnemonic_phrase) {
-			Ok(m) => m,
-			Err(e) => {
-				log::error!("Failed to parse mnemonic: {}", e);
-				panic!("Failed to parse mnemonic: {}", e);
-			}
-		};
-
-		// Create the address manager with a temporary file path
-		// The caller should update the file path if needed
-		let temp_file_path = "temp_addresses.txt";
-		let manager = match Self::new(&mnemonic, 0, 0, Network::Bitcoin, temp_file_path) {
-			Ok(m) => m,
-			Err(e) => {
-				log::error!("Failed to create address manager: {}", e);
-				panic!("Failed to create address manager: {}", e);
-			}
-		};
-
-		manager
-	}
-}
-
-/// Implementation of From<&str> for TaprootAddressManager
-impl From<&str> for TaprootAddressManager {
-	fn from(mnemonic_phrase: &str) -> Self {
-		// Parse the mnemonic
-		let mnemonic = match Mnemonic::parse(mnemonic_phrase) {
-			Ok(m) => m,
-			Err(e) => {
-				log::error!("Failed to parse mnemonic: {}", e);
-				panic!("Failed to parse mnemonic: {}", e);
-			}
-		};
-
-		// Create the address manager with a temporary file path
-		// The caller should update the file path if needed
-		let temp_file_path = "temp_addresses.txt";
-		let manager = match Self::new(&mnemonic, 0, 0, Network::Bitcoin, temp_file_path) {
-			Ok(m) => m,
-			Err(e) => {
-				log::error!("Failed to create address manager: {}", e);
-				panic!("Failed to create address manager: {}", e);
-			}
-		};
-
-		manager
+		Ok(Self {
+			account,
+			used_external_addresses,
+			used_internal_addresses,
+			address_file_path: address_file_path.to_string(),
+		})
 	}
 }
 
