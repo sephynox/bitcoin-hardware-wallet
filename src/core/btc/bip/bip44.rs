@@ -340,8 +340,7 @@ impl HDAccount<Legacy> {
 	/// * `WalletResult<String>` - The internal descriptor string or an error
 	pub fn internal_descriptor(&self) -> WalletResult<String> {
 		self.internal_descriptor
-			.as_ref()
-			.map(|s| s.clone())
+			.clone()
 			.ok_or_else(|| WalletError::DescriptorError { message: "Internal descriptor not available".to_string() })
 	}
 

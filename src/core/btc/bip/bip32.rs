@@ -50,7 +50,7 @@ impl ExtendedKey<Legacy> {
 	/// * `WalletResult<Self>` - The BIP32 extended key or an error
 	pub fn from_mnemonic(mnemonic: String, path: &str, network: Network) -> WalletResult<Self> {
 		// Validate the mnemonic
-		let mnemonic_obj = execute_in_constant_time(|| Mnemonic::parse(mnemonic), 1 * 1000 * 500 /* 500ms */)
+		let mnemonic_obj = execute_in_constant_time(|| Mnemonic::parse(mnemonic), 1000 * 500 /* 500ms */)
 			.map_err(|e| WalletError::DerivationError { message: format!("Invalid mnemonic: {}", e) })?;
 
 		// Validate the derivation path (basic format check)
@@ -65,11 +65,11 @@ impl ExtendedKey<Legacy> {
 					.clone()
 					.into_extended_key()
 			},
-			1 * 1000 * 500, /* 500ms */
+			1000 * 500, /* 500ms */
 		)
 		.map_err(|e| WalletError::DerivationError { message: e.to_string() })?;
 
-		let xprv = execute_in_constant_time(|| key.into_xprv(network), 1 * 1000 * 500 /* 500ms */)
+		let xprv = execute_in_constant_time(|| key.into_xprv(network), 1000 * 500 /* 500ms */)
 			.ok_or_else(|| WalletError::DerivationError { message: "Failed to derive private key".to_string() })?;
 
 		// Serialize xprv to Base58
@@ -108,7 +108,7 @@ impl ExtendedKey<Legacy> {
 
 			execute_in_constant_time(
 				|| <Mnemonic as DerivableKey<Legacy>>::into_extended_key(mnemonic),
-				1 * 1000 * 500, /* 500ms */
+				1000 * 500, /* 500ms */
 			)
 			.map_err(|e| WalletError::DerivationError { message: format!("Failed to generate extended key: {}", e) })
 		} else {
@@ -168,7 +168,7 @@ impl ExtendedKey<Legacy> {
 
 			execute_in_constant_time(
 				|| ExtendedKey::from_mnemonic(mnemonic.to_string(), &full_path, self.network),
-				1 * 1000 * 500, /* 500ms */
+				1000 * 500, /* 500ms */
 			)
 		} else {
 			// If we don't have a mnemonic, we can't derive the child key
@@ -215,7 +215,7 @@ impl ExtendedKey<Legacy> {
 	/// # Returns
 	/// * `WalletResult<Mnemonic>` - The mnemonic or an error
 	fn mnemonic_from_str(mnemonic: &str) -> WalletResult<Mnemonic> {
-		execute_in_constant_time(|| Mnemonic::parse(mnemonic), 1 * 1000 * 500 /* 500ms */)
+		execute_in_constant_time(|| Mnemonic::parse(mnemonic), 1000 * 500 /* 500ms */)
 			.map_err(|e| WalletError::DerivationError { message: format!("Invalid mnemonic: {}", e) })
 	}
 }

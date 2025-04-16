@@ -6,7 +6,7 @@ use crate::drivers::random;
 /// Generates a new mnemonic with the specified word count
 pub fn generate_mnemonic(word_count: u16) -> String {
 	// 1 second in microseconds
-	let time = 1 * 1000 * 1000;
+	let time = 1000 * 1000;
 	// Execute the mnemonic generation in constant time
 	execute_in_constant_time(|| internal_generate_mnemonic(word_count).to_string(), time)
 }
