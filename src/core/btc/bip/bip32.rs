@@ -9,12 +9,84 @@ use bdk_wallet::bitcoin::Network;
 use bdk_wallet::keys::bip39::Mnemonic;
 use bdk_wallet::keys::DerivableKey;
 use bdk_wallet::keys::ScriptContext;
-use bdk_wallet::miniscript::Legacy;
+use bdk_wallet::miniscript::{Legacy, Segwitv0, Tap};
 use secrecy::{ExposeSecret, SecretBox};
 use zeroize::Zeroize;
 
 use crate::core::errors::{WalletError, WalletResult};
 use crate::core::utils::constant_time::execute_in_constant_time;
+
+/// Trait defining common functionality for BIP32 extended keys
+pub trait BIP32Key {
+	/// Get the network.
+	///
+	/// # Returns
+	/// * `Network` - The Bitcoin network
+	fn network(&self) -> Network;
+
+	/// Get the derivation path.
+	///
+	/// # Returns
+	/// * `&str` - The derivation path
+	fn path(&self) -> &str;
+
+	/// Derive a child key from this key.
+	///
+	/// # Arguments
+	/// * `path` - The derivation path relative to this key (e.g., "0/0" or
+	///   "1'/0") or absolute (e.g., "m/0/0")
+	///
+	/// # Returns
+	/// * `WalletResult<Self>` - The derived key or an error
+	fn derive_child(&self, path: &str) -> WalletResult<Self>
+	where
+		Self: Sized;
+
+	/// Get the master key fingerprint.
+	///
+	/// # Returns
+	/// * `WalletResult<String>` - The master key fingerprint as a hex string
+	fn get_fingerprint(&self) -> WalletResult<String>;
+
+	/// Get the parent key fingerprint.
+	///
+	/// # Returns
+	/// * `WalletResult<[u8; 4]>` - The parent key fingerprint as a byte array
+	fn get_parent_fingerprint(&self) -> WalletResult<[u8; 4]>;
+
+	/// Get the child number.
+	///
+	/// # Returns
+	/// * `WalletResult<u32>` - The child number
+	fn get_child_number(&self) -> WalletResult<u32>;
+
+	/// Check if this key is a private key.
+	///
+	/// # Returns
+	/// * `bool` - True if this is a private key, false otherwise
+	fn is_private(&self) -> bool;
+
+	/// Get the private key (xprv) if available.
+	///
+	/// # Returns
+	/// * `WalletResult<Xpriv>` - The private key or an error
+	fn get_xpriv(&self) -> WalletResult<Xpriv>;
+
+	/// Get the public key (xpub).
+	///
+	/// # Returns
+	/// * `WalletResult<Xpub>` - The public key or an error
+	fn get_xpub(&self) -> WalletResult<Xpub>;
+
+	/// Validate a derivation path.
+	///
+	/// # Arguments
+	/// * `path` - The derivation path to validate
+	///
+	/// # Returns
+	/// * `WalletResult<()>` - Ok if the path is valid, Err otherwise
+	fn validate_path(path: &str) -> WalletResult<()>;
+}
 
 /// BIP32 implementation for Hierarchical Deterministic wallets.
 ///
@@ -44,7 +116,7 @@ pub struct ExtendedKey<Context: ScriptContext> {
 	network: Network,
 }
 
-impl ExtendedKey<Legacy> {
+impl<Context: ScriptContext> ExtendedKey<Context> {
 	/// Create a new BIP32 extended key from a mnemonic and derivation path.
 	///
 	/// # Arguments
@@ -55,33 +127,29 @@ impl ExtendedKey<Legacy> {
 	/// # Returns
 	/// * `WalletResult<Self>` - The BIP32 extended key or an error
 	pub fn from_mnemonic(mnemonic: String, path: &str, network: Network) -> WalletResult<Self> {
-		// Validate the mnemonic
-		let mnemonic_obj = execute_in_constant_time(|| Mnemonic::parse(mnemonic), 1000 * 500 /* 500ms */)?;
-
-		// Validate the derivation path
+		let mnemonic_obj = execute_in_constant_time(|| Mnemonic::parse(&mnemonic), 1000 * 500)?;
 		Self::validate_path(path)?;
-
-		// Derive the extended private key (xprv)
-		let key: bdk_wallet::keys::ExtendedKey<Legacy> = execute_in_constant_time(
+		let key: bdk_wallet::keys::ExtendedKey<Context> = execute_in_constant_time(
 			|| {
 				mnemonic_obj
 					.clone()
 					.into_extended_key()
 			},
-			1000 * 500, /* 500ms */
+			1000 * 500,
 		)?;
-
-		let _phantom = PhantomData;
 		let secp = Secp256k1::new();
-		let path: String = path.to_string();
-		let xprv = execute_in_constant_time(|| key.into_xprv(network), 1000 * 500 /* 500ms */)
+		let xprv = execute_in_constant_time(|| key.into_xprv(network), 1000 * 500)
 			.ok_or_else(|| WalletError::DerivationError { message: "Failed to convert to xprv".to_string() })?;
 		let fingerprint = xprv
 			.fingerprint(&secp)
 			.to_bytes();
-		let xprv = Some(SecretBox::new(Box::new(xprv.to_string())));
-
-		Ok(Self { network, xprv, path, fingerprint, _phantom })
+		Ok(Self {
+			_phantom: PhantomData,
+			xprv: Some(SecretBox::new(Box::new(xprv.to_string()))),
+			path: path.to_string(),
+			fingerprint,
+			network,
+		})
 	}
 
 	/// Create a new BIP32 extended key from an xprv string and derivation path.
@@ -112,8 +180,8 @@ impl ExtendedKey<Legacy> {
 			return Err(WalletError::DerivationError { message: "Empty derivation path not allowed".to_string() });
 		}
 
-		// Validate the  path
-		Self::validate_path(path)?;
+		// Validate the path
+		<Self as BIP32Key>::validate_path(path)?;
 
 		let secp = Secp256k1::new();
 		let child_xprv = if path == "m" {
@@ -246,14 +314,80 @@ impl ExtendedKey<Legacy> {
 
 		Ok(Xpub::from_priv(&secp, &xprv))
 	}
+}
 
-	/// Validate a derivation path.
-	///
-	/// # Arguments
-	/// * `path` - The derivation path to validate
-	///
-	/// # Returns
-	/// * `WalletResult<()>` - Ok if the path is valid, Err otherwise
+impl<Context: ScriptContext> BIP32Key for ExtendedKey<Context> {
+	fn network(&self) -> Network {
+		self.network
+	}
+
+	fn path(&self) -> &str {
+		&self.path
+	}
+
+	fn derive_child(&self, path: &str) -> WalletResult<Self> {
+		let normalized_path = path.trim_start_matches("m/");
+		if normalized_path.is_empty() {
+			return Err(WalletError::DerivationError { message: "Empty derivation path not allowed".to_string() });
+		}
+
+		let full_path = if path == "m" {
+			self.path
+				.clone()
+		} else if self.path == "m"
+			|| self
+				.path
+				.is_empty()
+		{
+			format!("m/{}", normalized_path)
+		} else {
+			format!("{}/{}", self.path, normalized_path)
+		};
+
+		let xprv = self.get_xpriv()?;
+		Self::from_xprv(xprv, &full_path, self.network)
+	}
+
+	fn get_fingerprint(&self) -> WalletResult<String> {
+		Ok(hex::encode(self.fingerprint))
+	}
+
+	fn get_parent_fingerprint(&self) -> WalletResult<[u8; 4]> {
+		let xprv = self.get_xpriv()?;
+		Ok(xprv
+			.parent_fingerprint
+			.to_bytes())
+	}
+
+	fn get_child_number(&self) -> WalletResult<u32> {
+		let xprv = self.get_xpriv()?;
+		Ok(xprv
+			.child_number
+			.into())
+	}
+
+	fn is_private(&self) -> bool {
+		self.get_xpriv()
+			.is_ok()
+	}
+
+	fn get_xpriv(&self) -> WalletResult<Xpriv> {
+		let xprv_str = self
+			.xprv
+			.as_ref()
+			.ok_or_else(|| {
+				WalletError::DerivationError { message: format!("No private key available at path {}", self.path) }
+			})?;
+
+		Ok(Xpriv::from_str(xprv_str.expose_secret())?)
+	}
+
+	fn get_xpub(&self) -> WalletResult<Xpub> {
+		let secp = Secp256k1::new();
+		let xprv = self.get_xpriv()?;
+		Ok(Xpub::from_priv(&secp, &xprv))
+	}
+
 	fn validate_path(path: &str) -> WalletResult<()> {
 		let deriv_path = DerivationPath::from_str(path)?;
 		let indices: Vec<_> = deriv_path
@@ -269,7 +403,10 @@ impl ExtendedKey<Legacy> {
 			if !index.is_hardened() {
 				log::error!("Invalid derivation path: index {} at level {} is not hardened", index, i);
 				return Err(WalletError::DerivationError {
-					message: format!("Top-level index {} must be hardened", index),
+					message: format!(
+						"Index {} at level {} (purpose, coin_type, or account) must be hardened",
+						index, i
+					),
 				});
 			}
 		}
@@ -278,8 +415,17 @@ impl ExtendedKey<Legacy> {
 	}
 }
 
+// Legacy address implementation (P2PKH)
+impl ExtendedKey<Legacy> {}
+
+// SegWit v0 address implementation (P2WPKH)
+impl ExtendedKey<Segwitv0> {}
+
+// Taproot address implementation (P2TR)
+impl ExtendedKey<Tap> {}
+
 /// Implementation of TryFrom for converting an ExtendedKey to a String
-impl TryFrom<ExtendedKey<Legacy>> for String {
+impl<Context: ScriptContext> TryFrom<ExtendedKey<Context>> for String {
 	type Error = WalletError;
 
 	/// Try to convert an ExtendedKey to a String
@@ -289,7 +435,7 @@ impl TryFrom<ExtendedKey<Legacy>> for String {
 	///
 	/// # Returns
 	/// * `Result<String, WalletError>` - The string representation or an error
-	fn try_from(key: ExtendedKey<Legacy>) -> Result<Self, Self::Error> {
+	fn try_from(key: ExtendedKey<Context>) -> Result<Self, Self::Error> {
 		// Try to get the private key first
 		match key.get_xpriv() {
 			Ok(xprv) => Ok(xprv.to_string()),
@@ -417,5 +563,38 @@ mod tests {
 		assert_eq!(prefixed_key.path(), "m/44'/0'/0'/0/0");
 		assert_eq!(prefixed_key.network(), network);
 		assert!(prefixed_key.is_private());
+	}
+
+	#[test]
+	fn test_bip84_from_mnemonic() {
+		let mnemonic = "abandon ... about";
+		let path = "m/84'/0'/0'/0/0";
+		let key = ExtendedKey::<Segwitv0>::from_mnemonic(mnemonic, path, Network::Bitcoin).unwrap();
+		assert_eq!(key.path(), path);
+		assert!(key.is_private());
+	}
+
+	#[test]
+	fn test_bip86_from_mnemonic() {
+		let mnemonic = "abandon ... about";
+		let path = "m/86'/0'/0'/0/0";
+		let key = ExtendedKey::<Tap>::from_mnemonic(mnemonic, path, Network::Bitcoin).unwrap();
+		assert_eq!(key.path(), path);
+		assert!(key.is_private());
+	}
+
+	#[test]
+	fn test_bip32_metadata() {
+		let mnemonic = "abandon ... about";
+		let path = "m/44'/0'/0'/0/0";
+		let key = ExtendedKey::<Legacy>::from_mnemonic(mnemonic, path, Network::Bitcoin).unwrap();
+		let parent_fp = key
+			.get_parent_fingerprint()
+			.unwrap();
+		let child_num = key
+			.get_child_number()
+			.unwrap();
+		assert_eq!(parent_fp.len(), 4);
+		assert_eq!(child_num, 0);
 	}
 }

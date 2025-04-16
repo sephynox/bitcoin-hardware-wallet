@@ -108,7 +108,7 @@ impl HDAccount<Legacy> {
 		// Construct the BIP44 path for the account
 		let path = format!("m/44'/{}'/{}'", coin_type, account);
 		// Derive the account key
-		let account_key = ExtendedKey::from_mnemonic(mnemonic.to_string(), &path, network)?;
+		let account_key = ExtendedKey::<Legacy>::from_mnemonic(mnemonic.to_string(), &path, network)?;
 
 		log::debug!("Account key derived successfully");
 		log::debug!("Creating descriptors for BDK wallet");
