@@ -100,7 +100,7 @@ pub trait BIP32Key {
 /// - Sensitive operations occur in constant-time
 ///
 /// See: https://github.com/bitcoin/bips/blob/master/bip-0032.mediawiki
-#[derive(Zeroize)]
+#[derive(Debug, Zeroize)]
 #[zeroize(drop)]
 pub struct ExtendedKey<Context: ScriptContext> {
 	_phantom: PhantomData<Context>,

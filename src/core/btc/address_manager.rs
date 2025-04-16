@@ -8,7 +8,7 @@ use bdk_wallet::keys::bip39::Mnemonic;
 use bdk_wallet::keys::ScriptContext;
 use bdk_wallet::miniscript::Legacy;
 
-use crate::core::btc::bip::bip44::HDAccount;
+use crate::core::btc::bip::bip44::{HDWallet, LegacyDerivationPathScheme};
 use crate::core::errors::{WalletError, WalletResult};
 
 /// AddressManager handles address generation and tracking to prevent address
@@ -18,8 +18,8 @@ use crate::core::errors::{WalletError, WalletResult};
 /// wallets and maintains a record of used addresses to prevent reuse, even when
 /// restoring from a seed phrase on a new device.
 pub struct AddressManager<Context: ScriptContext> {
-	/// The BIP44 account for address derivation
-	account: HDAccount<Context>,
+	/// The HD wallet for address derivation
+	account: HDWallet<Context, LegacyDerivationPathScheme>,
 	/// Set of used external (receiving) addresses
 	used_external_addresses: BTreeSet<String>,
 	/// Set of used internal (change) addresses
@@ -47,8 +47,8 @@ impl AddressManager<Legacy> {
 		network: Network,
 		address_file_path: &str,
 	) -> WalletResult<Self> {
-		// Create the BIP44 account
-		let mut account = HDAccount::from_mnemonic(mnemonic, coin_type, account, network)?;
+		// Create the HD wallet
+		let mut account = HDWallet::from_mnemonic(mnemonic, coin_type, account, network)?;
 
 		// Initialize the used address sets
 		let mut used_external_addresses = BTreeSet::new();

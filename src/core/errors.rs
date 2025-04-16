@@ -89,3 +89,9 @@ impl From<bdk_wallet::keys::KeyError> for WalletError {
 		WalletError::Whatever { message: format!("Key error: {}", err), source: Some(Box::new(err)) }
 	}
 }
+
+impl From<bdk_wallet::descriptor::DescriptorError> for WalletError {
+	fn from(err: bdk_wallet::descriptor::DescriptorError) -> Self {
+		WalletError::Whatever { message: format!("Descriptor error: {}", err), source: Some(Box::new(err)) }
+	}
+}

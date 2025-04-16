@@ -1,46 +1,99 @@
+use std::marker::PhantomData;
+
 use bdk_wallet::{
 	bitcoin::{secp256k1::Secp256k1, Address, Network},
-	keys::{bip39::Mnemonic, DerivableKey, ExtendedKey as BDKExtendedKey, ScriptContext},
-	miniscript::Legacy,
+	keys::{bip39::Mnemonic, ScriptContext},
+	miniscript::{Legacy, Segwitv0, Tap},
 	KeychainKind, Wallet as BdkWallet,
 };
+use zeroize::Zeroize;
 
-use super::bip32::ExtendedKey;
+use super::bip32::{BIP32Key, ExtendedKey};
+use super::{DerivationPathScheme, SegWitDerivationPathScheme, TaprootDerivationPathScheme};
 use crate::core::errors::{WalletError, WalletResult};
 
-/// BIP44 implementation for Hierarchical Deterministic wallets
+/// BIP44 derivation path scheme (Legacy addresses - P2PKH).
 ///
-/// BIP44 defines a standard for deriving a tree of keys from a single seed
-/// using a specific path structure: m / purpose' / coin_type' / account' /
-/// change / address_index
+/// BIP44 defines a logical hierarchy for deterministic wallets based on an
+/// algorithm described in BIP32, which allows handling multiple coins,
+/// accounts, and receiving and change addresses.
+///
+/// The path structure is: m/44'/coin_type'/account'/change/address_index
+///
+/// For Bitcoin:
+/// - 44': Purpose (BIP44)
+/// - 0': Coin type (Bitcoin)
+/// - account': Account index
+/// - 0: External chain (receiving addresses)
+/// - 1: Internal chain (change addresses)
+/// - address_index: Address index
 ///
 /// See: https://github.com/bitcoin/bips/blob/master/bip-0044.mediawiki
-pub struct HDAccount<Context: ScriptContext> {
+pub struct LegacyDerivationPathScheme;
+
+impl DerivationPathScheme for LegacyDerivationPathScheme {
+	fn purpose() -> u32 {
+		44
+	}
+
+	fn descriptor_prefix() -> &'static str {
+		"pkh"
+	}
+
+	fn descriptor_format(fingerprint: &str, coin_type: u32, account: u32, xprv: &str) -> (String, String) {
+		(
+			format!("pkh([{}/44h/{}h/{}h]{}/*)", fingerprint, coin_type, account, xprv),
+			format!("pkh([{}/44h/{}h/{}h]{}/1/*)", fingerprint, coin_type, account, xprv),
+		)
+	}
+}
+
+/// Hierarchical Deterministic wallet implementation.
+///
+/// This implementation supports multiple address types through different
+/// derivation path schemes:
+/// - BIP44: Legacy addresses (P2PKH) with
+///   m/44'/coin_type'/account'/change/index
+/// - BIP84: SegWit v0 addresses (P2WPKH) with
+///   m/84'/coin_type'/account'/change/index
+/// - BIP86: Taproot addresses (P2TR) with
+///   m/86'/coin_type'/account'/change/index
+///
+/// See:
+/// - https://github.com/bitcoin/bips/blob/master/bip-0044.mediawiki (Legacy)
+/// - https://github.com/bitcoin/bips/blob/master/bip-0084.mediawiki (SegWit v0)
+/// - https://github.com/bitcoin/bips/blob/master/bip-0086.mediawiki (Taproot)
+#[derive(Debug, Zeroize)]
+pub struct HDWallet<Context: ScriptContext, Scheme: DerivationPathScheme> {
 	/// The coin type (0 for Bitcoin, 1 for Bitcoin Testnet)
 	coin_type: u32,
 	/// The account index
 	account: u32,
-	/// The network (mainnet, testnet, etc.)
-	network: Network,
 	/// The extended key for the account
 	account_key: ExtendedKey<Context>,
 	/// The current external (receiving) address index
 	external_index: u32,
 	/// The current internal (change) address index
 	internal_index: u32,
-	/// The BDK wallet instance for address derivation
-	wallet: Option<BdkWallet>,
 	/// External descriptor for the wallet
 	external_descriptor: Option<String>,
 	/// Internal descriptor for the wallet
 	internal_descriptor: Option<String>,
+	/// The BDK wallet instance for address derivation
+	#[zeroize(skip)] // bdk_wallet does not support zeroization
+	wallet: BdkWallet,
+	/// The network (mainnet, testnet, etc.)
+	#[zeroize(skip)]
+	network: Network,
+	/// Phantom data for the derivation path scheme
+	_scheme: PhantomData<Scheme>,
 }
 
-impl HDAccount<Legacy> {
+impl<Context: ScriptContext, Scheme: DerivationPathScheme> HDWallet<Context, Scheme> {
 	/// Creates output descriptors for the wallet from a mnemonic.
 	///
 	/// This method generates the external (receiving) and internal (change)
-	/// descriptors using BIP44 derivation paths.
+	/// descriptors using the appropriate derivation path scheme.
 	///
 	/// # Parameters
 	/// * `mnemonic` - The BIP39 mnemonic to derive keys from
@@ -51,48 +104,22 @@ impl HDAccount<Legacy> {
 	/// # Returns
 	/// * `WalletResult<(String, String)>` - A tuple of (external_descriptor,
 	///   internal_descriptor) or an error
+
 	fn create_descriptors(
-		mnemonic: &Mnemonic,
-		network: Network,
+		account_key: &ExtendedKey<Context>,
 		coin_type: u32,
 		account: u32,
 	) -> WalletResult<(String, String)> {
-		log::debug!("Generating extended key from mnemonic");
-
-		// Generate the extended key from the mnemonic
-		let xkey: BDKExtendedKey = mnemonic
-			.clone()
-			.into_extended_key()
-			.map_err(|e| WalletError::DerivationError { message: format!("Failed to generate extended key: {}", e) })?;
-		// Convert to xprv
-		let xprv = xkey
-			.into_xprv(network)
-			.ok_or_else(|| WalletError::DerivationError { message: "Failed to convert to xprv".to_string() })?;
-
-		log::debug!("Extended key generated successfully");
-		log::debug!("Creating xprv fingerprint");
-
-		// Create a secp context
 		let secp = Secp256k1::new();
-		// Create descriptors using BIP44 derivation paths
-		let fingerprint = xprv.fingerprint(&secp);
+		let xprv = account_key.get_xpriv()?;
+		let fingerprint = xprv
+			.fingerprint(&secp)
+			.to_string();
 
-		log::debug!("Fingerprint created successfully");
-		log::debug!("Creating descriptors using BIP44 derivation paths");
-
-		// External descriptor uses path m/44'/coin_type'/account'/0/* (for receiving
-		// addresses)
-		let external_descriptor = format!("wpkh([{}/44h/{}h/{}h]{}/*)", fingerprint, coin_type, account, xprv);
-		// Internal descriptor uses path m/44'/coin_type'/account'/1/* (for change
-		// addresses)
-		let internal_descriptor = format!("wpkh([{}/44h/{}h/{}h]{}/1/*)", fingerprint, coin_type, account, xprv);
-
-		log::debug!("Descriptors created successfully");
-
-		Ok((external_descriptor, internal_descriptor))
+		Ok(Scheme::descriptor_format(&fingerprint, coin_type, account, &xprv.to_string()))
 	}
 
-	/// Create a new BIP44 account from a mnemonic
+	/// Create a new HD wallet from a mnemonic.
 	///
 	/// # Arguments
 	/// * `mnemonic` - The BIP39 mnemonic
@@ -101,47 +128,34 @@ impl HDAccount<Legacy> {
 	/// * `network` - The Bitcoin network
 	///
 	/// # Returns
-	/// * `WalletResult<Self>` - The BIP44 account or an error
+	/// * `WalletResult<Self>` - The HD wallet or an error
 	pub fn from_mnemonic(mnemonic: &Mnemonic, coin_type: u32, account: u32, network: Network) -> WalletResult<Self> {
-		log::debug!("Creating BIP44 account from mnemonic");
-
-		// Construct the BIP44 path for the account
-		let path = format!("m/44'/{}'/{}'", coin_type, account);
+		// Construct the path for the account using the scheme's purpose
+		let path = format!("m/{}'/{}'/{}'", Scheme::purpose(), coin_type, account);
 		// Derive the account key
-		let account_key = ExtendedKey::<Legacy>::from_mnemonic(mnemonic.to_string(), &path, network)?;
-
-		log::debug!("Account key derived successfully");
-		log::debug!("Creating descriptors for BDK wallet");
-
+		let account_key = ExtendedKey::<Context>::from_mnemonic(mnemonic.to_string(), &path, network)?;
 		// Create descriptors for the BDK wallet
-		let (external_descriptor, internal_descriptor) =
-			Self::create_descriptors(mnemonic, network, coin_type, account)?;
-
-		log::debug!("Descriptors created successfully");
-		log::debug!("Creating wallet");
-
+		let (external_descriptor, internal_descriptor) = Self::create_descriptors(&account_key, coin_type, account)?;
 		// Create the BDK wallet
 		let wallet = BdkWallet::create(external_descriptor.clone(), internal_descriptor.clone())
 			.network(network)
-			.create_wallet_no_persist()
-			.map_err(|e| WalletError::CreationError { message: format!("Failed to create wallet: {}", e) })?;
-
-		log::debug!("Wallet created successfully");
+			.create_wallet_no_persist()?;
 
 		Ok(Self {
 			coin_type,
 			account,
 			network,
 			account_key,
+			wallet,
 			external_index: 0,
 			internal_index: 0,
-			wallet: Some(wallet),
 			external_descriptor: Some(external_descriptor),
 			internal_descriptor: Some(internal_descriptor),
+			_scheme: PhantomData,
 		})
 	}
 
-	/// Get the next external (receiving) address
+	/// Get the next external (receiving) address.
 	///
 	/// # Returns
 	/// * `WalletResult<(Address, u32)>` - The address and its index, or an
@@ -150,12 +164,16 @@ impl HDAccount<Legacy> {
 		let address = self.derive_address(false, self.external_index)?;
 		let index = self.external_index;
 
+		if index >= 5_000_000 {
+			return Err(WalletError::DerivationError { message: "Index too large".to_string() });
+		}
+
 		self.external_index += 1;
 
 		Ok((address, index))
 	}
 
-	/// Get the next internal (change) address
+	/// Get the next internal (change) address.
 	///
 	/// # Returns
 	/// * `WalletResult<(Address, u32)>` - The address and its index, or an
@@ -164,12 +182,16 @@ impl HDAccount<Legacy> {
 		let address = self.derive_address(true, self.internal_index)?;
 		let index = self.internal_index;
 
+		if index >= 5_000_000 {
+			return Err(WalletError::DerivationError { message: "Index too large".to_string() });
+		}
+
 		self.internal_index += 1;
 
 		Ok((address, index))
 	}
 
-	/// Derive an address at a specific index
+	/// Derive an address at a specific index.
 	///
 	/// # Arguments
 	/// * `internal` - Whether to derive an internal (change) address
@@ -178,16 +200,6 @@ impl HDAccount<Legacy> {
 	/// # Returns
 	/// * `WalletResult<Address>` - The derived address or an error
 	pub fn derive_address(&self, internal: bool, index: u32) -> WalletResult<Address> {
-		// Get the wallet instance
-		let wallet = self
-			.wallet
-			.as_ref()
-			.ok_or_else(|| {
-				WalletError::WalletNotInitialized {
-					message: "BDK wallet not initialized. Cannot derive address.".to_string(),
-				}
-			})?;
-
 		// Determine the keychain kind (external or internal)
 		let keychain_kind = if internal {
 			KeychainKind::Internal
@@ -196,12 +208,15 @@ impl HDAccount<Legacy> {
 		};
 
 		// Get the address at the specified index
-		let address_info = wallet.peek_address(keychain_kind, index);
+		let address_info = self
+			.wallet
+			.peek_address(keychain_kind, index);
+
 		Ok(address_info.address)
 	}
 
 	/// Helper method to extract a substring from a descriptor based on
-	/// delimiters
+	/// delimiters.
 	///
 	/// # Parameters
 	/// * `descriptor` - The descriptor string to extract from
@@ -238,7 +253,7 @@ impl HDAccount<Legacy> {
 		Ok(descriptor[start_idx..end_idx].to_string())
 	}
 
-	/// Get the account extended public key (xpub)
+	/// Get the account extended public key (xpub).
 	///
 	/// # Returns
 	/// * `WalletResult<String>` - The account xpub or an error
@@ -253,7 +268,102 @@ impl HDAccount<Legacy> {
 		self.extract_from_descriptor(descriptor, ']', "/0/*")
 	}
 
-	/// Get the master key fingerprint
+	/// Get the current external (receiving) address index.
+	///
+	/// # Returns
+	/// * `u32` - The current external address index
+	pub fn external_index(&self) -> u32 {
+		self.external_index
+	}
+
+	/// Get the current internal (change) address index.
+	///
+	/// # Returns
+	/// * `u32` - The current internal address index
+	pub fn internal_index(&self) -> u32 {
+		self.internal_index
+	}
+
+	/// Set the external (receiving) address index.
+	///
+	/// # Arguments
+	/// * `index` - The new external address index
+	pub fn set_external_index(&mut self, index: u32) {
+		self.external_index = index;
+	}
+
+	/// Set the internal (change) address index.
+	///
+	/// # Arguments
+	/// * `index` - The new internal address index
+	pub fn set_internal_index(&mut self, index: u32) {
+		self.internal_index = index;
+	}
+
+	/// Get the derivation path for this account.
+	///
+	/// # Returns
+	/// * `String` - The account derivation path
+	pub fn path(&self) -> String {
+		self.account_key
+			.path()
+			.to_string()
+	}
+
+	/// Get the network.
+	///
+	/// # Returns
+	/// * `Network` - The Bitcoin network
+	pub fn network(&self) -> Network {
+		self.network
+	}
+
+	/// Get the coin type.
+	///
+	/// # Returns
+	/// * `u32` - The coin type
+	pub fn coin_type(&self) -> u32 {
+		self.coin_type
+	}
+
+	/// Get the account index.
+	///
+	/// # Returns
+	/// * `u32` - The account index
+	pub fn account(&self) -> u32 {
+		self.account
+	}
+
+	/// Get the internal descriptor string.
+	///
+	/// # Returns
+	/// * `WalletResult<String>` - The internal descriptor string or an error
+	pub fn internal_descriptor(&self) -> WalletResult<String> {
+		self.internal_descriptor
+			.clone()
+			.ok_or_else(|| WalletError::DescriptorError { message: "Internal descriptor not available".to_string() })
+	}
+
+	/// Get the change path from the internal descriptor.
+	///
+	/// # Returns
+	/// * `WalletResult<String>` - The change path or an error
+	pub fn change_path(&self) -> WalletResult<String> {
+		// Get the internal descriptor
+		let descriptor = self.internal_descriptor()?;
+		// Extract the path (between '[' and ']')
+		let path_with_fingerprint = self.extract_from_descriptor(&descriptor, '[', "]")?;
+		// The path includes the fingerprint, so we need to extract just the path part
+		let path = path_with_fingerprint
+			.split('/')
+			.skip(1) // Skip the fingerprint
+			.collect::<Vec<&str>>()
+			.join("/");
+
+		Ok(format!("m/{}", path))
+	}
+
+	/// Get the master key fingerprint.
 	///
 	/// # Returns
 	/// * `WalletResult<String>` - The master key fingerprint
@@ -267,205 +377,163 @@ impl HDAccount<Legacy> {
 		// Extract the fingerprint (between '[' and '/')
 		self.extract_from_descriptor(descriptor, '[', "/")
 	}
-
-	/// Get the current external (receiving) address index
-	///
-	/// # Returns
-	/// * `u32` - The current external address index
-	pub fn external_index(&self) -> u32 {
-		self.external_index
-	}
-
-	/// Get the current internal (change) address index
-	///
-	/// # Returns
-	/// * `u32` - The current internal address index
-	pub fn internal_index(&self) -> u32 {
-		self.internal_index
-	}
-
-	/// Set the external (receiving) address index
-	///
-	/// # Arguments
-	/// * `index` - The new external address index
-	pub fn set_external_index(&mut self, index: u32) {
-		self.external_index = index;
-	}
-
-	/// Set the internal (change) address index
-	///
-	/// # Arguments
-	/// * `index` - The new internal address index
-	pub fn set_internal_index(&mut self, index: u32) {
-		self.internal_index = index;
-	}
-
-	/// Get the derivation path for this account
-	///
-	/// # Returns
-	/// * `String` - The account derivation path
-	pub fn path(&self) -> String {
-		self.account_key
-			.path()
-			.to_string()
-	}
-
-	/// Get the network
-	///
-	/// # Returns
-	/// * `Network` - The Bitcoin network
-	pub fn network(&self) -> Network {
-		self.network
-	}
-
-	/// Get the coin type
-	///
-	/// # Returns
-	/// * `u32` - The coin type
-	pub fn coin_type(&self) -> u32 {
-		self.coin_type
-	}
-
-	/// Get the account index
-	///
-	/// # Returns
-	/// * `u32` - The account index
-	pub fn account(&self) -> u32 {
-		self.account
-	}
-
-	/// Get the internal descriptor string
-	///
-	/// # Returns
-	/// * `WalletResult<String>` - The internal descriptor string or an error
-	pub fn internal_descriptor(&self) -> WalletResult<String> {
-		self.internal_descriptor
-			.clone()
-			.ok_or_else(|| WalletError::DescriptorError { message: "Internal descriptor not available".to_string() })
-	}
-
-	/// Get the change path from the internal descriptor
-	///
-	/// # Returns
-	/// * `WalletResult<String>` - The change path or an error
-	pub fn change_path(&self) -> WalletResult<String> {
-		// Get the internal descriptor
-		let descriptor = self.internal_descriptor()?;
-
-		// Extract the path (between '[' and ']')
-		let path_with_fingerprint = self.extract_from_descriptor(&descriptor, '[', "]")?;
-
-		// The path includes the fingerprint, so we need to extract just the path part
-		let path = path_with_fingerprint
-			.split('/')
-			.skip(1) // Skip the fingerprint
-			.collect::<Vec<&str>>()
-			.join("/");
-
-		Ok(format!("m/{}", path))
-	}
 }
+
+/// Type alias for a Legacy (P2PKH) wallet
+pub type LegacyWallet = HDWallet<Legacy, LegacyDerivationPathScheme>;
+
+/// Type alias for a SegWit v0 (P2WPKH) wallet
+pub type SegWitWallet = HDWallet<Segwitv0, SegWitDerivationPathScheme>;
+
+/// Type alias for a Taproot (P2TR) wallet
+pub type TaprootWallet = HDWallet<Tap, TaprootDerivationPathScheme>;
 
 #[cfg(test)]
 mod tests {
 	use super::*;
+	use bdk_wallet::bitcoin::Network;
 	use bdk_wallet::keys::bip39::Mnemonic;
 
+	const TEST_MNEMONIC: &str =
+		"abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about";
+
 	#[test]
-	fn test_bip44_from_mnemonic() {
-		let mnemonic_str =
-			"abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about";
-		let mnemonic = Mnemonic::parse(mnemonic_str).unwrap();
-		let coin_type = 0; // Bitcoin
+	fn test_legacy_wallet_creation() {
+		let mnemonic = Mnemonic::parse(TEST_MNEMONIC).unwrap();
+		let coin_type = 0; // Bitcoin mainnet
 		let account = 0;
 		let network = Network::Bitcoin;
 
-		let account = HDAccount::from_mnemonic(&mnemonic, coin_type, account, network).unwrap();
+		let wallet = LegacyWallet::from_mnemonic(&mnemonic, coin_type, account, network).unwrap();
 
-		assert_eq!(account.coin_type(), coin_type);
-		assert_eq!(account.account(), account.account);
-		assert_eq!(account.network(), network);
-		assert_eq!(account.external_index(), 0);
-		assert_eq!(account.internal_index(), 0);
-
-		// Verify that the wallet was initialized
-		assert!(account
-			.wallet
-			.is_some());
-
-		// Verify that the descriptors were created
-		assert!(account
-			.external_descriptor
-			.is_some());
-		assert!(account
-			.internal_descriptor
-			.is_some());
+		assert_eq!(wallet.coin_type(), coin_type);
+		assert_eq!(wallet.account(), account);
+		assert_eq!(wallet.network(), network);
+		assert_eq!(wallet.path(), "m/44'/0'/0'");
+		assert_eq!(wallet.external_index(), 0);
+		assert_eq!(wallet.internal_index(), 0);
 	}
 
 	#[test]
-	fn test_derive_address() {
-		let mnemonic_str =
-			"abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about";
-		let mnemonic = Mnemonic::parse(mnemonic_str).unwrap();
-		let coin_type = 0; // Bitcoin
+	fn test_segwit_wallet_creation() {
+		let mnemonic = Mnemonic::parse(TEST_MNEMONIC).unwrap();
+		let coin_type = 0; // Bitcoin mainnet
 		let account = 0;
 		let network = Network::Bitcoin;
 
-		let mut account = HDAccount::from_mnemonic(&mnemonic, coin_type, account, network).unwrap();
+		let wallet = SegWitWallet::from_mnemonic(&mnemonic, coin_type, account, network).unwrap();
 
-		// Get the first external address
-		let (address1, index1) = account
+		assert_eq!(wallet.coin_type(), coin_type);
+		assert_eq!(wallet.account(), account);
+		assert_eq!(wallet.network(), network);
+		assert_eq!(wallet.path(), "m/84'/0'/0'");
+		assert_eq!(wallet.external_index(), 0);
+		assert_eq!(wallet.internal_index(), 0);
+	}
+
+	#[test]
+	fn test_taproot_wallet_creation() {
+		let mnemonic = Mnemonic::parse(TEST_MNEMONIC).unwrap();
+		let coin_type = 0; // Bitcoin mainnet
+		let account = 0;
+		let network = Network::Bitcoin;
+
+		let wallet = TaprootWallet::from_mnemonic(&mnemonic, coin_type, account, network).unwrap();
+
+		assert_eq!(wallet.coin_type(), coin_type);
+		assert_eq!(wallet.account(), account);
+		assert_eq!(wallet.network(), network);
+		assert_eq!(wallet.path(), "m/86'/0'/0'");
+		assert_eq!(wallet.external_index(), 0);
+		assert_eq!(wallet.internal_index(), 0);
+	}
+
+	#[test]
+	fn test_address_derivation() {
+		let mnemonic = Mnemonic::parse(TEST_MNEMONIC).unwrap();
+		let coin_type = 0; // Bitcoin mainnet
+		let account = 0;
+		let network = Network::Bitcoin;
+
+		// Create wallets for each address type
+		let mut legacy_wallet = LegacyWallet::from_mnemonic(&mnemonic, coin_type, account, network).unwrap();
+		let mut segwit_wallet = SegWitWallet::from_mnemonic(&mnemonic, coin_type, account, network).unwrap();
+		let mut taproot_wallet = TaprootWallet::from_mnemonic(&mnemonic, coin_type, account, network).unwrap();
+
+		// Derive addresses
+		let (legacy_address, legacy_index) = legacy_wallet
 			.next_external_address()
 			.unwrap();
-		assert_eq!(index1, 0);
-
-		// Get the second external address
-		let (address2, index2) = account
+		let (segwit_address, segwit_index) = segwit_wallet
 			.next_external_address()
 			.unwrap();
-		assert_eq!(index2, 1);
-
-		// Addresses should be different
-		assert_ne!(address1.to_string(), address2.to_string());
-
-		// Test getting the account xpub
-		let xpub = account
-			.account_xpub()
+		let (taproot_address, taproot_index) = taproot_wallet
+			.next_external_address()
 			.unwrap();
-		assert!(!xpub.is_empty());
 
-		// Test getting the master fingerprint
-		let fingerprint = account
+		// Check indices
+		assert_eq!(legacy_index, 0);
+		assert_eq!(segwit_index, 0);
+		assert_eq!(taproot_index, 0);
+
+		// Check that the addresses are different
+		assert_ne!(legacy_address.to_string(), segwit_address.to_string());
+		assert_ne!(legacy_address.to_string(), taproot_address.to_string());
+		assert_ne!(segwit_address.to_string(), taproot_address.to_string());
+
+		// Check address formats
+		assert!(legacy_address
+			.to_string()
+			.starts_with('1')); // Legacy addresses start with '1'
+		assert!(segwit_address
+			.to_string()
+			.starts_with("bc1q")); // SegWit v0 addresses start with 'bc1q'
+		assert!(taproot_address
+			.to_string()
+			.starts_with("bc1p")); // Taproot addresses start with 'bc1p'
+	}
+
+	#[test]
+	fn test_descriptor_extraction() {
+		let mnemonic = Mnemonic::parse(TEST_MNEMONIC).unwrap();
+		let coin_type = 0; // Bitcoin mainnet
+		let account = 0;
+		let network = Network::Bitcoin;
+
+		// Create wallets for each address type
+		let legacy_wallet = LegacyWallet::from_mnemonic(&mnemonic, coin_type, account, network).unwrap();
+		let segwit_wallet = SegWitWallet::from_mnemonic(&mnemonic, coin_type, account, network).unwrap();
+		let taproot_wallet = TaprootWallet::from_mnemonic(&mnemonic, coin_type, account, network).unwrap();
+
+		// Get fingerprints
+		let legacy_fingerprint = legacy_wallet
 			.master_fingerprint()
 			.unwrap();
-		assert!(!fingerprint.is_empty());
-	}
-
-	#[test]
-	fn test_internal_descriptor_and_change_path() {
-		let mnemonic_str =
-			"abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about";
-		let mnemonic = Mnemonic::parse(mnemonic_str).unwrap();
-		let coin_type = 0; // Bitcoin
-		let account = 0;
-		let network = Network::Bitcoin;
-
-		let account = HDAccount::from_mnemonic(&mnemonic, coin_type, account, network).unwrap();
-
-		// Test getting the internal descriptor
-		let internal_desc = account
-			.internal_descriptor()
+		let segwit_fingerprint = segwit_wallet
+			.master_fingerprint()
 			.unwrap();
-		assert!(!internal_desc.is_empty());
-		assert!(internal_desc.contains("/1/*"));
+		let taproot_fingerprint = taproot_wallet
+			.master_fingerprint()
+			.unwrap();
 
-		// Test getting the change path
-		let change_path = account
+		// All fingerprints should be the same since they come from the same mnemonic
+		assert_eq!(legacy_fingerprint, segwit_fingerprint);
+		assert_eq!(legacy_fingerprint, taproot_fingerprint);
+
+		// Get change paths
+		let legacy_change_path = legacy_wallet
 			.change_path()
 			.unwrap();
-		assert!(!change_path.is_empty());
-		assert!(change_path.contains("44h"));
-		assert!(change_path.contains("0h"));
-		assert!(change_path.contains("0h"));
+		let segwit_change_path = segwit_wallet
+			.change_path()
+			.unwrap();
+		let taproot_change_path = taproot_wallet
+			.change_path()
+			.unwrap();
+
+		// Change paths should follow the correct BIP format
+		assert_eq!(legacy_change_path, "m/44h/0h/0h/1");
+		assert_eq!(segwit_change_path, "m/84h/0h/0h/1");
+		assert_eq!(taproot_change_path, "m/86h/0h/0h/1");
 	}
 }
