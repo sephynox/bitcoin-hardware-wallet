@@ -69,7 +69,7 @@ impl ExtendedKey {
 					WalletError::DerivationError { message: format!("Failed to create master key: {}", e) }
 				})
 			},
-			1000 * 500, // 500ms
+			1000 * 20000, // 20 seconds - This is slow
 		)?;
 
 		// If the path is just "m", use the master key directly

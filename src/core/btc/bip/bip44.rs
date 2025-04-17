@@ -527,12 +527,13 @@ impl TryFrom<WalletConfig> for HDWallet {
 
 		// Get the scheme index
 		let purpose = scheme.get_purpose();
+		let count_type = u32::from(coin_type);
 		// Get the raw passphrase
 		let passphrase = passphrase
 			.expose_secret()
 			.clone();
 		// Construct the path for the account using the scheme's purpose
-		let path = format!("m/{}'/{}'/{}'", purpose, coin_type, account);
+		let path = format!("m/{}'/{}'/{}'", purpose, count_type, account);
 		// Derive the account key
 		let account_key = ExtendedKey::from_mnemonic(mnemonic, &path, network, passphrase)?;
 		// Create descriptors for the BDK wallet

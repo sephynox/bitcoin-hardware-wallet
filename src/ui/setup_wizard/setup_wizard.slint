@@ -226,8 +226,6 @@ export component SlintSetupWizard inherits Window {
                     // PIN creation successful, store the PIN
                     root.pin = data;
                     root.pin-created(data);
-                    // Trigger setup completed callback
-                    root.setup_completed();
                 }
             }
         }
@@ -239,12 +237,7 @@ export component SlintSetupWizard inherits Window {
         width: parent.width;
         height: parent.height;
 
-        finalize-setup := SlintFinalizeSetup {
-            // Call the setup_completed callback when this screen is shown
-            setup-complete() => {
-                root.setup_completed();
-            }
-        }
+        finalize-setup := SlintFinalizeSetup { }
     }
 
     // Error message dialog that responds to show-message property

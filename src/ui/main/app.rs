@@ -75,12 +75,16 @@ impl MainAppWindow {
 					// Update loading message
 					ui.invoke_show_loading("Verifying PIN".into(), "Loading wallet file...".into());
 
-					let fs = crate::FS
-						.lock()
-						.expect("Failed to lock FS driver");
-
 					// Check if wallet file exists
-					if !fs.file_exists(constants::ENCRYPTED_SEED_FILE) {
+					let file_exists = {
+						let fs = crate::FS
+							.lock()
+							.expect("Failed to lock FS driver");
+
+						fs.file_exists(constants::ENCRYPTED_SEED_FILE)
+					};
+
+					if !file_exists {
 						log::error!("Encrypted seed file not found");
 						ui.invoke_hide_loading();
 						ui.invoke_show_error("Wallet not found. Please set up a wallet first.".into());

@@ -131,20 +131,22 @@ impl BitcoinWallet {
 		external_addresses: &mut BTreeSet<String>,
 		internal_addresses: &mut BTreeSet<String>,
 	) -> WalletResult<()> {
-		let fs = FS
-			.lock()
-			.expect("Failed to lock FS driver");
-
 		// Check if the file exists
-		if !fs.file_exists(file_path) {
-			log::debug!("Address file does not exist: {}", file_path);
-			return Ok(());
-		}
+		let file_contents = {
+			let fs = FS
+				.lock()
+				.expect("Failed to lock FS driver");
 
-		// Read the file
-		let file_contents = fs
-			.read_file_string(file_path)
-			.map_err(|e| WalletError::IOError { message: format!("Failed to read address file: {}", e) })?;
+			// Check if the file exists
+			if !fs.file_exists(file_path) {
+				log::debug!("Address file does not exist: {}", file_path);
+				return Ok(());
+			}
+
+			// Read the file
+			fs.read_file_string(file_path)
+				.map_err(|e| WalletError::IOError { message: format!("Failed to read address file: {}", e) })
+		}?;
 
 		// Parse the contents
 		for line in file_contents.lines() {
@@ -185,10 +187,6 @@ impl BitcoinWallet {
 	/// # Returns
 	/// * `WalletResult<()>` - Success or an error
 	fn save_addresses_to_file(&self) -> WalletResult<()> {
-		let fs = FS
-			.lock()
-			.expect("Failed to lock FS driver");
-
 		// Build the file content
 		let mut content = String::new();
 
@@ -203,8 +201,13 @@ impl BitcoinWallet {
 		}
 
 		// Write to the file using the FS driver
-		fs.write_file(&self.address_file_path, content.as_bytes())
-			.map_err(|e| WalletError::IOError { message: format!("Failed to write to address file: {}", e) })
+		{
+			let fs = FS
+				.lock()
+				.expect("Failed to lock FS driver");
+
+			Ok(fs.write_file(&self.address_file_path, content.as_bytes())?)
+		}
 	}
 }
 
@@ -272,7 +275,7 @@ impl TryFrom<WalletConfig> for BitcoinWallet {
 		let address_file_path = format!(
 			"{}_{}_{}_addresses.txt",
 			fingerprint,
-			account.get_coin_type(),
+			u32::from(account.get_coin_type()), // Convert to u32 explicitly
 			account.get_account()
 		);
 
@@ -280,13 +283,20 @@ impl TryFrom<WalletConfig> for BitcoinWallet {
 		let mut used_external_addresses = BTreeSet::new();
 		let mut used_internal_addresses = BTreeSet::new();
 
-		// Initialize the FS driver
-		let fs = FS
-			.lock()
-			.expect("Failed to lock FS driver");
+		// Check if the file exists
+		let file_exists = {
+			let fs = FS
+				.lock()
+				.expect("Failed to lock FS driver");
+			let exists = fs.file_exists(&address_file_path);
+
+			exists
+		};
 
 		// Load used addresses from file if it exists
-		if fs.file_exists(&address_file_path) {
+		if file_exists {
+			log::debug!("Loading used addresses from {}", address_file_path);
+
 			Self::load_addresses_from_file(
 				&address_file_path,
 				&mut used_external_addresses,
@@ -301,6 +311,8 @@ impl TryFrom<WalletConfig> for BitcoinWallet {
 			if !used_internal_addresses.is_empty() {
 				account.set_internal_index(used_internal_addresses.len() as u32);
 			}
+		} else {
+			log::debug!("Address file does not yet exist: {}", address_file_path);
 		}
 
 		Ok(Self {

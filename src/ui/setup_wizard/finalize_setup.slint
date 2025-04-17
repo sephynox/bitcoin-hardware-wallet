@@ -2,26 +2,6 @@
 // Shows a completion message with checkmark and calls setup_complete()
 
 export component SlintFinalizeSetup {
-    // Callbacks
-    callback setup-complete();
-
-    // Call setup-complete when this component is shown
-    // This ensures the callback is triggered once when the component is displayed
-    property <bool> did-call-complete: false;
-
-    // Trigger the callback once when shown
-    public function trigger-complete() {
-        if (!did-call-complete) {
-            did-call-complete = true;
-            setup-complete();
-        }
-    }
-
-    // Automatically trigger the callback when the component is created
-    init => {
-        trigger-complete();
-    }
-
     width: 480px;
     height: 800px;
 

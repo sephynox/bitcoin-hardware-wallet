@@ -2,6 +2,7 @@ use alloc::fmt::Debug;
 
 use base64::prelude::*;
 use secrecy::{ExposeSecret, SecretBox};
+use serde::ser::SerializeStruct;
 use serde::{Deserialize, Serialize};
 use zeroize::Zeroize;
 
@@ -85,11 +86,16 @@ impl Serialize for Bip39ExportData {
 	where
 		S: serde::Serializer,
 	{
-		// Serialize the encrypted mnemonic as a string
-		serializer.serialize_str(
+		// Create a proper JSON object with a "seed" field
+		let mut state = serializer.serialize_struct("Bip39ExportData", 1)?;
+
+		state.serialize_field(
+			"seed",
 			self.seed
 				.expose_secret(),
-		)
+		)?;
+
+		state.end()
 	}
 }
 
@@ -126,14 +132,27 @@ impl Bip39ExportData {
 	/// # Returns
 	/// The mnemonic wrapped in a `SecretBox`
 	pub fn load_mnemonic_from_file(file_path: &str, passphrase: String) -> ExportResult<SecretBox<String>> {
-		let fs = FS
-			.lock()
-			.expect("Failed to lock FS driver");
+		// Read the file content
+		let file_content = {
+			let fs = FS
+				.lock()
+				.expect("Failed to lock FS driver");
 
-		// Read the encrypted mnemonic from the file
-		let encrypted_mnemonic = fs.read_file_string(file_path)?;
-		// Load into an export data struct
-		let export_data = Bip39ExportData::from(encrypted_mnemonic);
+			fs.read_file_string(file_path)?
+		};
+
+		// Try to parse as JSON first
+		let export_data: Bip39ExportData = match serde_json::from_str(&file_content) {
+			Ok(data) => {
+				log::debug!("Successfully parsed export data as JSON");
+				data
+			}
+			Err(e) => {
+				log::debug!("Failed to parse as JSON, trying raw format: {}", e);
+				// Try the old format as a fallback (direct base64 string)
+				Bip39ExportData::from(file_content)
+			}
+		};
 
 		// Attempt to decrypt the mnemonic
 		let mnemonic = export_data.decrypt_mnemonic(&passphrase)?;
@@ -152,14 +171,38 @@ impl Bip39ExportData {
 		let encrypted_mnemonic = self
 			.seed
 			.expose_secret();
+
 		// Decode the base64-encoded encrypted mnemonic
-		let encrypted_data = BASE64_STANDARD.decode(encrypted_mnemonic)?;
+		log::debug!("Decoding base64 encrypted data...");
+
+		let encrypted_data = match BASE64_STANDARD.decode(encrypted_mnemonic) {
+			Ok(data) => data,
+			Err(e) => {
+				log::error!("Base64 decoding error: {}", e);
+				return Err(e.into());
+			}
+		};
+
 		// Use the Crypto module to decrypt the mnemonic
+		log::debug!("Decrypting data with passphrase...");
+
 		let decrypted =
 			execute_in_constant_time(|| Crypto::decrypt(encrypted_data, passphrase), 1000 * 500 /* 500ms */)?;
 
 		// Convert the decrypted bytes to a string
-		let mnemonic = String::from_utf8(decrypted)?;
+		log::debug!("Decryption successful, converting to string...");
+		log::debug!("Converting decrypted bytes to string...");
+
+		let mnemonic = match String::from_utf8(decrypted) {
+			Ok(s) => s,
+			Err(e) => {
+				log::error!("UTF-8 conversion error: {}", e);
+				return Err(e.into());
+			}
+		};
+
+		log::debug!("Successfully decrypted mnemonic.");
+
 		Ok(SecretBox::new(Box::new(mnemonic)))
 	}
 
@@ -171,15 +214,19 @@ impl Bip39ExportData {
 	/// # Returns
 	/// Ok if the mnemonic was saved successfully, or an error
 	pub fn save_mnemonic_to_file(&self, file_path: &str) -> ExportResult<()> {
-		let fs = FS
-			.lock()
-			.expect("Failed to lock FS driver");
-
-		// Serialize the export data
+		// Serialize the export data to JSON
 		let export_data = serde_json::to_string(&self)?;
+		log::debug!("Serialized export data to JSON");
 
-		// Write the export data to the file
-		fs.write_file(file_path, export_data.as_bytes())?;
+		// Write the export data to the file (with proper lock handling)
+		{
+			let fs = FS
+				.lock()
+				.expect("Failed to lock FS driver");
+
+			fs.write_file(file_path, export_data.as_bytes())?
+		};
+		log::debug!("Successfully wrote encrypted seed to file: {}", file_path);
 		Ok(())
 	}
 }

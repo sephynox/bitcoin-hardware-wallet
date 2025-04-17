@@ -44,6 +44,15 @@ impl From<WordCount> for u16 {
 	}
 }
 
+pub struct SetupData {
+	/// Encrypted seed
+	export_data: ExportData,
+	/// Wallet
+	wallet: BitcoinWallet,
+	/// XPUB
+	xpub: String,
+}
+
 /// Result of the setup wizard
 pub enum SetupResult {
 	Complete(ExportData),
@@ -215,6 +224,11 @@ impl SetupState {
 	/// Set the wallet
 	fn set_wallet(&mut self, wallet: BitcoinWallet) {
 		self.wallet = Some(wallet);
+	}
+
+	/// Set the PIN
+	fn set_pin(&mut self, pin: String) {
+		self.pin = Some(pin);
 	}
 }
 
@@ -410,54 +424,13 @@ impl SetupWizardWindow {
 			} else {
 				// Check if verification is complete
 				if mutex_guard.is_verification_complete() {
-					// Show loading screen during wallet generation
-					ui.invoke_show_loading_screen(
-						"Please wait...".into(),
-						"Generating extending key from mnemonic...".into(),
-					);
+					// All words verified, mark as complete
+					mutex_guard.set_verification_complete(true);
 
 					drop(mutex_guard);
 
-					let state_ptr = Arc::clone(&state_ptr);
-					slint::Timer::single_shot(
-						// Small delay to allow UI to update
-						Duration::from_millis(1000),
-						move || {
-							let mut mutex_guard = state_ptr
-								.lock()
-								.expect("Failed to lock mutex");
-
-							// All words verified, mark as complete
-							mutex_guard.set_verification_complete(true);
-
-							let passphrase = mutex_guard
-								.pin
-								.as_ref()
-								.expect("PIN not initialized")
-								.clone();
-							let mnemonic = SecretBox::new(Box::new(
-								mutex_guard
-									.mnemonic_string
-									.as_ref()
-									.expect("Mnemonic string not initialized")
-									.clone(),
-							));
-
-							// Create a wallet
-							let config = WalletConfig::new(mnemonic, passphrase).expect("Failed to create config");
-							let wallet = BitcoinWallet::try_from(config).expect("Failed to create wallet");
-
-							// Create wallet and get address
-							mutex_guard.set_wallet(wallet);
-
-							drop(mutex_guard);
-
-							// Go to PIN creation screen
-							ui.set_current_screen(ScreenType::PinCreation);
-							// Hide loading screen
-							ui.invoke_hide_loading_screen();
-						},
-					);
+					// Go to PIN creation screen
+					ui.set_current_screen(ScreenType::PinCreation);
 				} else {
 					// Get next word to verify
 					if let Ok(Some(next_word_idx)) = mutex_guard.get_next_verification_word() {
@@ -497,17 +470,46 @@ impl SetupWizardWindow {
 			let ui = ui_weak
 				.upgrade()
 				.expect("Failed to upgrade UI");
-			let mut mutex_guard = state_ptr
-				.lock()
-				.expect("Failed to lock mutex");
 
-			// Store the PIN in state
-			mutex_guard.pin = Some(pin.to_string());
+			// Show loading screen during wallet generation
+			ui.invoke_show_loading_screen("Please wait...".into(), "Generating extending key from mnemonic...".into());
 
-			drop(mutex_guard);
+			let state_ptr = Arc::clone(&state_ptr);
+			slint::Timer::single_shot(
+				// Small delay to allow UI to update
+				Duration::from_millis(500),
+				move || {
+					let mut mutex_guard = state_ptr
+						.lock()
+						.expect("Failed to lock mutex");
 
-			// Set completed and return to home
-			ui.set_current_screen(ScreenType::Complete);
+					let mnemonic = SecretBox::new(Box::new(
+						mutex_guard
+							.mnemonic_string
+							.as_ref()
+							.expect("Mnemonic string not initialized")
+							.clone(),
+					));
+
+					// Create a wallet
+					let config = WalletConfig::new(mnemonic, pin.to_string()).expect("Failed to create config");
+					let wallet = BitcoinWallet::try_from(config).expect("Failed to create wallet");
+
+					// Store the wallet in state
+					mutex_guard.set_wallet(wallet);
+					// Store the PIN in state
+					mutex_guard.set_pin(pin.to_string());
+
+					drop(mutex_guard);
+
+					// Set completed and return to home
+					ui.set_current_screen(ScreenType::Complete);
+					// Hide loading screen
+					ui.invoke_hide_loading_screen();
+					// Explicitly call setup_completed callback
+					ui.invoke_setup_completed();
+				},
+			);
 		});
 
 		// Cancelled callback
@@ -593,6 +595,8 @@ impl SetupWizardWindow {
 		let encrypted_seed = mutex_guard
 			.encrypted_seed
 			.take();
+
+		drop(mutex_guard);
 
 		if let Some(encrypted_seed) = encrypted_seed {
 			log::info!("Setup complete, returning encrypted seed");

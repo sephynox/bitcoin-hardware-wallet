@@ -5,7 +5,7 @@ pub mod export;
 pub mod utils;
 
 use serde::{Deserialize, Serialize};
-use strum::{Display, EnumIter, EnumString, FromRepr};
+use strum::{Display, EnumIter, FromRepr};
 
 use crate::core::errors::{CoinError, CoinResult, WalletError, WalletResult};
 use crate::core::export::ExportFormat;
@@ -16,19 +16,15 @@ use crate::core::export::ExportFormat;
 /// m/purpose'/coin_type'/account'/change/address_index
 ///
 /// See: https://github.com/satoshilabs/slips/blob/master/slip-0044.md
-#[derive(
-	Debug, Clone, Copy, PartialEq, Eq, Hash, Display, EnumString, EnumIter, FromRepr, Serialize, Deserialize, Default,
-)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Display, EnumIter, FromRepr, Serialize, Deserialize, Default)]
 #[repr(u32)]
 pub enum CoinType {
 	/// Bitcoin Mainnet (0)
-	#[strum(serialize = "Bitcoin")]
 	#[serde(rename = "bitcoin")]
 	#[default]
 	Bitcoin = 0,
 
 	/// Testnet (1)
-	#[strum(serialize = "Testnet")]
 	#[serde(rename = "testnet")]
 	TestNet = 1,
 }
