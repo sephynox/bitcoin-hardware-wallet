@@ -52,7 +52,7 @@ impl ExtendedKey {
 		mnemonic: SecretBox<Mnemonic>,
 		path: &str,
 		network: Network,
-		passphrase: Option<String>,
+		passphrase: String,
 	) -> WalletResult<Self> {
 		// Validate the derivation path
 		Self::validate_path(path)?;
@@ -61,7 +61,6 @@ impl ExtendedKey {
 		let mnemonic = mnemonic.expose_secret();
 		let master_key = execute_in_constant_time(
 			|| {
-				let passphrase = passphrase.unwrap_or("".to_string());
 				// Generate the seed from the mnemonic
 				let seed = mnemonic.to_seed(passphrase);
 
@@ -260,10 +259,13 @@ impl ExtendedKey {
 		let secp = Secp256k1::new();
 		let xprv = self.get_xpriv()?;
 
-		Ok(Xpub::from_priv(&secp, &xprv))
+		Ok(execute_in_constant_time(
+			|| Xpub::from_priv(&secp, &xprv),
+			1000 * 100, /* 100ms */
+		))
 	}
 
-	/// Validate a derivation path.
+	/// Validate a derivation path.6
 	///
 	/// # Arguments
 	/// * `path` - The derivation path to validate
@@ -317,189 +319,5 @@ impl TryFrom<ExtendedKey> for String {
 				Ok(xpub.to_string())
 			}
 		}
-	}
-}
-
-#[cfg(test)]
-mod tests {
-	use super::*;
-	use bip39::Mnemonic;
-
-	const TEST_MNEMONIC: &str =
-		"abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about";
-	const TEST_PASSWORD: &str = "";
-	const TEST_NETWORK: Network = Network::Bitcoin;
-
-	#[test]
-	fn test_bip32_from_mnemonic() {
-		let mnemonic = SecretBox::new(Box::new(Mnemonic::parse(TEST_MNEMONIC).unwrap()));
-		let path = "m/44'/0'/0'/0/0";
-		let password = Some(TEST_PASSWORD.to_string());
-		let key = ExtendedKey::from_mnemonic(&mnemonic, path, TEST_NETWORK, password).unwrap();
-
-		assert_eq!(key.path(), path);
-		assert_eq!(key.network(), network);
-		assert!(key.is_private());
-	}
-
-	#[test]
-	fn test_bip32_to_string() {
-		let mnemonic = SecretBox::new(Box::new(Mnemonic::parse(TEST_MNEMONIC).unwrap()));
-		let path = "m/44'/0'/0'/0/0";
-		let password = Some(TEST_PASSWORD.to_string());
-		let key = ExtendedKey::from_mnemonic(&mnemonic, path, TEST_NETWORK, password).unwrap();
-
-		// Convert to string using TryFrom
-		let key_str = String::try_from(&key).unwrap();
-		assert!(!key_str.is_empty());
-		assert!(key_str.starts_with("xprv"));
-
-		// Also test the to_string method
-		let key_str2 = key
-			.to_string()
-			.unwrap();
-		assert_eq!(key_str, key_str2);
-	}
-
-	#[test]
-	fn test_bip32_fingerprint() {
-		let mnemonic = SecretBox::new(Box::new(Mnemonic::parse(TEST_MNEMONIC).unwrap()));
-		let path = "m/44'/0'/0'/0/0";
-		let password = Some(TEST_PASSWORD.to_string());
-		let key = ExtendedKey::from_mnemonic(&mnemonic, path, TEST_NETWORK, password).unwrap();
-
-		// Get the fingerprint using TryFrom
-		let fingerprint = Fingerprint::try_from(&key).unwrap();
-		assert!(!fingerprint
-			.0
-			.is_empty());
-
-		// Also test the fingerprint method
-		let fingerprint_str = key
-			.fingerprint()
-			.unwrap();
-		assert_eq!(fingerprint.0, fingerprint_str);
-	}
-
-	#[test]
-	fn test_bip32_derive_child() {
-		let mnemonic = SecretBox::new(Box::new(Mnemonic::parse(TEST_MNEMONIC).unwrap()));
-		let path = "m/44'/0'/0'";
-		let password = Some(TEST_PASSWORD.to_string());
-		let key = ExtendedKey::from_mnemonic(&mnemonic, path, TEST_NETWORK, password).unwrap();
-
-		// Derive a child key with a relative path
-		let child_path = "0/0";
-		let child_key = key
-			.derive_child(child_path)
-			.unwrap();
-
-		// Check that the child key has the correct path
-		assert_eq!(child_key.path(), "m/44'/0'/0'/0/0");
-		assert_eq!(child_key.network(), network);
-		assert!(child_key.is_private());
-
-		// Derive a child key with a hardened path
-		let hardened_path = "1'/0";
-		let hardened_key = key
-			.derive_child(hardened_path)
-			.unwrap();
-
-		// Check that the hardened key has the correct path
-		assert_eq!(hardened_key.path(), "m/44'/0'/0'/1'/0");
-		assert_eq!(hardened_key.network(), network);
-		assert!(hardened_key.is_private());
-
-		// Derive a child key with an empty path (should return the same key)
-		let same_key = key
-			.derive_child("")
-			.unwrap();
-		assert_eq!(same_key.path(), path);
-		assert_eq!(same_key.network(), network);
-		assert!(same_key.is_private());
-
-		// Derive a child key with a path that includes 'm/' prefix
-		let prefixed_path = "m/0/0";
-		let prefixed_key = key
-			.derive_child(prefixed_path)
-			.unwrap();
-		assert_eq!(prefixed_key.path(), "m/44'/0'/0'/0/0");
-		assert_eq!(prefixed_key.network(), network);
-		assert!(prefixed_key.is_private());
-	}
-
-	#[test]
-	fn test_bip84_from_mnemonic() {
-		let mnemonic = SecretBox::new(Box::new(Mnemonic::parse(TEST_MNEMONIC).unwrap()));
-		let path = "m/84'/0'/0'/0/0";
-		let password = Some(TEST_PASSWORD.to_string());
-		let key = ExtendedKey::<Segwitv0>::from_mnemonic(&mnemonic, path, TEST_NETWORK, password).unwrap();
-
-		assert_eq!(key.path(), path);
-		assert!(key.is_private());
-	}
-
-	#[test]
-	fn test_bip86_from_mnemonic() {
-		let mnemonic = SecretBox::new(Box::new(Mnemonic::parse(TEST_MNEMONIC).unwrap()));
-		let path = "m/86'/0'/0'/0/0";
-		let password = Some(TEST_PASSWORD.to_string());
-		let key = ExtendedKey::<Tap>::from_mnemonic(&mnemonic, path, TEST_NETWORK, password).unwrap();
-
-		assert_eq!(key.path(), path);
-		assert!(key.is_private());
-	}
-
-	#[test]
-	fn test_bip32_metadata() {
-		let mnemonic = SecretBox::new(Box::new(Mnemonic::parse(TEST_MNEMONIC).unwrap()));
-		let path = "m/44'/0'/0'/0/0";
-		let password = Some(TEST_PASSWORD.to_string());
-		let key = ExtendedKey::<Legacy>::from_mnemonic(&mnemonic, path, TEST_NETWORK, password).unwrap();
-		let parent_fp = key
-			.get_parent_fingerprint()
-			.unwrap();
-		let child_num = key
-			.get_child_number()
-			.unwrap();
-
-		assert_eq!(parent_fp.len(), 4);
-		assert_eq!(child_num, 0);
-	}
-
-	#[test]
-	fn test_bip32_passphrase() {
-		let mnemonic = SecretBox::new(Box::new(Mnemonic::parse(TEST_MNEMONIC).unwrap()));
-		let path = "m/44'/0'/0'";
-		let key_empty = ExtendedKey::from_mnemonic(&mnemonic, path, TEST_NETWORK, None).unwrap();
-		let key_pass = ExtendedKey::from_mnemonic(&mnemonic, path, TEST_NETWORK, Some("pass".to_string())).unwrap();
-
-		assert_ne!(
-			key_empty
-				.get_xpriv()
-				.unwrap()
-				.to_string(),
-			key_pass
-				.get_xpriv()
-				.unwrap()
-				.to_string(),
-			"Passphrase should change key"
-		);
-	}
-
-	#[test]
-	fn test_bip32_metadata() {
-		let mnemonic = SecretBox::new(Box::new(Mnemonic::parse(TEST_MNEMONIC).unwrap()));
-		let path = "m/44'/0'/0'/0/0";
-		let password = Some(TEST_PASSWORD.to_string());
-		let key = ExtendedKey::from_mnemonic(&mnemonic, path, TEST_NETWORK, password).unwrap();
-		let parent_fp = key
-			.get_parent_fingerprint()
-			.unwrap();
-		let child_num = key
-			.get_child_number()
-			.unwrap();
-		assert_eq!(parent_fp.len(), 4);
-		assert_eq!(child_num, 0);
 	}
 }

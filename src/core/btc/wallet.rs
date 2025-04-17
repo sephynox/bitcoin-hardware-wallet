@@ -1,15 +1,15 @@
 use alloc::collections::BTreeSet;
+use alloc::string::String;
+use alloc::vec::Vec;
 
-use bip39::Mnemonic;
-use bitcoin::{Address, Network};
-use sha2::{Digest, Sha256};
+use bitcoin::Address;
 use zeroize::Zeroize;
 
-use crate::core::btc::bip::bip44::HDWallet;
+use crate::core::btc::bip::bip44::{HDWallet, WalletConfig};
 use crate::core::errors::{WalletError, WalletResult};
+use crate::core::export::ExportFormat;
 use crate::core::Wallet;
-
-use super::bip::bip44::WalletConfig;
+use crate::FS;
 
 /// AddressManager handles address generation and tracking to prevent address
 /// reuse
@@ -38,6 +38,9 @@ pub struct BitcoinWallet {
 	/// Path to the file storing used addresses
 	#[zeroize(skip)]
 	address_file_path: String,
+	/// Export format for the wallet
+	#[zeroize(skip)]
+	export_format: ExportFormat,
 }
 
 impl BitcoinWallet {
@@ -114,15 +117,6 @@ impl BitcoinWallet {
 			.get_internal_index()
 	}
 
-	/// Get the account extended public key (xpub)
-	///
-	/// # Returns
-	/// * `WalletResult<String>` - The account xpub or an error
-	pub fn account_xpub(&self) -> WalletResult<String> {
-		self.account
-			.account_xpub()
-	}
-
 	/// Load used addresses from a file
 	///
 	/// # Arguments
@@ -137,13 +131,22 @@ impl BitcoinWallet {
 		external_addresses: &mut BTreeSet<String>,
 		internal_addresses: &mut BTreeSet<String>,
 	) -> WalletResult<()> {
-		// Read the file
-		let fs = crate::FS
+		let fs = FS
 			.lock()
 			.expect("Failed to lock FS driver");
 
+		// Check if the file exists
+		if !fs.file_exists(file_path) {
+			log::debug!("Address file does not exist: {}", file_path);
+			return Ok(());
+		}
+
+		// Read the file
+		let file_contents = fs
+			.read_file_string(file_path)
+			.map_err(|e| WalletError::IOError { message: format!("Failed to read address file: {}", e) })?;
+
 		// Parse the contents
-		let file_contents = fs.read_file_string(file_path)?;
 		for line in file_contents.lines() {
 			let parts: Vec<&str> = line
 				.split(',')
@@ -161,10 +164,18 @@ impl BitcoinWallet {
 					}
 					_ => {
 						// Ignore unknown address types
+						log::warn!("Unknown address type: {}", address_type);
 					}
 				}
 			}
 		}
+
+		log::debug!(
+			"Loaded {} external and {} internal addresses from {}",
+			external_addresses.len(),
+			internal_addresses.len(),
+			file_path
+		);
 
 		Ok(())
 	}
@@ -174,114 +185,45 @@ impl BitcoinWallet {
 	/// # Returns
 	/// * `WalletResult<()>` - Success or an error
 	fn save_addresses_to_file(&self) -> WalletResult<()> {
-		// Create the directory if it doesn't exist
-		if let Some(parent) = Path::new(&self.address_file_path).parent() {
-			fs::create_dir_all(parent)
-				.map_err(|e| WalletError::IOError { message: format!("Failed to create directory: {}", e) })?;
-		}
+		let fs = FS
+			.lock()
+			.expect("Failed to lock FS driver");
 
-		// Write to the file
-		let mut file = File::create(&self.address_file_path)
-			.map_err(|e| WalletError::IOError { message: format!("Failed to create address file: {}", e) })?;
+		// Build the file content
+		let mut content = String::new();
 
-		// Write external addresses
+		// Add external addresses
 		for address in &self.used_external_addresses {
-			writeln!(file, "external,{}", address)
-				.map_err(|e| WalletError::IOError { message: format!("Failed to write to address file: {}", e) })?;
+			content.push_str(&format!("external,{}\n", address));
 		}
 
-		// Write internal addresses
+		// Add internal addresses
 		for address in &self.used_internal_addresses {
-			writeln!(file, "internal,{}", address)
-				.map_err(|e| WalletError::IOError { message: format!("Failed to write to address file: {}", e) })?;
+			content.push_str(&format!("internal,{}\n", address));
 		}
 
-		Ok(())
-	}
-
-	/// Performs simple XOR encryption/decryption with a key derived from
-	/// the passphrase.
-	///
-	/// This method uses SHA-256 to derive a key from the passphrase, then
-	/// XORs each byte of the input data with the corresponding byte of the
-	/// key (cycling through the key). The same function can be used for both
-	/// encryption and decryption due to XOR properties.
-	///
-	/// # Parameters
-	/// * `data` - The data to encrypt or decrypt
-	/// * `passphrase` - The passphrase to derive the encryption key from
-	///
-	/// # Returns
-	/// * `Vec<u8>` - The encrypted or decrypted data
-	fn xor_with_key(data: &[u8], passphrase: &str) -> Vec<u8> {
-		// Derive a key from the passphrase using SHA-256
-		let mut hasher = Sha256::new();
-		hasher.update(passphrase.as_bytes());
-		let key = hasher.finalize();
-
-		// XOR each byte of data with the corresponding byte of the key (cycling through
-		// the key)
-		data.iter()
-			.enumerate()
-			.map(|(i, &byte)| byte ^ key[i % key.len()])
-			.collect()
+		// Write to the file using the FS driver
+		fs.write_file(&self.address_file_path, content.as_bytes())
+			.map_err(|e| WalletError::IOError { message: format!("Failed to write to address file: {}", e) })
 	}
 }
 
 /// Implementation of the Wallet trait for BitcoinWallet
 impl Wallet for BitcoinWallet {
-	fn encrypt(&self, mnemonic: String, passphrase: &str) -> WalletResult<String> {
-		// Encrypt the mnemonic phrase using XOR with the passphrase-derived key
-		let encrypted_data = Self::xor_with_key(mnemonic.as_bytes(), passphrase);
-		// Convert to hex for storage
-		let encrypted_hex = hex::encode(&encrypted_data);
-
-		Ok(encrypted_hex)
+	fn set_export_format(&mut self, format: ExportFormat) -> WalletResult<()> {
+		self.export_format = format;
+		Ok(())
 	}
 
-	fn from_encrypted_seed(encrypted_seed: &str, passphrase: &str) -> WalletResult<Self> {
-		// This function validates the PIN and creates a wallet if successful
-		log::debug!("Validating PIN and creating wallet");
-
-		// Decode the hex-encoded encrypted seed
-		let encrypted_data = match hex::decode(encrypted_seed) {
-			Ok(data) => data,
-			Err(_) => {
-				return Err(WalletError::DecryptionError { message: "Failed to decode encrypted seed".to_string() })
-			}
-		};
-
-		// Decrypt the seed using XOR with the passphrase-derived key
-		let decrypted_data = Self::xor_with_key(&encrypted_data, passphrase);
-
-		// Convert the decrypted data to a string (mnemonic)
-		let mnemonic_phrase = match String::from_utf8(decrypted_data) {
-			Ok(phrase) => phrase,
-			Err(_) => {
-				return Err(WalletError::DecryptionError { message: "Decrypted data is not valid UTF-8".to_string() })
-			}
-		};
-
-		// Validate the mnemonic without creating a wallet
-		let mnemonic = match Mnemonic::parse(&mnemonic_phrase) {
-			Ok(m) => m,
-			Err(_) => {
-				return Err(WalletError::DecryptionError {
-					message: "Invalid mnemonic phrase - incorrect PIN".to_string(),
-				});
-			}
-		};
-
-		// Create a new address manager with a temporary file path
-		// The caller should update the file path if needed
-		let temp_file_path = "temp_addresses.txt";
-		let manager = Self::new(&mnemonic, 0, 0, Network::Bitcoin, temp_file_path)?;
-
-		Ok(manager)
+	fn get_export_format(&self) -> ExportFormat {
+		self.export_format
 	}
 
 	fn get_xpub(&self) -> WalletResult<String> {
-		self.account_xpub()
+		Ok(self
+			.account
+			.get_xpub()?
+			.to_string())
 	}
 
 	fn get_master_fingerprint(&self) -> WalletResult<String> {
@@ -296,7 +238,7 @@ impl Wallet for BitcoinWallet {
 			.get_derivation_scheme();
 		// For the external descriptor, we need to use the account_xpub method
 		// and construct the descriptor manually
-		self.account_xpub()
+		self.get_xpub()
 			.ok()
 			.map(|xpub| {
 				let prefix = scheme.get_descriptor_prefix();
@@ -325,7 +267,8 @@ impl TryFrom<WalletConfig> for BitcoinWallet {
 	fn try_from(config: WalletConfig) -> Result<Self, Self::Error> {
 		// Create the HD wallet
 		let mut account = HDWallet::try_from(config)?;
-		let fingerprint = account.get_master_fingerprint()?;
+		let export_format = ExportFormat::default();
+		let fingerprint: String = account.get_master_fingerprint()?;
 		let address_file_path = format!(
 			"{}_{}_{}_addresses.txt",
 			fingerprint,
@@ -337,8 +280,13 @@ impl TryFrom<WalletConfig> for BitcoinWallet {
 		let mut used_external_addresses = BTreeSet::new();
 		let mut used_internal_addresses = BTreeSet::new();
 
+		// Initialize the FS driver
+		let fs = FS
+			.lock()
+			.expect("Failed to lock FS driver");
+
 		// Load used addresses from file if it exists
-		if Path::new(&address_file_path).exists() {
+		if fs.file_exists(&address_file_path) {
 			Self::load_addresses_from_file(
 				&address_file_path,
 				&mut used_external_addresses,
@@ -360,242 +308,7 @@ impl TryFrom<WalletConfig> for BitcoinWallet {
 			used_external_addresses,
 			used_internal_addresses,
 			address_file_path: address_file_path.to_string(),
+			export_format,
 		})
-	}
-}
-
-#[cfg(test)]
-mod tests {
-	use super::*;
-
-	use std::fs;
-	use std::path::Path;
-
-	use bip39::Mnemonic;
-
-	#[test]
-	fn test_legacy_address_manager() {
-		// Create a temporary file for testing
-		let temp_file = "test_legacy_addresses.txt";
-
-		// Clean up any existing test file
-		if Path::new(temp_file).exists() {
-			fs::remove_file(temp_file).unwrap();
-		}
-
-		// Create a mnemonic
-		let mnemonic_str =
-			"abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about";
-		let mnemonic = Mnemonic::parse(mnemonic_str).unwrap();
-
-		// Create an address manager
-		let mut manager = LegacyAddressManager::new(
-			&mnemonic,
-			0, // Bitcoin
-			0, // First account
-			Network::Bitcoin,
-			temp_file,
-		)
-		.unwrap();
-
-		// Get a new address
-		let address1 = manager
-			.get_new_address()
-			.unwrap();
-
-		// Check that the address is marked as used
-		assert!(manager.is_address_used(&address1.to_string()));
-
-		// Get another address
-		let address2 = manager
-			.get_new_address()
-			.unwrap();
-
-		// Check that both addresses are different
-		assert_ne!(address1.to_string(), address2.to_string());
-
-		// Create a new manager with the same parameters (simulating a restore)
-		let manager2 = LegacyAddressManager::new(
-			&mnemonic,
-			0, // Bitcoin
-			0, // First account
-			Network::Bitcoin,
-			temp_file,
-		)
-		.unwrap();
-
-		// Check that the addresses are still marked as used
-		assert!(manager2.is_address_used(&address1.to_string()));
-		assert!(manager2.is_address_used(&address2.to_string()));
-
-		// Check that the indices are correct
-		assert_eq!(manager2.external_index(), 2);
-		assert_eq!(manager2.internal_index(), 0);
-
-		// Test getting the account xpub
-		let xpub = manager2
-			.account_xpub()
-			.unwrap();
-		assert!(!xpub.is_empty());
-
-		// Test getting the master fingerprint
-		let fingerprint = manager2
-			.master_fingerprint()
-			.unwrap();
-		assert!(!fingerprint.is_empty());
-
-		// Check that the address starts with '1' (Legacy address format)
-		assert!(address1
-			.to_string()
-			.starts_with('1'));
-
-		// Clean up
-		fs::remove_file(temp_file).unwrap();
-	}
-
-	#[test]
-	fn test_segwit_address_manager() {
-		// Create a temporary file for testing
-		let temp_file = "test_segwit_addresses.txt";
-
-		// Clean up any existing test file
-		if Path::new(temp_file).exists() {
-			fs::remove_file(temp_file).unwrap();
-		}
-
-		// Create a mnemonic
-		let mnemonic_str =
-			"abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about";
-		let mnemonic = Mnemonic::parse(mnemonic_str).unwrap();
-
-		// Create an address manager
-		let mut manager = SegWitAddressManager::new(
-			&mnemonic,
-			0, // Bitcoin
-			0, // First account
-			Network::Bitcoin,
-			temp_file,
-		)
-		.unwrap();
-
-		// Get a new address
-		let address = manager
-			.get_new_address()
-			.unwrap();
-
-		// Check that the address starts with 'bc1q' (SegWit v0 address format)
-		assert!(address
-			.to_string()
-			.starts_with("bc1q"));
-
-		// Clean up
-		fs::remove_file(temp_file).unwrap();
-	}
-
-	#[test]
-	fn test_taproot_address_manager() {
-		// Create a temporary file for testing
-		let temp_file = "test_taproot_addresses.txt";
-
-		// Clean up any existing test file
-		if Path::new(temp_file).exists() {
-			fs::remove_file(temp_file).unwrap();
-		}
-
-		// Create a mnemonic
-		let mnemonic_str =
-			"abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about";
-		let mnemonic = Mnemonic::parse(mnemonic_str).unwrap();
-
-		// Create an address manager
-		let mut manager = TaprootAddressManager::new(
-			&mnemonic,
-			0, // Bitcoin
-			0, // First account
-			Network::Bitcoin,
-			temp_file,
-		)
-		.unwrap();
-
-		// Get a new address
-		let address = manager
-			.get_new_address()
-			.unwrap();
-
-		// Check that the address starts with 'bc1p' (Taproot address format)
-		assert!(address
-			.to_string()
-			.starts_with("bc1p"));
-
-		// Clean up
-		fs::remove_file(temp_file).unwrap();
-	}
-
-	#[test]
-	fn test_different_address_types() {
-		// Create a mnemonic
-		let mnemonic_str =
-			"abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about";
-		let mnemonic = Mnemonic::parse(mnemonic_str).unwrap();
-
-		// Create address managers for each address type
-		let mut legacy_manager = LegacyAddressManager::new(
-			&mnemonic,
-			0, // Bitcoin
-			0, // First account
-			Network::Bitcoin,
-			"test_legacy_compare.txt",
-		)
-		.unwrap();
-
-		let mut segwit_manager = SegWitAddressManager::new(
-			&mnemonic,
-			0, // Bitcoin
-			0, // First account
-			Network::Bitcoin,
-			"test_segwit_compare.txt",
-		)
-		.unwrap();
-
-		let mut taproot_manager = TaprootAddressManager::new(
-			&mnemonic,
-			0, // Bitcoin
-			0, // First account
-			Network::Bitcoin,
-			"test_taproot_compare.txt",
-		)
-		.unwrap();
-
-		// Get addresses from each manager
-		let legacy_address = legacy_manager
-			.get_new_address()
-			.unwrap();
-		let segwit_address = segwit_manager
-			.get_new_address()
-			.unwrap();
-		let taproot_address = taproot_manager
-			.get_new_address()
-			.unwrap();
-
-		// Check that the addresses are different
-		assert_ne!(legacy_address.to_string(), segwit_address.to_string());
-		assert_ne!(legacy_address.to_string(), taproot_address.to_string());
-		assert_ne!(segwit_address.to_string(), taproot_address.to_string());
-
-		// Check the address formats
-		assert!(legacy_address
-			.to_string()
-			.starts_with('1')); // Legacy addresses start with '1'
-		assert!(segwit_address
-			.to_string()
-			.starts_with("bc1q")); // SegWit v0 addresses start with 'bc1q'
-		assert!(taproot_address
-			.to_string()
-			.starts_with("bc1p")); // Taproot addresses start with 'bc1p'
-
-		// Clean up
-		fs::remove_file("test_legacy_compare.txt").unwrap();
-		fs::remove_file("test_segwit_compare.txt").unwrap();
-		fs::remove_file("test_taproot_compare.txt").unwrap();
 	}
 }

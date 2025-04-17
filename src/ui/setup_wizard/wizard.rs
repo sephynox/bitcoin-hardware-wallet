@@ -3,15 +3,18 @@
 //! This module orchestrates the setup wizard process using Slint UI components.
 //! Uses a state-based approach to handle screen transitions.
 
+use alloc::boxed::Box;
 use alloc::collections::BTreeMap;
 use alloc::sync::Arc;
 use alloc::time::Duration;
 
+use secrecy::SecretBox;
 use slint::{ComponentHandle, SharedString};
 
+use crate::core::btc::bip::bip44::WalletConfig;
 use crate::core::btc::wallet::BitcoinWallet;
+use crate::core::export::{Bip39ExportData, ExportData};
 use crate::core::utils::mnemonic;
-use crate::core::Wallet;
 use crate::ui::slint_backend::ESP32Backend;
 use crate::ui::{ScreenType, SlintSetupWizard};
 use crate::utils::mutex::Mutex;
@@ -43,7 +46,7 @@ impl From<WordCount> for u16 {
 
 /// Result of the setup wizard
 pub enum SetupResult {
-	Complete(String),
+	Complete(ExportData),
 	Cancelled,
 }
 
@@ -64,7 +67,7 @@ struct SetupState {
 	correct_option_idx: Option<usize>,
 	is_verified: Option<bool>,
 	wallet: Option<BitcoinWallet>,
-	encrypted_seed: Option<String>,
+	encrypted_seed: Option<ExportData>,
 	pin: Option<String>,
 }
 
@@ -427,16 +430,22 @@ impl SetupWizardWindow {
 							// All words verified, mark as complete
 							mutex_guard.set_verification_complete(true);
 
-							let mnemonic_string = &mutex_guard
-								.mnemonic_string
+							let passphrase = mutex_guard
+								.pin
 								.as_ref()
-								.expect("Mnemonic string not initialized");
-							// Create a wallet from the mnemonic
-							let mut wallet = BitcoinWallet::from(mnemonic_string.as_str());
-							// Get a bitcoin address
-							let _address = wallet
-								.get_new_address()
-								.expect("Failed to get new address");
+								.expect("PIN not initialized")
+								.clone();
+							let mnemonic = SecretBox::new(Box::new(
+								mutex_guard
+									.mnemonic_string
+									.as_ref()
+									.expect("Mnemonic string not initialized")
+									.clone(),
+							));
+
+							// Create a wallet
+							let config = WalletConfig::new(mnemonic, passphrase).expect("Failed to create config");
+							let wallet = BitcoinWallet::try_from(config).expect("Failed to create wallet");
 
 							// Create wallet and get address
 							mutex_guard.set_wallet(wallet);
@@ -532,10 +541,6 @@ impl SetupWizardWindow {
 			let mut mutex_guard = state_ptr
 				.lock()
 				.expect("Failed to lock");
-			let wallet = mutex_guard
-				.wallet
-				.take()
-				.expect("Wallet not set");
 			let pin = mutex_guard
 				.pin
 				.take()
@@ -544,12 +549,11 @@ impl SetupWizardWindow {
 				.mnemonic_string
 				.take()
 				.expect("Mnemonic not set");
-			let encrypted_seed = wallet
-				.encrypt(mnemonic, pin.as_str())
-				.expect("Failed to encrypt seed");
+			let encrypted_seed =
+				Bip39ExportData::encrypt_mnemonic(mnemonic, pin.as_str()).expect("Failed to encrypt seed");
 
 			// Save encrypted seed to state
-			mutex_guard.encrypted_seed = Some(encrypted_seed.clone());
+			mutex_guard.encrypted_seed = Some(encrypted_seed);
 
 			log::debug!("Seed encrypted successfully!");
 

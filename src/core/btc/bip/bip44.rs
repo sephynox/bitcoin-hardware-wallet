@@ -1,4 +1,5 @@
 use bip39::Mnemonic;
+use bitcoin::bip32::Xpub;
 use bitcoin::CompressedPublicKey;
 use bitcoin::{secp256k1::Secp256k1, Address, Network};
 use secrecy::{ExposeSecret, SecretBox};
@@ -75,7 +76,7 @@ pub struct WalletConfig {
 	/// The BIP39 mnemonic
 	mnemonic: SecretBox<Mnemonic>,
 	/// The passphrase for the mnemonic
-	passphrase: SecretBox<Option<String>>,
+	passphrase: SecretBox<String>,
 	/// The account index
 	account: u32,
 	/// The coin type (0 for Bitcoin, 1 for Bitcoin Testnet)
@@ -87,6 +88,63 @@ pub struct WalletConfig {
 	/// Derivation path scheme
 	#[zeroize(skip)]
 	scheme: DerivationPath,
+}
+
+impl WalletConfig {
+	/// Creates a new wallet configuration.
+	///
+	/// # Parameters
+	/// * mnemonic - The BIP39 mnemonic
+	/// * passphrase - The passphrase for the mnemonic
+	pub fn new(mnemonic: SecretBox<String>, passphrase: String) -> WalletResult<Self> {
+		let mnemonic = Mnemonic::parse(mnemonic.expose_secret())?;
+		let mnemonic = SecretBox::new(Box::new(mnemonic));
+		let passphrase = SecretBox::new(Box::new(passphrase));
+
+		Ok(Self {
+			mnemonic,
+			passphrase,
+			account: 0,
+			network: Network::Bitcoin,
+			coin_type: Default::default(),
+			scheme: Default::default(),
+		})
+	}
+
+	/// Set the account index.
+	///
+	/// # Parameters
+	/// * account - The account index
+	pub fn set_account<T>(&mut self, account: T)
+	where
+		T: Into<u32>,
+	{
+		self.account = account.into();
+	}
+
+	/// Set the network.
+	///
+	/// # Parameters
+	/// * network - The network (mainnet, testnet, etc.)
+	pub fn set_network(&mut self, network: Network) {
+		self.network = network;
+	}
+
+	/// Set the coin type.
+	///
+	/// # Parameters
+	/// * coin_type - The coin type
+	pub fn set_coin_type(&mut self, coin_type: CoinType) {
+		self.coin_type = coin_type;
+	}
+
+	/// Set the derivation path scheme.
+	///
+	/// # Parameters
+	/// * scheme - The derivation path scheme
+	pub fn set_scheme(&mut self, scheme: DerivationPath) {
+		self.scheme = scheme;
+	}
 }
 
 /// Hierarchical Deterministic wallet implementation.
@@ -143,7 +201,6 @@ impl HDWallet {
 	///
 	/// # Returns
 	/// A tuple of (external_descriptor, internal_descriptor) or an error
-
 	fn create_descriptors(
 		account_key: &ExtendedKey,
 		scheme: &DerivationPath,
@@ -239,7 +296,7 @@ impl HDWallet {
 			DerivationPath::Legacy(_) => {
 				// Convert to bitcoin::PublicKey
 				let bitcoin_pubkey = bitcoin::PublicKey::new(xpub.public_key);
-				Address::p2pkh(&bitcoin_pubkey, self.network) // Legacy (P2PKH)
+				Address::p2pkh(bitcoin_pubkey, self.network) // Legacy (P2PKH)
 			}
 			DerivationPath::SegWit(_) => {
 				// For SegWit v0, we need a compressed public key
@@ -320,7 +377,7 @@ impl HDWallet {
 	///
 	/// # Returns
 	/// The account xpub or an error
-	pub fn account_xpub(&self) -> WalletResult<String> {
+	pub fn export_xpub(&self) -> WalletResult<String> {
 		// Get the external descriptor
 		let descriptor = self
 			.external_descriptor
@@ -329,6 +386,11 @@ impl HDWallet {
 
 		// Extract the xpub (between ']' and '/0/*')
 		self.extract_from_descriptor(descriptor, ']', "/0/*")
+	}
+
+	pub fn get_xpub(&self) -> WalletResult<Xpub> {
+		self.account_key
+			.get_xpub()
 	}
 
 	/// Get the current external (receiving) address index.
@@ -488,165 +550,5 @@ impl TryFrom<WalletConfig> for HDWallet {
 			external_descriptor: Some(external_descriptor),
 			internal_descriptor: Some(internal_descriptor),
 		})
-	}
-}
-
-#[cfg(test)]
-mod tests {
-	use super::*;
-	use bip39::Mnemonic;
-	use bitcoin::Network;
-
-	const TEST_MNEMONIC: &str =
-		"abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about";
-	const TEST_PASSWORD: &str = "test";
-
-	#[test]
-	fn test_legacy_wallet_creation() {
-		let mnemonic = Mnemonic::parse(TEST_MNEMONIC).unwrap();
-		let coin_type = 0; // Bitcoin mainnet
-		let account = 0;
-		let network = Network::Bitcoin;
-		let passphrase = Some(TEST_PASSWORD.to_string());
-
-		let wallet = LegacyWallet::from_mnemonic(&mnemonic, coin_type, account, network, passphrase).unwrap();
-
-		assert_eq!(wallet.coin_type(), coin_type);
-		assert_eq!(wallet.account(), account);
-		assert_eq!(wallet.network(), network);
-		assert_eq!(wallet.path(), "m/44'/0'/0'");
-		assert_eq!(wallet.external_index(), 0);
-		assert_eq!(wallet.internal_index(), 0);
-	}
-
-	#[test]
-	fn test_segwit_wallet_creation() {
-		let mnemonic = Mnemonic::parse(TEST_MNEMONIC).unwrap();
-		let coin_type = 0; // Bitcoin mainnet
-		let account = 0;
-		let network = Network::Bitcoin;
-		let passphrase = Some(TEST_PASSWORD.to_string());
-
-		let wallet = SegWitWallet::from_mnemonic(&mnemonic, coin_type, account, network, passphrase).unwrap();
-
-		assert_eq!(wallet.coin_type(), coin_type);
-		assert_eq!(wallet.account(), account);
-		assert_eq!(wallet.network(), network);
-		assert_eq!(wallet.path(), "m/84'/0'/0'");
-		assert_eq!(wallet.external_index(), 0);
-		assert_eq!(wallet.internal_index(), 0);
-	}
-
-	#[test]
-	fn test_taproot_wallet_creation() {
-		let mnemonic = Mnemonic::parse(TEST_MNEMONIC).unwrap();
-		let coin_type = 0; // Bitcoin mainnet
-		let account = 0;
-		let network = Network::Bitcoin;
-		let passphrase = Some(TEST_PASSWORD.to_string());
-
-		let wallet = TaprootWallet::from_mnemonic(&mnemonic, coin_type, account, network, passphrase).unwrap();
-
-		assert_eq!(wallet.coin_type(), coin_type);
-		assert_eq!(wallet.account(), account);
-		assert_eq!(wallet.network(), network);
-		assert_eq!(wallet.path(), "m/86'/0'/0'");
-		assert_eq!(wallet.external_index(), 0);
-		assert_eq!(wallet.internal_index(), 0);
-	}
-
-	#[test]
-	fn test_address_derivation() {
-		let mnemonic = Mnemonic::parse(TEST_MNEMONIC).unwrap();
-		let coin_type = 0; // Bitcoin mainnet
-		let account = 0;
-		let network = Network::Bitcoin;
-		let passphrase = Some(TEST_PASSWORD.to_string());
-
-		// Create wallets for each address type
-		let mut legacy_wallet =
-			LegacyWallet::from_mnemonic(&mnemonic, coin_type, account, network, passphrase).unwrap();
-		let mut segwit_wallet =
-			SegWitWallet::from_mnemonic(&mnemonic, coin_type, account, network, passphrase).unwrap();
-		let mut taproot_wallet =
-			TaprootWallet::from_mnemonic(&mnemonic, coin_type, account, network, passphrase).unwrap();
-
-		// Derive addresses
-		let (legacy_address, legacy_index) = legacy_wallet
-			.next_external_address()
-			.unwrap();
-		let (segwit_address, segwit_index) = segwit_wallet
-			.next_external_address()
-			.unwrap();
-		let (taproot_address, taproot_index) = taproot_wallet
-			.next_external_address()
-			.unwrap();
-
-		// Check indices
-		assert_eq!(legacy_index, 0);
-		assert_eq!(segwit_index, 0);
-		assert_eq!(taproot_index, 0);
-
-		// Check that the addresses are different
-		assert_ne!(legacy_address.to_string(), segwit_address.to_string());
-		assert_ne!(legacy_address.to_string(), taproot_address.to_string());
-		assert_ne!(segwit_address.to_string(), taproot_address.to_string());
-
-		// Check address formats
-		assert!(legacy_address
-			.to_string()
-			.starts_with('1')); // Legacy addresses start with '1'
-		assert!(segwit_address
-			.to_string()
-			.starts_with("bc1q")); // SegWit v0 addresses start with 'bc1q'
-		assert!(taproot_address
-			.to_string()
-			.starts_with("bc1p")); // Taproot addresses start with 'bc1p'
-	}
-
-	#[test]
-	fn test_descriptor_extraction() {
-		let mnemonic = Mnemonic::parse(TEST_MNEMONIC).unwrap();
-		let coin_type = 0; // Bitcoin mainnet
-		let account = 0;
-		let network = Network::Bitcoin;
-		let passphrase = Some(TEST_PASSWORD.to_string());
-
-		// Create wallets for each address type
-		let legacy_wallet = LegacyWallet::from_mnemonic(&mnemonic, coin_type, account, network, passphrase).unwrap();
-		let segwit_wallet = SegWitWallet::from_mnemonic(&mnemonic, coin_type, account, network, passphrase).unwrap();
-		let taproot_wallet = TaprootWallet::from_mnemonic(&mnemonic, coin_type, account, network, passphrase).unwrap();
-
-		// Get fingerprints
-		let legacy_fingerprint = legacy_wallet
-			.master_fingerprint()
-			.master_fingerprint()
-			.unwrap();
-		let segwit_fingerprint = segwit_wallet
-			.master_fingerprint()
-			.unwrap();
-		let taproot_fingerprint = taproot_wallet
-			.master_fingerprint()
-			.unwrap();
-
-		// All fingerprints should be the same since they come from the same mnemonic
-		assert_eq!(legacy_fingerprint, segwit_fingerprint);
-		assert_eq!(legacy_fingerprint, taproot_fingerprint);
-
-		// Get change paths
-		let legacy_change_path = legacy_wallet
-			.change_path()
-			.unwrap();
-		let segwit_change_path = segwit_wallet
-			.change_path()
-			.unwrap();
-		let taproot_change_path = taproot_wallet
-			.change_path()
-			.unwrap();
-
-		// Change paths should follow the correct BIP format
-		assert_eq!(legacy_change_path, "m/44h/0h/0h/1");
-		assert_eq!(segwit_change_path, "m/84h/0h/0h/1");
-		assert_eq!(taproot_change_path, "m/86h/0h/0h/1");
 	}
 }

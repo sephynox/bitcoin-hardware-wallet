@@ -4,6 +4,7 @@
 pub mod utils;
 
 mod constants;
+mod errors;
 mod wizard;
 
 // Re-export the main screen and types

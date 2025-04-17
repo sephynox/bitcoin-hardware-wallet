@@ -6,8 +6,9 @@ use core::str;
 use slint::{ComponentHandle, Image, SharedString, Timer};
 
 use crate::constants;
+use crate::core::btc::bip::bip44::WalletConfig;
 use crate::core::btc::wallet::BitcoinWallet;
-use crate::core::Wallet;
+use crate::core::export::Bip39ExportData;
 use crate::ui::main::settings::SettingsManager;
 use crate::ui::utils::slint_buffer_to_image;
 use crate::ui::{AppState, SlintMainApp};
@@ -86,31 +87,7 @@ impl MainAppWindow {
 						return;
 					}
 
-					// Read the file contents
-					let buffer = match fs.read_file(constants::ENCRYPTED_SEED_FILE) {
-						Ok(data) => data,
-						Err(e) => {
-							log::error!("Failed to read encrypted seed file: {}", e);
-							ui.invoke_hide_loading();
-							ui.invoke_show_error("Failed to read wallet file. Please try again.".into());
-							return;
-						}
-					};
-
-					// Convert to string
-					let encrypted_seed = match str::from_utf8(&buffer) {
-						Ok(content) => content.trim(),
-						Err(e) => {
-							log::error!("Failed to convert file content to string: {}", e);
-							ui.invoke_hide_loading();
-							ui.invoke_show_error("Wallet file is corrupted. Please set up a new wallet.".into());
-							return;
-						}
-					};
-
 					// Clone for next step
-					let encrypted_seed_clone = encrypted_seed.to_string();
-					let pin_clone2 = pin_clone.clone();
 					let wallet_ref_clone2 = Arc::clone(&wallet_ref_clone);
 					let ui_weak_clone2 = ui.as_weak();
 
@@ -122,8 +99,11 @@ impl MainAppWindow {
 						ui.invoke_show_loading("Verifying PIN".into(), "Decrypting wallet...".into());
 
 						// Verify the PIN by attempting to decrypt the seed and create the wallet
-						match <BitcoinWallet as Wallet>::from_encrypted_seed(&encrypted_seed_clone, &pin_clone2) {
-							Ok(wallet_instance) => {
+						match Bip39ExportData::load_mnemonic_from_file(
+							constants::ENCRYPTED_SEED_FILE,
+							pin_clone.to_string(),
+						) {
+							Ok(mnemonic) => {
 								log::info!("PIN verified successfully and wallet created");
 
 								// Clone for next step
@@ -136,6 +116,12 @@ impl MainAppWindow {
 
 									// Update loading message
 									ui.invoke_show_loading("Wallet Access".into(), "Getting Bitcoin address...".into());
+
+									// TODO We need the XPUB
+									let wallet_config = WalletConfig::new(mnemonic, pin_clone.to_string())
+										.expect("Failed to create config");
+									let wallet_instance =
+										BitcoinWallet::try_from(wallet_config).expect("Failed to create wallet");
 
 									// Store the wallet
 									*wallet_ref_clone3

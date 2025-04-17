@@ -1,10 +1,14 @@
 pub mod btc;
+pub mod crypto;
 pub mod errors;
+pub mod export;
 pub mod utils;
 
+use serde::{Deserialize, Serialize};
 use strum::{Display, EnumIter, EnumString, FromRepr};
 
-use errors::{CoinError, CoinResult, WalletError, WalletResult};
+use crate::core::errors::{CoinError, CoinResult, WalletError, WalletResult};
+use crate::core::export::ExportFormat;
 
 /// Represents different coin types according to SLIP-0044 standard
 ///
@@ -12,15 +16,20 @@ use errors::{CoinError, CoinResult, WalletError, WalletResult};
 /// m/purpose'/coin_type'/account'/change/address_index
 ///
 /// See: https://github.com/satoshilabs/slips/blob/master/slip-0044.md
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Display, EnumString, EnumIter, FromRepr)]
+#[derive(
+	Debug, Clone, Copy, PartialEq, Eq, Hash, Display, EnumString, EnumIter, FromRepr, Serialize, Deserialize, Default,
+)]
 #[repr(u32)]
 pub enum CoinType {
 	/// Bitcoin Mainnet (0)
 	#[strum(serialize = "Bitcoin")]
+	#[serde(rename = "bitcoin")]
+	#[default]
 	Bitcoin = 0,
 
-	/// Bitcoin Testnet (1)
-	#[strum(serialize = "Bitcoin Testnet")]
+	/// Testnet (1)
+	#[strum(serialize = "Testnet")]
+	#[serde(rename = "testnet")]
 	TestNet = 1,
 }
 
@@ -69,36 +78,20 @@ pub trait PaymentURI: Send + Sync + Sized {
 
 /// Wallet trait
 pub trait Wallet: Send + Sync + Sized {
-	/// Encrypts the wallet's mnemonic phrase using the provided passphrase.
-	///
-	/// This method uses XOR encryption with a key derived from the passphrase
-	/// using SHA-256. The encrypted data is then hex-encoded for storage.
+	/// Set the export format for the wallet
 	///
 	/// # Parameters
-	/// * `mnemonic` - The mnemonic phrase to encrypt
-	/// * `passphrase` - The passphrase to encrypt the mnemonic with (typically
-	///   a PIN)
+	/// * `format` - The export format to set
 	///
 	/// # Returns
-	/// * `WalletResult<String>` - The hex-encoded encrypted mnemonic or an
-	///   error
-	fn encrypt(&self, mnemonic: String, passphrase: &str) -> WalletResult<String>;
+	/// Ok if the format was set successfully, or an error
+	fn set_export_format(&mut self, format: ExportFormat) -> WalletResult<()>;
 
-	/// Creates a wallet from an encrypted seed and passphrase
-	///
-	/// This method decrypts the encrypted seed using the provided passphrase,
-	/// validates the resulting mnemonic, and creates a new wallet instance.
-	/// It's typically used for wallet restoration or PIN verification.
-	///
-	/// # Parameters
-	/// * `encrypted_seed` - The hex-encoded encrypted mnemonic
-	/// * `passphrase` - The passphrase to decrypt the mnemonic (typically a
-	///   PIN)
+	/// Get the export format for the wallet
 	///
 	/// # Returns
-	/// * `WalletResult<Self>` - A new wallet instance or an error (e.g.,
-	///   incorrect PIN)
-	fn from_encrypted_seed(encrypted_seed: &str, passphrase: &str) -> WalletResult<Self>;
+	/// The export format for the wallet
+	fn get_export_format(&self) -> ExportFormat;
 
 	/// Get the xpub for the wallet
 	///
@@ -106,7 +99,7 @@ pub trait Wallet: Send + Sync + Sized {
 	/// to generate addresses without exposing private keys.
 	///
 	/// # Returns
-	/// * `WalletResult<String>` - The wallet's xpub or an error
+	/// The wallet's xpub or an error
 	fn get_xpub(&self) -> WalletResult<String>;
 
 	/// Get the fingerprint for the master key.
@@ -115,16 +108,21 @@ pub trait Wallet: Send + Sync + Sized {
 	/// used in descriptors and for key identification.
 	///
 	/// # Returns
-	/// * `WalletResult<String>` - The master key fingerprint as a hex string or
-	///   an error
+	/// The master key fingerprint as a hex string or an error
 	fn get_master_fingerprint(&self) -> WalletResult<String>;
 
 	/// Get the external descriptor (for receiving addresses)
+	///
+	/// # Returns
+	/// The external descriptor as a string or None if not available
 	fn get_external_descriptor(&self) -> Option<String> {
 		None
 	}
 
 	/// Get the internal descriptor (for change addresses)
+	///
+	/// # Returns
+	/// The internal descriptor as a string or None if not available
 	fn get_internal_descriptor(&self) -> Option<String> {
 		None
 	}

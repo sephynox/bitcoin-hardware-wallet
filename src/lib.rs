@@ -19,7 +19,7 @@ use lazy_static::lazy_static;
 use log::LevelFilter;
 
 use ui::main::MainAppWindow;
-use ui::setup_wizard::utils::{save_encrypted_seed, set_setup_complete};
+use ui::setup_wizard::utils::set_setup_complete;
 use ui::slint_backend::ESP32Backend;
 use utils::helpers;
 use utils::mutex::Mutex;
@@ -336,12 +336,22 @@ pub extern "C" fn system_loop() -> i32 {
 					// Create and run the setup wizard
 					let mut setup_wizard = crate::ui::setup_wizard::SetupWizardWindow::new();
 					match setup_wizard.run() {
-						crate::ui::setup_wizard::SetupResult::Complete(encrypted_seed) => {
+						crate::ui::setup_wizard::SetupResult::Complete(export_data) => {
 							log::debug!("Setup Wizard completed successfully");
 							log::debug!("Saving encrypted seed to file...");
 
+							let export_data = match export_data {
+								crate::core::export::ExportData::Bip39(data) => data,
+								_ => {
+									log::error!("Unsupported export format");
+									// Report error but allow restart
+									report_status(UiThreadStatus::Error);
+									return;
+								}
+							};
+
 							// Store the encrypted seed to file
-							if let Err(e) = save_encrypted_seed(encrypted_seed) {
+							if let Err(e) = export_data.save_mnemonic_to_file(constants::ENCRYPTED_SEED_FILE) {
 								log::error!("Failed to write encrypted seed to file: {}", e);
 								// Report error but allow restart
 								report_status(UiThreadStatus::Error);

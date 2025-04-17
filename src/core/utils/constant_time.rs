@@ -145,7 +145,7 @@ mod tests {
 	#[test]
 	fn test_basic_functionality() {
 		// Test that the function returns the correct result
-		let result = execute_in_constant_time_us(
+		let result = execute_in_constant_time(
 			|| {
 				// Simple operation
 				42
@@ -161,7 +161,7 @@ mod tests {
 		// Test that the function takes at least the specified time
 		let start = get_micro_second_time();
 
-		execute_in_constant_time_us(
+		execute_in_constant_time(
 			|| {
 				// Very quick operation
 				1 + 1
@@ -181,7 +181,7 @@ mod tests {
 		// Test that the function doesn't take significantly longer than specified
 		let start = get_micro_second_time();
 
-		execute_in_constant_time_us(
+		execute_in_constant_time(
 			|| {
 				// Very quick operation
 				1 + 1
@@ -200,7 +200,7 @@ mod tests {
 	#[should_panic(expected = "Execution time exceeded the limit")]
 	fn test_exceeds_time_limit() {
 		// This should exceed the time limit and panic
-		execute_in_constant_time_us(
+		execute_in_constant_time(
 			|| {
 				// Sleep for longer than the time limit
 				#[cfg(feature = "std")]
@@ -225,12 +225,12 @@ mod tests {
 
 		// Operation 1: Simple addition
 		let start1 = get_micro_second_time();
-		execute_in_constant_time_us(|| 1 + 1, 10000);
+		execute_in_constant_time(|| 1 + 1, 10000);
 		let duration1 = get_micro_second_time() - start1;
 
 		// Operation 2: More complex operation
 		let start2 = get_micro_second_time();
-		execute_in_constant_time_us(
+		execute_in_constant_time(
 			|| {
 				// Do some more complex work
 				let mut sum = 0;
@@ -267,7 +267,7 @@ mod tests {
 		let mut x = 0;
 		let mut y = 0;
 
-		execute_in_constant_time_us(
+		execute_in_constant_time(
 			|| {
 				// Without memory barriers, these operations might be reordered
 				x = 1;
@@ -284,19 +284,19 @@ mod tests {
 	fn test_with_different_durations() {
 		// Test with very short duration
 		let start_short = get_micro_second_time();
-		execute_in_constant_time_us(|| 42, 500); // 500µs
+		execute_in_constant_time(|| 42, 500); // 500µs
 		let duration_short = get_micro_second_time() - start_short;
 		assert!(duration_short >= 500, "Short duration test failed");
 
 		// Test with medium duration
 		let start_medium = get_micro_second_time();
-		execute_in_constant_time_us(|| 42, 5000); // 5000µs (5ms)
+		execute_in_constant_time(|| 42, 5000); // 5000µs (5ms)
 		let duration_medium = get_micro_second_time() - start_medium;
 		assert!(duration_medium >= 5000, "Medium duration test failed");
 
 		// Test with longer duration
 		let start_long = get_micro_second_time();
-		execute_in_constant_time_us(|| 42, 20000); // 20000µs (20ms)
+		execute_in_constant_time(|| 42, 20000); // 20000µs (20ms)
 		let duration_long = get_micro_second_time() - start_long;
 		assert!(duration_long >= 20000, "Long duration test failed");
 	}
@@ -306,19 +306,19 @@ mod tests {
 		// Test with different return types to ensure the generic works correctly
 
 		// Integer
-		let int_result = execute_in_constant_time_us(|| 42, 1000);
+		let int_result = execute_in_constant_time(|| 42, 1000);
 		assert_eq!(int_result, 42);
 
 		// Boolean
-		let bool_result = execute_in_constant_time_us(|| true, 1000);
-		assert_eq!(bool_result, true);
+		let bool_result = execute_in_constant_time(|| true, 1000);
+		assert!(bool_result);
 
 		// String
-		let string_result = execute_in_constant_time_us(|| String::from("test"), 1000);
+		let string_result = execute_in_constant_time(|| String::from("test"), 1000);
 		assert_eq!(string_result, "test");
 
 		// Array
-		let array_result = execute_in_constant_time_us(|| [1, 2, 3], 1000);
+		let array_result = execute_in_constant_time(|| [1, 2, 3], 1000);
 		assert_eq!(array_result, [1, 2, 3]);
 	}
 }

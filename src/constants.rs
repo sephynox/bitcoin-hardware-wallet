@@ -16,4 +16,4 @@ pub(crate) const SETUP_FILE: &str = "/.setup_completed";
 /// Encrypted seed file
 pub(crate) const ENCRYPTED_SEED_FILE: &str = "/.encrypted_seed";
 /// Reset device on boot for testing
-pub(crate) const RESET_DEVICE_ON_BOOT: bool = false;
+pub(crate) const RESET_DEVICE_ON_BOOT: bool = true;

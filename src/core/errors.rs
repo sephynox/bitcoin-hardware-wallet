@@ -27,13 +27,9 @@ pub enum WalletError {
 	#[snafu(display("Descriptor creation error: {message}"))]
 	DescriptorError { message: String },
 
-	/// Error during wallet encryption
-	#[snafu(display("Wallet encryption error: {message}"))]
-	EncryptionError { message: String },
-
-	/// Error during wallet decryption
-	#[snafu(display("Wallet decryption error: {message}"))]
-	DecryptionError { message: String },
+	/// Error during wallet encryption/decryption
+	#[snafu(display("Encryption error: {message}"))]
+	CryptoError { message: String, source: CryptoError },
 
 	/// Error during wallet address generation
 	#[snafu(display("Address generation error: {message}"))]
@@ -59,6 +55,10 @@ pub enum WalletError {
 	#[snafu(display("Wallet not initialized: {message}"))]
 	WalletNotInitialized { message: String },
 
+	/// Export error
+	#[snafu(display("Export error: {message}"))]
+	ExportError { message: String },
+
 	#[snafu(display("Coin error: {message}"))]
 	CoinError { message: String, source: CoinError },
 
@@ -80,6 +80,24 @@ impl From<QrCodeError> for WalletError {
 	}
 }
 
+impl From<DriverError> for WalletError {
+	fn from(error: DriverError) -> Self {
+		WalletError::IOError { message: error.to_string() }
+	}
+}
+
+impl From<CryptoError> for WalletError {
+	fn from(error: CryptoError) -> Self {
+		WalletError::CryptoError { message: error.to_string(), source: error }
+	}
+}
+
+impl From<ExportError> for WalletError {
+	fn from(error: ExportError) -> Self {
+		WalletError::ExportError { message: error.to_string() }
+	}
+}
+
 impl From<bitcoin::bip32::Error> for WalletError {
 	fn from(error: bitcoin::bip32::Error) -> Self {
 		WalletError::DerivationError { message: error.to_string() }
@@ -98,12 +116,6 @@ impl From<bitcoin::key::UncompressedPublicKeyError> for WalletError {
 	}
 }
 
-impl From<DriverError> for WalletError {
-	fn from(error: DriverError) -> Self {
-		WalletError::IOError { message: error.to_string() }
-	}
-}
-
 /// Error type for coin operations
 #[derive(Debug, PartialEq, Snafu)]
 #[snafu(visibility(pub))]
@@ -119,5 +131,88 @@ pub type CoinResult<T = ()> = Result<T, CoinError>;
 impl From<CoinError> for WalletError {
 	fn from(error: CoinError) -> Self {
 		WalletError::CoinError { message: error.to_string(), source: error }
+	}
+}
+
+/// Error type for crypto operations
+#[derive(Debug, PartialEq, Snafu)]
+#[snafu(visibility(pub))]
+pub enum CryptoError {
+	#[snafu(display("Failed to encrypt data: {source}"))]
+	AesError { source: aes_gcm::Error },
+
+	#[snafu(display("Decryption error: {message}"))]
+	DecryptError { message: String },
+
+	#[snafu(display("Invalid encrypted data format: {message}"))]
+	InvalidFormat { message: String },
+
+	#[snafu(display("Invalid length: {message}"))]
+	InvalidLength { message: String },
+
+	#[snafu(display("Failed to convert decrypted data to string: {source}"))]
+	Utf8Conversion { source: std::string::FromUtf8Error },
+}
+
+pub type CryptoResult<T = ()> = Result<T, CryptoError>;
+
+impl From<aes_gcm::aead::Error> for CryptoError {
+	fn from(error: aes_gcm::aead::Error) -> Self {
+		CryptoError::AesError { source: error }
+	}
+}
+
+impl From<hmac::digest::InvalidLength> for CryptoError {
+	fn from(error: hmac::digest::InvalidLength) -> Self {
+		CryptoError::InvalidLength { message: error.to_string() }
+	}
+}
+
+/// Error type for export operations
+#[derive(Debug, PartialEq, Snafu)]
+#[snafu(visibility(pub))]
+pub enum ExportError {
+	/// Error during wallet encryption/decryption
+	#[snafu(display("Encryption error: {message}"))]
+	EncryptionError { message: String, source: CryptoError },
+
+	/// Encoding error
+	#[snafu(display("Encoding error: {message}"))]
+	EncodingError { message: String },
+
+	/// File error
+	#[snafu(display("File error: {message}"))]
+	FileError { message: String },
+}
+
+pub type ExportResult<T = ()> = Result<T, ExportError>;
+
+impl From<CryptoError> for ExportError {
+	fn from(error: CryptoError) -> Self {
+		ExportError::EncryptionError { message: error.to_string(), source: error }
+	}
+}
+
+impl From<base64::DecodeError> for ExportError {
+	fn from(error: base64::DecodeError) -> Self {
+		ExportError::EncodingError { message: error.to_string() }
+	}
+}
+
+impl From<alloc::string::FromUtf8Error> for ExportError {
+	fn from(error: alloc::string::FromUtf8Error) -> Self {
+		ExportError::EncodingError { message: error.to_string() }
+	}
+}
+
+impl From<serde_json::Error> for ExportError {
+	fn from(error: serde_json::Error) -> Self {
+		ExportError::EncodingError { message: error.to_string() }
+	}
+}
+
+impl From<DriverError> for ExportError {
+	fn from(error: DriverError) -> Self {
+		ExportError::FileError { message: error.to_string() }
 	}
 }

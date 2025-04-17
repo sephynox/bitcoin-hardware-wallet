@@ -27,35 +27,31 @@ strip = true
 opt-level = "z"
 
 [features]
-sd_card = []
 std = [
     "hex/std",
+    "base64/std",
     "strum/std",
     "bitcoin/std",
     "bip39/std",
     "sha2/std",
     "hmac/std",
+    "pbkdf2/std",
+    "aes-gcm/std",
     "snafu/std",
     "zeroize/std",
     "rand_chacha/std",
     "regex/std",
+    "serde/std",
+    "serde_json/std",
 ]
 default = ["std", "little_endian", "experimental", "sd_card"]
 little_endian = []
+sd_card = []
 
 # Enable experimental features in esp-idf-svc (required for SPIFFS)
 experimental = ["esp-idf-svc/experimental"]
 
-# Dependencies
-
-[dependencies.spin]
-version = "0.10.0"
-default-features = false
-features = ["mutex", "spin_mutex"]
-
-[dependencies.log]
-version = "0.4.27"
-default-features = false
+# ESP Dependencies
 
 [dependencies.esp-println]
 version = "0.13.1"
@@ -76,6 +72,17 @@ version = "0.36.1"
 [dependencies.esp-alloc]
 version = "0.7.0"
 
+# End ESP Dependencies
+
+[dependencies.spin]
+version = "0.10.0"
+default-features = false
+features = ["mutex", "spin_mutex"]
+
+[dependencies.log]
+version = "0.4.27"
+default-features = false
+
 [dependencies.lazy_static]
 version = "1.4.0"
 
@@ -83,6 +90,15 @@ version = "1.4.0"
 version = "0.27.1"
 default-features = false
 features = ["derive"]
+
+[dependencies.serde]
+version = "1.0.219"
+default-features = false
+features = ["derive"]
+
+[dependencies.serde_json]
+version = "1.0.140"
+default-features = false
 
 [dependencies.rand_chacha]
 version = "0.9.0"
@@ -95,6 +111,7 @@ features = ["derive"]
 
 [dependencies.secrecy]
 version = "0.10.3"
+features = ["serde"]
 
 [dependencies.regex]
 version = "1.11.1"
@@ -108,15 +125,20 @@ features = ["compat-1-2", "unsafe-single-threaded", "libm", "renderer-software"]
 [dependencies.bitcoin]
 version = "0.32.5"
 default-features = false
+features = ["serde"]
 
 [dependencies.bip39]
 version = "2.1.0"
 default-features = false
-features = ["zeroize"]
+features = ["zeroize", "unicode-normalization"]
 
 [dependencies.hex]
 default-features = false
 version = "0.4.3"
+
+[dependencies.base64]
+version = "0.22.1"
+default-features = false
 
 [dependencies.hmac]
 version = "0.12.1"
@@ -125,6 +147,16 @@ default-features = false
 [dependencies.sha2]
 default-features = false
 version = "0.10.8"
+
+[dependencies.pbkdf2]
+version = "0.12.2"
+default-features = false
+features = ["simple"]
+
+[dependencies.aes-gcm]
+version = "0.10.3"
+default-features = false
+features = ["aes", "zeroize"]
 
 [dependencies.qrcodegen]
 version = "1.8.0"
@@ -151,6 +183,7 @@ default-features = false
 embuild = "0.33"
 slint-build = "1.10.0"
 
+# End build dependencies
 # Dev dependencies
 
 [dev-dependencies]
@@ -159,3 +192,5 @@ cargo-husky = { version = "1.5.0", default-features = false, features = [
     "run-cargo-clippy",
     "run-cargo-fmt",
 ] }
+
+# End dev dependencies

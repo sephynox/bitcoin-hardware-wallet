@@ -56,3 +56,19 @@ pub fn random_u32() -> u32 {
 
 	rng.next_u32()
 }
+
+/// Fill a buffer with cryptographically secure random bytes using ChaCha20.
+///
+/// This function uses the ChaCha20 algorithm, which is designed for
+/// cryptographic security. It's suitable for security-sensitive operations
+/// where the randomness quality is critical.
+///
+/// # Arguments
+/// * `buf` - The buffer to fill with random bytes
+pub fn random_fill(buf: &mut [u8]) {
+	let mut rng = CHACHA_RNG
+		.lock()
+		.expect("Failed to lock mutex");
+
+	rng.fill_bytes(buf);
+}

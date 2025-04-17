@@ -84,6 +84,12 @@ impl DerivationPath {
 	}
 }
 
+impl Default for DerivationPath {
+	fn default() -> Self {
+		Self::Legacy(LegacyDerivationPathScheme)
+	}
+}
+
 /// Trait for script context types used in Bitcoin address generation.
 ///
 /// This trait is a marker trait that represents different types of Bitcoin
