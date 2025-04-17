@@ -42,13 +42,16 @@ impl TryFrom<u32> for KeychainKind {
 /// This enumeration represents different Bitcoin derivation paths, each
 /// corresponding to a specific BIP (Bitcoin Improvement Proposal) for address
 /// generation.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Display, EnumIter, FromRepr)]
 pub enum DerivationPath {
 	/// Legacy derivation path (BIP44)
+	#[strum(serialize = "Legacy")]
 	Legacy(LegacyDerivationPathScheme),
 	/// SegWit v0 derivation path (BIP84)
+	#[strum(serialize = "SegWit")]
 	SegWit(SegWitDerivationPathScheme),
 	/// Taproot derivation path (BIP86)
+	#[strum(serialize = "Taproot")]
 	Taproot(TaprootDerivationPathScheme),
 }
 
@@ -87,6 +90,54 @@ impl DerivationPath {
 impl Default for DerivationPath {
 	fn default() -> Self {
 		Self::Legacy(LegacyDerivationPathScheme)
+	}
+}
+
+impl TryFrom<&str> for DerivationPath {
+	type Error = crate::core::errors::WalletError;
+
+	/// Try to create a DerivationPath from a descriptor string
+	///
+	/// # Arguments
+	/// * `descriptor` - A descriptor string like
+	///   "wpkh([1a2b3c4d/44h/0h/0h]xpub6.../{0,1}/*)"
+	///
+	/// # Returns
+	/// The DerivationPath or an error
+	fn try_from(descriptor: &str) -> Result<Self, Self::Error> {
+		// Check for different descriptor prefixes to determine the type
+		if descriptor.starts_with("wpkh(") {
+			// Check if it's a SegWit (BIP84) descriptor
+			// Look for the path pattern in the descriptor
+			if descriptor.contains("/84h/") || descriptor.contains("/84'/") {
+				return Ok(DerivationPath::SegWit(SegWitDerivationPathScheme));
+			}
+		} else if descriptor.starts_with("tr(") || descriptor.contains("/86h/") || descriptor.contains("/86'/") {
+			// It's a Taproot (BIP86) descriptor
+			return Ok(DerivationPath::Taproot(TaprootDerivationPathScheme));
+		} else if descriptor.starts_with("pkh(") || descriptor.contains("/44h/") || descriptor.contains("/44'/") {
+			// It's a Legacy (BIP44) descriptor
+			return Ok(DerivationPath::Legacy(LegacyDerivationPathScheme));
+		}
+
+		// If we can't determine the type from the descriptor, try to infer from the
+		// address type
+		if descriptor.starts_with("wpkh(") {
+			// Default to SegWit if it's a wpkh descriptor but we couldn't determine the
+			// exact path
+			return Ok(DerivationPath::SegWit(SegWitDerivationPathScheme));
+		} else if descriptor.starts_with("tr(") {
+			// Default to Taproot if it's a tr descriptor
+			return Ok(DerivationPath::Taproot(TaprootDerivationPathScheme));
+		} else if descriptor.starts_with("pkh(") {
+			// Default to Legacy if it's a pkh descriptor
+			return Ok(DerivationPath::Legacy(LegacyDerivationPathScheme));
+		}
+
+		// If we still can't determine the type, return an error
+		Err(crate::core::errors::WalletError::DescriptorError {
+			message: format!("Could not determine derivation path from descriptor: {}", descriptor),
+		})
 	}
 }
 
@@ -132,15 +183,40 @@ pub trait DerivationPathScheme: Send + Sync + Sized {
 	/// # Arguments
 	/// * `fingerprint` - The master key fingerprint
 	/// * `coin_type` - The coin type (0 for Bitcoin, 1 for Bitcoin Testnet)
-	/// * `account` - The account index
+	/// * `internal_index` - The internal (change) index
+	/// * `external_index` - The external (receiving) index
 	/// * `xprv` - The extended private key
 	///
 	/// # Returns
 	/// * A tuple of (external_descriptor, internal_descriptor)
-	fn descriptor_format<F, C, A, X>(fingerprint: F, coin_type: C, account: A, xprv: X) -> (String, String)
+	fn descriptor_format<S, U>(
+		fingerprint: S,
+		coin_type: U,
+		internal_index: U,
+		external_index: U,
+		xprv: S,
+	) -> (String, String)
 	where
-		F: AsRef<str>,
-		C: Into<u32>,
-		A: Into<u32>,
-		X: AsRef<str>;
+		S: AsRef<str>,
+		U: Into<u32>,
+	{
+		let fingerprint = fingerprint.as_ref();
+		let xprv = xprv.as_ref();
+		let coin_type: u32 = coin_type.into();
+		let internal_index: u32 = internal_index.into();
+		let external_index: u32 = external_index.into();
+		let purpose = Self::purpose();
+		let prefix = Self::descriptor_prefix();
+
+		(
+			format!(
+				"{}([{}/{}h/{}h/{}h]{}/*)",
+				prefix, fingerprint, purpose, coin_type, external_index, xprv
+			),
+			format!(
+				"{}([{}/{}h/{}h/{}h]{}/1/*)",
+				prefix, fingerprint, purpose, coin_type, internal_index, xprv
+			),
+		)
+	}
 }

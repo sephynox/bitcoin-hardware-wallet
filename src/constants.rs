@@ -15,5 +15,7 @@ pub(crate) const RUN_DIAGNOSTICS: bool = false;
 pub(crate) const SETUP_FILE: &str = "/.setup_completed";
 /// Encrypted seed file
 pub(crate) const ENCRYPTED_SEED_FILE: &str = "/.encrypted_seed";
+/// XPUB file
+pub(crate) const XPUB_FILE: &str = "/.xpub";
 /// Reset device on boot for testing
 pub(crate) const RESET_DEVICE_ON_BOOT: bool = false;

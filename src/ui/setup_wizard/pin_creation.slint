@@ -155,12 +155,39 @@ export component SlintPinCreation {
                 height: 10px; // Minimal height that will expand as needed
             }
 
-            // Navigation buttons row - centered cancel button
+            // Navigation buttons row with back and cancel buttons
             HorizontalLayout {
                 height: 50px;
                 padding-left: 20px;
                 padding-right: 20px;
-                alignment: center; // Center the button
+                spacing: 10px;
+
+                // Back button
+                Rectangle {
+                    height: 50px;
+                    width: 120px;
+                    background: #444444;
+                    border-radius: 8px;
+                    Text {
+                        text: "Back";
+                        color: white;
+                        font-size: 16px;
+                        horizontal-alignment: center;
+                        vertical-alignment: center;
+                        width: 100%;
+                        height: 100%;
+                    }
+
+                    TouchArea {
+                        clicked => {
+                            // Go back to derivation path selector
+                            root.back-pressed();
+                        }
+                    }
+                }
+
+                // Spacer to push cancel button to the right
+                Rectangle { }
 
                 // Cancel button
                 Rectangle {

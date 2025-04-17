@@ -9,6 +9,7 @@ use crate::core::btc::bip::bip32::ExtendedKey;
 use crate::core::btc::SegWitDerivationPathScheme;
 use crate::core::btc::TaprootDerivationPathScheme;
 use crate::core::btc::{DerivationPath, DerivationPathScheme, KeychainKind, ScriptContext};
+use crate::core::constants::TEST_NET_MODE;
 use crate::core::errors::{WalletError, WalletResult};
 use crate::core::CoinType;
 
@@ -36,7 +37,7 @@ impl ScriptContext for Legacy {}
 /// - address_index: Address index
 ///
 /// See: https://github.com/bitcoin/bips/blob/master/bip-0044.mediawiki
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct LegacyDerivationPathScheme;
 
 impl DerivationPathScheme for LegacyDerivationPathScheme {
@@ -46,24 +47,6 @@ impl DerivationPathScheme for LegacyDerivationPathScheme {
 
 	fn descriptor_prefix() -> &'static str {
 		"pkh"
-	}
-
-	fn descriptor_format<F, C, A, X>(fingerprint: F, coin_type: C, account: A, xprv: X) -> (String, String)
-	where
-		F: AsRef<str>,
-		C: Into<u32>,
-		A: Into<u32>,
-		X: AsRef<str>,
-	{
-		let fingerprint = fingerprint.as_ref();
-		let xprv = xprv.as_ref();
-		let coin_type: u32 = coin_type.into();
-		let account: u32 = account.into();
-
-		(
-			format!("pkh([{}/44h/{}h/{}h]{}/*)", fingerprint, coin_type, account, xprv),
-			format!("pkh([{}/44h/{}h/{}h]{}/1/*)", fingerprint, coin_type, account, xprv),
-		)
 	}
 }
 
@@ -77,8 +60,10 @@ pub struct WalletConfig {
 	mnemonic: SecretBox<Mnemonic>,
 	/// The passphrase for the mnemonic
 	passphrase: SecretBox<String>,
-	/// The account index
-	account: u32,
+	/// The account external index (receiving addresses)
+	external_index: u32,
+	/// The account internal index (change addresses)
+	internal_index: u32,
 	/// The coin type (0 for Bitcoin, 1 for Bitcoin Testnet)
 	#[zeroize(skip)]
 	coin_type: CoinType,
@@ -96,30 +81,54 @@ impl WalletConfig {
 	/// # Parameters
 	/// * mnemonic - The BIP39 mnemonic
 	/// * passphrase - The passphrase for the mnemonic
-	pub fn new(mnemonic: SecretBox<String>, passphrase: String) -> WalletResult<Self> {
+	pub fn new(mnemonic: SecretBox<String>, passphrase: SecretBox<String>) -> WalletResult<Self> {
 		let mnemonic = Mnemonic::parse(mnemonic.expose_secret())?;
 		let mnemonic = SecretBox::new(Box::new(mnemonic));
-		let passphrase = SecretBox::new(Box::new(passphrase));
+
+		let network: Network;
+		let coin_type: CoinType;
+		if TEST_NET_MODE {
+			network = Network::Testnet;
+			coin_type = CoinType::TestNet;
+		} else {
+			network = Network::Bitcoin;
+			coin_type = CoinType::Bitcoin;
+		}
+
+		let internal_index = 0;
+		let external_index = 0;
 
 		Ok(Self {
 			mnemonic,
 			passphrase,
-			account: 0,
-			network: Network::Bitcoin,
-			coin_type: Default::default(),
+			internal_index,
+			external_index,
+			network,
+			coin_type,
 			scheme: Default::default(),
 		})
 	}
 
-	/// Set the account index.
+	/// Set the external index.
 	///
 	/// # Parameters
-	/// * account - The account index
-	pub fn set_account<T>(&mut self, account: T)
+	/// * index - The account index
+	pub fn set_external_index<T>(&mut self, index: T)
 	where
 		T: Into<u32>,
 	{
-		self.account = account.into();
+		self.external_index = index.into();
+	}
+
+	/// Set the internal index.
+	///
+	/// # Parameters
+	/// * index - The account index
+	pub fn set_internal_index<T>(&mut self, index: T)
+	where
+		T: Into<u32>,
+	{
+		self.internal_index = index.into();
 	}
 
 	/// Set the network.
@@ -164,8 +173,6 @@ impl WalletConfig {
 /// - https://github.com/bitcoin/bips/blob/master/bip-0086.mediawiki (Taproot)
 #[derive(Debug, Zeroize)]
 pub struct HDWallet {
-	/// The account index
-	account: u32,
 	/// The extended key for the account
 	account_key: ExtendedKey,
 	/// The current external (receiving) address index
@@ -205,24 +212,44 @@ impl HDWallet {
 		account_key: &ExtendedKey,
 		scheme: &DerivationPath,
 		coin_type: CoinType,
-		account: u32,
+		internal_index: u32,
+		external_index: u32,
 	) -> WalletResult<(String, String)> {
 		let secp = Secp256k1::new();
-		let coin = u32::from(coin_type);
+		let coin_type = u32::from(coin_type);
 		let xprv = account_key.get_xpriv()?;
 		let fingerprint = xprv
 			.fingerprint(&secp)
 			.to_string();
+		let xprv = xprv.to_string();
 
 		let descriptors = match scheme {
 			DerivationPath::Legacy(_) => {
-				LegacyDerivationPathScheme::descriptor_format(&fingerprint, coin, account, xprv.to_string())
+				LegacyDerivationPathScheme::descriptor_format(
+					&fingerprint,
+					coin_type,
+					internal_index,
+					external_index,
+					&xprv,
+				)
 			}
 			DerivationPath::SegWit(_) => {
-				SegWitDerivationPathScheme::descriptor_format(&fingerprint, coin, account, xprv.to_string())
+				SegWitDerivationPathScheme::descriptor_format(
+					&fingerprint,
+					coin_type,
+					internal_index,
+					external_index,
+					&xprv,
+				)
 			}
 			DerivationPath::Taproot(_) => {
-				TaprootDerivationPathScheme::descriptor_format(&fingerprint, coin, account, xprv.to_string())
+				TaprootDerivationPathScheme::descriptor_format(
+					&fingerprint,
+					coin_type,
+					internal_index,
+					external_index,
+					&xprv,
+				)
 			}
 		};
 
@@ -272,6 +299,8 @@ impl HDWallet {
 	/// # Returns
 	/// The address at the specified index
 	pub fn peek_address(&self, keychain_kind: KeychainKind, index: u32) -> WalletResult<Address> {
+		log::debug!("Peeking at address at index {} for keychain kind {:?}", index, keychain_kind);
+
 		// Determine the path based on the keychain kind
 		let change = u32::from(keychain_kind) as i32;
 		// Construct the derivation path
@@ -282,6 +311,8 @@ impl HDWallet {
 			change,
 			index
 		);
+
+		log::debug!("Derived path: {}", path);
 
 		// Derive the key at the specified path
 		let child_key = self
@@ -459,14 +490,6 @@ impl HDWallet {
 		self.coin_type
 	}
 
-	/// Get the account index.
-	///
-	/// # Returns
-	/// The account index
-	pub fn get_account(&self) -> u32 {
-		self.account
-	}
-
 	/// Get the internal descriptor string.
 	///
 	/// # Returns
@@ -523,31 +546,27 @@ impl TryFrom<WalletConfig> for HDWallet {
 	/// # Returns
 	/// The HD wallet or an error
 	fn try_from(config: WalletConfig) -> Result<Self, Self::Error> {
-		let WalletConfig { mnemonic, coin_type, account, network, passphrase, scheme } = config;
+		let WalletConfig { mnemonic, coin_type, internal_index, external_index, network, passphrase, scheme } = config;
 
 		// Get the scheme index
 		let purpose = scheme.get_purpose();
-		let count_type = u32::from(coin_type);
-		// Get the raw passphrase
-		let passphrase = passphrase
-			.expose_secret()
-			.clone();
+		// We need the int value for the coin type in the derivation path
+		let coin_int = u32::from(coin_type);
 		// Construct the path for the account using the scheme's purpose
-		let path = format!("m/{}'/{}'/{}'", purpose, count_type, account);
+		let path = format!("m/{}'/{}'/{}'", purpose, coin_int, external_index);
 		// Derive the account key
 		let account_key = ExtendedKey::from_mnemonic(mnemonic, &path, network, passphrase)?;
-		// Create descriptors for the BDK wallet
+		// Create descriptors
 		let (external_descriptor, internal_descriptor) =
-			Self::create_descriptors(&account_key, &scheme, coin_type, account)?;
+			Self::create_descriptors(&account_key, &scheme, coin_type, internal_index, external_index)?;
 
 		Ok(Self {
 			coin_type,
-			account,
 			network,
 			scheme,
 			account_key,
-			external_index: 0,
-			internal_index: 0,
+			external_index,
+			internal_index,
 			external_descriptor: Some(external_descriptor),
 			internal_descriptor: Some(internal_descriptor),
 		})

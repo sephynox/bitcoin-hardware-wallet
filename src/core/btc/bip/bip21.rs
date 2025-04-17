@@ -1,4 +1,5 @@
 use alloc::collections::BTreeMap;
+use zeroize::Zeroize;
 
 use crate::core::btc::utils::validate_bitcoin_address;
 use crate::core::errors::{WalletError, WalletResult};
@@ -12,13 +13,13 @@ use crate::utils::qr::generate_qr_code;
 /// message=<message>][&<key>=<value>]
 ///
 /// See: https://github.com/bitcoin/bips/blob/master/bip-0021.mediawiki
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Zeroize)]
 pub struct BitcoinURI {
 	/// The Bitcoin address
 	address: String,
-	/// Optional parameters (amount, label, message, etc.)
-	/// Using BTreeMap to maintain parameters in sorted order for consistent
-	/// output
+	/// Optional parameters (amount, label, message, etc.). Using BTreeMap to
+	/// maintain parameters in sorted order for consistent output.
+	#[zeroize(skip)]
 	parameters: BTreeMap<String, String>,
 }
 

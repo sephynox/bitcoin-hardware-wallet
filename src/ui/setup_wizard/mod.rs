@@ -9,5 +9,6 @@ mod wizard;
 
 // Re-export the main screen and types
 pub use constants::*;
+pub use wizard::SetupData;
 pub use wizard::SetupResult;
 pub use wizard::SetupWizardWindow;

@@ -1,4 +1,6 @@
+use alloc::boxed::Box;
 use alloc::fmt::Debug;
+use core::convert::TryFrom;
 
 use base64::prelude::*;
 use secrecy::{ExposeSecret, SecretBox};
@@ -6,12 +8,10 @@ use serde::ser::SerializeStruct;
 use serde::{Deserialize, Serialize};
 use zeroize::Zeroize;
 
-use crate::core::crypto::Crypto;
-use crate::core::errors::ExportResult;
+use crate::core::errors::{ExportError, ExportResult};
 use crate::core::CoinType;
+use crate::drivers::crypto::Crypto;
 use crate::FS;
-
-use super::utils::constant_time::execute_in_constant_time;
 
 /// Enumeration of different export formats for wallet data.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -26,11 +26,50 @@ pub enum ExportFormat {
 }
 
 /// Enumeration of different export data formats.
-#[derive(Debug, Serialize, Deserialize)]
+#[derive(Debug, Serialize, Deserialize, Zeroize)]
 pub enum ExportData {
 	Bip39(Bip39ExportData),
 	Sparrow(SparrowExportData),
 	Standard(StandardExportData),
+}
+
+/// Trait for saving export data to a file
+pub trait ExportDataManager: Serialize + for<'de> Deserialize<'de> {
+	fn load_from_file(file_path: &str) -> ExportResult<Self>
+	where
+		Self: Sized,
+	{
+		// Read the file content
+		let file_content = {
+			let fs = FS
+				.lock()
+				.expect("Failed to lock FS driver");
+
+			fs.read_file_string(file_path)?
+		};
+
+		// Try to parse the export data
+		let export_data: Self = serde_json::from_str(&file_content)?;
+		Ok(export_data)
+	}
+
+	/// Save the export data to a file
+	fn save_to_file(&self, file_path: &str) -> ExportResult<()> {
+		// Serialize the data to JSON
+		let json = serde_json::to_string(self)?;
+
+		{
+			// Write the JSON to the file
+			let fs = FS
+				.lock()
+				.expect("Failed to lock FS driver");
+
+			fs.write_file(file_path, json.as_bytes())?;
+		};
+
+		log::debug!("Successfully wrote export data to file: {}", file_path);
+		Ok(())
+	}
 }
 
 /// Our standard export format.
@@ -44,13 +83,58 @@ pub enum ExportData {
 ///   "last_internal_index": 2
 /// }
 /// ```
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Zeroize)]
 pub struct StandardExportData {
-	version: u16,
-	network: CoinType,
-	policy: String,
-	last_external_index: u32,
-	last_internal_index: u32,
+	pub version: u16,
+	#[zeroize(skip)]
+	pub network: CoinType,
+	pub policy: String,
+	pub last_external_index: u32,
+	pub last_internal_index: u32,
+}
+
+impl StandardExportData {
+	/// Create a new StandardExportData with default values
+	pub fn new(policy: String) -> Self {
+		Self {
+			version: 1,
+			network: if crate::core::constants::TEST_NET_MODE {
+				CoinType::TestNet
+			} else {
+				CoinType::Bitcoin
+			},
+			policy,
+			last_external_index: 0,
+			last_internal_index: 0,
+		}
+	}
+}
+
+impl ExportDataManager for StandardExportData {}
+
+impl<'a> TryFrom<&'a Box<dyn crate::core::Wallet>> for StandardExportData {
+	type Error = ExportError;
+
+	/// Try to create a StandardExportData from a wallet
+	fn try_from(wallet: &'a Box<dyn crate::core::Wallet>) -> Result<Self, Self::Error> {
+		// Get the external descriptor (policy)
+		let policy = wallet
+			.get_external_descriptor()
+			.ok_or_else(|| {
+				ExportError::EncodingError {
+					message: "Failed to get external descriptor or xpub from wallet".to_string(),
+				}
+			})?;
+
+		// Create the StandardExportData with the policy
+		let mut export_data = Self::new(policy);
+
+		// Get the indices
+		export_data.last_external_index = wallet.get_external_index();
+		export_data.last_internal_index = wallet.get_internal_index();
+
+		Ok(export_data)
+	}
 }
 
 /// Sparrow export format.
@@ -62,11 +146,42 @@ pub struct StandardExportData {
 ///   "last_internal_index": 2
 /// }
 /// ```
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Zeroize)]
 pub struct SparrowExportData {
 	policy: String,
 	last_external_index: u32,
 	last_internal_index: u32,
+}
+
+impl SparrowExportData {
+	/// Create a new SparrowExportData
+	pub fn new(policy: String, last_external_index: u32, last_internal_index: u32) -> Self {
+		Self { policy, last_external_index, last_internal_index }
+	}
+}
+
+impl ExportDataManager for SparrowExportData {}
+
+impl<'a> TryFrom<&'a dyn crate::core::Wallet> for SparrowExportData {
+	type Error = ExportError;
+
+	/// Try to create a SparrowExportData from a wallet
+	fn try_from(wallet: &'a dyn crate::core::Wallet) -> Result<Self, Self::Error> {
+		// Get the external descriptor (policy)
+		let policy = wallet
+			.get_external_descriptor()
+			.ok_or_else(|| {
+				ExportError::EncodingError {
+					message: "Failed to get external descriptor or xpub from wallet".to_string(),
+				}
+			})?;
+
+		// Get the indices
+		let last_external_index = wallet.get_external_index();
+		let last_internal_index = wallet.get_internal_index();
+
+		Ok(Self { policy, last_external_index, last_internal_index })
+	}
 }
 
 /// Bip39 export format.
@@ -108,7 +223,7 @@ impl Bip39ExportData {
 	///
 	/// # Returns
 	/// The encrypted mnemonic
-	pub fn encrypt_mnemonic(mnemonic: String, passphrase: &str) -> ExportResult<ExportData> {
+	pub fn encrypt_mnemonic(mnemonic: String, passphrase: SecretBox<String>) -> ExportResult<ExportData> {
 		// Use the Crypto module to encrypt the mnemonic
 		let encrypted = Crypto::encrypt(mnemonic.as_bytes(), passphrase)?;
 		// Encode the encrypted data as base64
@@ -131,7 +246,7 @@ impl Bip39ExportData {
 	///
 	/// # Returns
 	/// The mnemonic wrapped in a `SecretBox`
-	pub fn load_mnemonic_from_file(file_path: &str, passphrase: String) -> ExportResult<SecretBox<String>> {
+	pub fn load_mnemonic_from_file(file_path: &str, passphrase: SecretBox<String>) -> ExportResult<SecretBox<String>> {
 		// Read the file content
 		let file_content = {
 			let fs = FS
@@ -155,7 +270,7 @@ impl Bip39ExportData {
 		};
 
 		// Attempt to decrypt the mnemonic
-		let mnemonic = export_data.decrypt_mnemonic(&passphrase)?;
+		let mnemonic = export_data.decrypt_mnemonic(passphrase)?;
 		Ok(mnemonic)
 	}
 
@@ -166,7 +281,7 @@ impl Bip39ExportData {
 	///
 	/// # Returns
 	/// The decrypted mnemonic as a `SecretBox`
-	pub fn decrypt_mnemonic(&self, passphrase: &str) -> ExportResult<SecretBox<String>> {
+	pub fn decrypt_mnemonic(&self, passphrase: SecretBox<String>) -> ExportResult<SecretBox<String>> {
 		// Get the encrypted mnemonic from the export data
 		let encrypted_mnemonic = self
 			.seed
@@ -186,8 +301,7 @@ impl Bip39ExportData {
 		// Use the Crypto module to decrypt the mnemonic
 		log::debug!("Decrypting data with passphrase...");
 
-		let decrypted =
-			execute_in_constant_time(|| Crypto::decrypt(encrypted_data, passphrase), 1000 * 500 /* 500ms */)?;
+		let decrypted = Crypto::decrypt(encrypted_data, passphrase)?;
 
 		// Convert the decrypted bytes to a string
 		log::debug!("Decryption successful, converting to string...");
@@ -218,7 +332,7 @@ impl Bip39ExportData {
 		let export_data = serde_json::to_string(&self)?;
 		log::debug!("Serialized export data to JSON");
 
-		// Write the export data to the file (with proper lock handling)
+		// Write the export data to the file
 		{
 			let fs = FS
 				.lock()
@@ -226,6 +340,7 @@ impl Bip39ExportData {
 
 			fs.write_file(file_path, export_data.as_bytes())?
 		};
+
 		log::debug!("Successfully wrote encrypted seed to file: {}", file_path);
 		Ok(())
 	}

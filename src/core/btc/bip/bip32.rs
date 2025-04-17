@@ -52,11 +52,13 @@ impl ExtendedKey {
 		mnemonic: SecretBox<Mnemonic>,
 		path: &str,
 		network: Network,
-		passphrase: String,
+		passphrase: SecretBox<String>,
 	) -> WalletResult<Self> {
 		// Validate the derivation path
 		Self::validate_path(path)?;
 
+		// Get the passphrase
+		let passphrase = passphrase.expose_secret();
 		// Derive the master key from the mnemonic
 		let mnemonic = mnemonic.expose_secret();
 		let master_key = execute_in_constant_time(

@@ -1,11 +1,12 @@
 pub mod btc;
-pub mod crypto;
+pub mod constants;
 pub mod errors;
 pub mod export;
 pub mod utils;
 
 use serde::{Deserialize, Serialize};
 use strum::{Display, EnumIter, FromRepr};
+use zeroize::Zeroize;
 
 use crate::core::errors::{CoinError, CoinResult, WalletError, WalletResult};
 use crate::core::export::ExportFormat;
@@ -49,9 +50,11 @@ impl TryFrom<u32> for CoinType {
 ///
 /// This trait defines a standard interface for creating payment URIs
 /// across different cryptocurrency networks.
-pub trait PaymentURI: Send + Sync + Sized {
+pub trait PaymentURI: Send + Sync + Zeroize {
 	/// Create a new payment URI with the given address
-	fn new(address: &str) -> WalletResult<Self>;
+	fn new(address: &str) -> WalletResult<Self>
+	where
+		Self: Sized;
 
 	/// Add an amount to the payment URI
 	fn with_amount(&mut self, amount: f64) -> WalletResult<&mut Self>;
@@ -73,7 +76,12 @@ pub trait PaymentURI: Send + Sync + Sized {
 }
 
 /// Wallet trait
-pub trait Wallet: Send + Sync + Sized {
+pub trait Wallet: Send + Sync + Zeroize {
+	/// Get the wallet as Any for downcasting
+	///
+	/// # Returns
+	/// A reference to the wallet as Any
+	fn as_any(&self) -> &dyn std::any::Any;
 	/// Set the export format for the wallet
 	///
 	/// # Parameters
@@ -106,6 +114,18 @@ pub trait Wallet: Send + Sync + Sized {
 	/// # Returns
 	/// The master key fingerprint as a hex string or an error
 	fn get_master_fingerprint(&self) -> WalletResult<String>;
+
+	/// Get the current external (receiving) address index
+	///
+	/// # Returns
+	/// The current external address index
+	fn get_external_index(&self) -> u32;
+
+	/// Get the current internal (change) address index
+	///
+	/// # Returns
+	/// The current internal address index
+	fn get_internal_index(&self) -> u32;
 
 	/// Get the external descriptor (for receiving addresses)
 	///

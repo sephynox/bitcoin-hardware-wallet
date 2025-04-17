@@ -21,7 +21,7 @@ use crate::core::btc::{DerivationPathScheme, ScriptContext};
 /// address types.
 ///
 /// See: https://github.com/bitcoin/bips/blob/master/bip-0086.mediawiki
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct TaprootDerivationPathScheme;
 
 impl DerivationPathScheme for TaprootDerivationPathScheme {
@@ -31,24 +31,6 @@ impl DerivationPathScheme for TaprootDerivationPathScheme {
 
 	fn descriptor_prefix() -> &'static str {
 		"tr"
-	}
-
-	fn descriptor_format<F, C, A, X>(fingerprint: F, coin_type: C, account: A, xprv: X) -> (String, String)
-	where
-		F: AsRef<str>,
-		C: Into<u32>,
-		A: Into<u32>,
-		X: AsRef<str>,
-	{
-		let fingerprint = fingerprint.as_ref();
-		let xprv = xprv.as_ref();
-		let coin_type: u32 = coin_type.into();
-		let account: u32 = account.into();
-
-		(
-			format!("tr([{}/86h/{}h/{}h]{}/*)", fingerprint, coin_type, account, xprv),
-			format!("tr([{}/86h/{}h/{}h]{}/1/*)", fingerprint, coin_type, account, xprv),
-		)
 	}
 }
 

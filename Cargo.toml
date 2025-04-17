@@ -14,6 +14,7 @@ crate-type = ["staticlib"]
 panic = "unwind"
 opt-level = "s"
 lto = true
+incremental = true
 
 [profile.release]
 # Use the standard library's panic handler
@@ -44,9 +45,10 @@ std = [
     "serde/std",
     "serde_json/std",
 ]
-default = ["std", "little_endian", "experimental", "sd_card"]
+default = ["std", "little_endian", "experimental", "sd_card", "use_testnet"]
 little_endian = []
 sd_card = []
+use_testnet = []
 
 # Enable experimental features in esp-idf-svc (required for SPIFFS)
 experimental = ["esp-idf-svc/experimental"]
@@ -168,7 +170,7 @@ features = ["png"]
 
 [dependencies.resvg]
 default-features = false
-version = "0.45.0"
+version = "0.45.1"
 
 [dependencies.urlencoding]
 version = "2.1.3"

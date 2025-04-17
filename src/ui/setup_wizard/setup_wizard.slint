@@ -1,6 +1,7 @@
 import { SlintWordCountSelector } from "word_count_selector.slint";
 import { SlintSeedPhraseDisplay } from "seed_phrase_display.slint";
 import { SlintSeedVerification } from "seed_verification.slint";
+import { SlintDerivationPathSelector } from "derivation_path_selector.slint";
 import { SlintPinCreation } from "pin_creation.slint";
 import { SlintFinalizeSetup } from "finalize_setup.slint";
 import { SlintLoadingScreen } from "../components/loading_screen.slint";
@@ -27,6 +28,9 @@ export component SlintSetupWizard inherits Window {
     in-out property <[bool]> incorrect-words: [];
     in-out property <int> verification-selected-option: -1;
 
+    // Derivation path property
+    in-out property <string> derivation-path: "Taproot";
+
     // PIN properties
     in-out property <string> pin: "";
 
@@ -37,6 +41,7 @@ export component SlintSetupWizard inherits Window {
     callback word-count-selected(int);
     callback seed-generated();
     callback seed-verified();
+    callback derivation-path-selected(string);
     callback pin-created(string);
     callback option-selected(int);
     callback cancelled();
@@ -74,24 +79,39 @@ export component SlintSetupWizard inherits Window {
             word-selector-container.visible: true;
             seed-display-container.visible: false;
             seed-verification-container.visible: false;
+            derivation-path-container.visible: false;
             pin-creation-container.visible: false;
+            finalize-setup-container.visible: false;
         }
         seed-display when current-screen == ScreenType.SeedDisplay: {
             word-selector-container.visible: false;
             seed-display-container.visible: true;
             seed-verification-container.visible: false;
+            derivation-path-container.visible: false;
             pin-creation-container.visible: false;
+            finalize-setup-container.visible: false;
         }
         seed-verification when current-screen == ScreenType.SeedVerification: {
             word-selector-container.visible: false;
             seed-display-container.visible: false;
             seed-verification-container.visible: true;
+            derivation-path-container.visible: false;
             pin-creation-container.visible: false;
+            finalize-setup-container.visible: false;
+        }
+        derivation-path when current-screen == ScreenType.DerivationPathSelector: {
+            word-selector-container.visible: false;
+            seed-display-container.visible: false;
+            seed-verification-container.visible: false;
+            derivation-path-container.visible: true;
+            pin-creation-container.visible: false;
+            finalize-setup-container.visible: false;
         }
         pin-creation when current-screen == ScreenType.PinCreation: {
             word-selector-container.visible: false;
             seed-display-container.visible: false;
             seed-verification-container.visible: false;
+            derivation-path-container.visible: false;
             pin-creation-container.visible: true;
             finalize-setup-container.visible: false;
         }
@@ -99,6 +119,7 @@ export component SlintSetupWizard inherits Window {
             word-selector-container.visible: false;
             seed-display-container.visible: false;
             seed-verification-container.visible: false;
+            derivation-path-container.visible: false;
             pin-creation-container.visible: false;
             finalize-setup-container.visible: true;
         }
@@ -191,9 +212,36 @@ export component SlintSetupWizard inherits Window {
             event-occurred(event-type, data) => {
                 if (event-type == EventType.SeedVerified) {
                     root.seed-verified();
-                    root.current-screen = ScreenType.PinCreation;
                 } else if (event-type == EventType.PreviousScreen) {
                     root.current-screen = ScreenType.SeedDisplay;
+                }
+            }
+        }
+    }
+
+    // Derivation path selector screen
+    derivation-path-container := Rectangle {
+        visible: false;
+        width: parent.width;
+        height: parent.height;
+
+        derivation-path-selector := SlintDerivationPathSelector {
+            setup-complete: root.setup-complete;
+
+            // No back button as seed verification is complete
+
+            // Handle cancel button
+            cancel-pressed() => {
+                // Show confirmation dialog
+                root.show-cancel-confirmation("Cancel Address Type Selection", "Are you sure you want to cancel? You will need to start over.");
+            }
+
+            // Handle events
+            event-occurred(event-type, data) => {
+                if (event-type == EventType.NextScreen) {
+                    // Store the selected derivation path
+                    root.derivation-path = data;
+                    root.derivation-path-selected(data);
                 }
             }
         }
@@ -210,8 +258,8 @@ export component SlintSetupWizard inherits Window {
 
             // Handle back button
             back-pressed() => {
-                // Go back to seed verification screen
-                root.current-screen = ScreenType.SeedVerification;
+                // Go back to derivation path selector screen
+                root.current-screen = ScreenType.DerivationPathSelector;
             }
 
             // Handle cancel button

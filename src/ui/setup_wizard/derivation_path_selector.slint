@@ -1,0 +1,181 @@
+import { EventType } from "common.slint";
+
+export component SlintDerivationPathSelector {
+    // Whether setup is already complete, determines if Cancel button is shown
+    in-out property <bool> setup-complete: false;
+
+    // Event handling
+    callback event-occurred(EventType, string);
+    // No back button needed as seed verification is complete
+    callback cancel-pressed();
+
+    width: 480px;
+    height: 800px;
+
+    VerticalLayout {
+        padding: 16px;
+        spacing: 0px;
+
+        // Title section
+        Rectangle {
+            height: 150px;
+
+            // Title
+            Text {
+                text: "Select Address Type";
+                color: white;
+                font-size: 24px;
+                font-weight: 700;
+                x: parent.width / 2 - self.width / 2;
+                y: 20px;
+            }
+
+            // Subtitle
+            Text {
+                text: "Choose the type of Bitcoin addresses you want to use.";
+                color: white;
+                font-size: 16px;
+                x: parent.width / 2 - self.width / 2;
+                y: 60px;
+            }
+        }
+
+        // Spacer to push buttons down
+        Rectangle {
+            height: 50px;
+        }
+
+        // Taproot Button Container
+        HorizontalLayout {
+            height: 100px;
+            padding: 10px;
+            alignment: center; // Center horizontally
+
+            Rectangle {
+                width: 400px; // Fixed width
+                height: 80px;
+                border-radius: 8px;
+                background: #007bff;
+
+                Text {
+                    text: "Taproot (Newest)";
+                    color: white;
+                    font-size: 16px;
+                    x: parent.width / 2 - self.width / 2;
+                    y: parent.height / 2 - self.height / 2;
+                }
+
+                TouchArea {
+                    clicked => {
+                        root.event-occurred(EventType.NextScreen, "Taproot");
+                    }
+                }
+            }
+        }
+
+        // Spacer between buttons
+        Rectangle {
+            height: 20px;
+        }
+
+        // SegWit Button Container
+        HorizontalLayout {
+            height: 100px;
+            padding: 10px;
+            alignment: center; // Center horizontally
+
+            Rectangle {
+                width: 400px; // Fixed width
+                height: 80px;
+                border-radius: 8px;
+                background: #333333;
+
+                Text {
+                    text: "SegWit (Recommended)";
+                    color: white;
+                    font-size: 16px;
+                    x: parent.width / 2 - self.width / 2;
+                    y: parent.height / 2 - self.height / 2;
+                }
+
+                TouchArea {
+                    clicked => {
+                        root.event-occurred(EventType.NextScreen, "SegWit");
+                    }
+                }
+            }
+        }
+
+        // Spacer between buttons
+        Rectangle {
+            height: 20px;
+        }
+
+        // Legacy Button Container
+        HorizontalLayout {
+            height: 100px;
+            padding: 10px;
+            alignment: center; // Center horizontally
+
+            Rectangle {
+                width: 400px; // Fixed width
+                height: 80px;
+                border-radius: 8px;
+                background: #333333;
+
+                Text {
+                    text: "Legacy (Older)";
+                    color: white;
+                    font-size: 16px;
+                    x: parent.width / 2 - self.width / 2;
+                    y: parent.height / 2 - self.height / 2;
+                }
+
+                TouchArea {
+                    clicked => {
+                        root.event-occurred(EventType.NextScreen, "Legacy");
+                    }
+                }
+            }
+        }
+
+        // Flexible spacer to push navigation buttons to bottom
+        Rectangle {
+            height: 10px;
+            vertical-stretch: 1;
+        }
+
+        // Navigation buttons
+        HorizontalLayout {
+            height: 50px;
+            padding-left: 20px;
+            padding-right: 20px;
+            spacing: 10px;
+            alignment: center;
+
+            // Cancel button
+            Rectangle {
+                height: 50px;
+                width: 120px;
+                background: #dd0000;
+                border-radius: 8px;
+
+                Text {
+                    text: "Cancel";
+                    color: white;
+                    font-size: 16px;
+                    horizontal-alignment: center;
+                    vertical-alignment: center;
+                    width: 100%;
+                    height: 100%;
+                }
+
+                TouchArea {
+                    clicked => {
+                        root.cancel-pressed();
+                    }
+                }
+            }
+        }
+    }
+}

@@ -1,4 +1,5 @@
 pub mod camera;
+pub mod crypto;
 pub mod errors;
 pub mod flash;
 pub mod fs;

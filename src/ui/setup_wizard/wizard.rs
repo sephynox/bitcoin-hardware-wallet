@@ -10,11 +10,16 @@ use alloc::time::Duration;
 
 use secrecy::SecretBox;
 use slint::{ComponentHandle, SharedString};
+use zeroize::Zeroize;
 
+// TODO Abtract
 use crate::core::btc::bip::bip44::WalletConfig;
 use crate::core::btc::wallet::BitcoinWallet;
-use crate::core::export::{Bip39ExportData, ExportData};
+use crate::core::btc::DerivationPath;
+
+use crate::core::export::{Bip39ExportData, ExportData, StandardExportData};
 use crate::core::utils::mnemonic;
+use crate::core::Wallet;
 use crate::ui::slint_backend::ESP32Backend;
 use crate::ui::{ScreenType, SlintSetupWizard};
 use crate::utils::mutex::Mutex;
@@ -44,25 +49,28 @@ impl From<WordCount> for u16 {
 	}
 }
 
+/// Data from success of the setup wizard
+#[derive(Zeroize)]
 pub struct SetupData {
 	/// Encrypted seed
-	export_data: ExportData,
+	pub export_data: ExportData,
 	/// Wallet
-	wallet: BitcoinWallet,
-	/// XPUB
-	xpub: String,
+	pub wallet: Box<dyn Wallet>,
+	/// Standard export data (contains XPUB and other metadata)
+	pub standard_export: StandardExportData,
 }
 
 /// Result of the setup wizard
 pub enum SetupResult {
-	Complete(ExportData),
+	Complete(SetupData),
 	Cancelled,
 }
 
 /// State for setup process
-#[derive(Debug, Default)]
+#[derive(Default, Zeroize)]
 struct SetupState {
 	// Word selection state
+	#[zeroize(skip)]
 	word_count: Option<WordCount>,
 
 	// Seed generation state
@@ -70,14 +78,29 @@ struct SetupState {
 	mnemonic_string: Option<String>,
 
 	// Verification state
-	word_verification: Option<BTreeMap<String, Option<bool>>>,
-	current_word_idx: Option<usize>,
 	current_options: Option<Vec<String>>,
+	// Security Note: We manually zeroize the verification map
+	#[zeroize(skip)]
+	word_verification: Option<BTreeMap<String, Option<bool>>>,
+	#[zeroize(skip)]
+	current_word_idx: Option<usize>,
+	#[zeroize(skip)]
 	correct_option_idx: Option<usize>,
+	#[zeroize(skip)]
 	is_verified: Option<bool>,
-	wallet: Option<BitcoinWallet>,
-	encrypted_seed: Option<ExportData>,
-	pin: Option<String>,
+
+	// Derivation path
+	#[zeroize(skip)]
+	derivation_path: Option<DerivationPath>,
+
+	// Wallet state
+	// TODO Zeroize
+	#[zeroize(skip)]
+	wallet: Option<Box<dyn Wallet>>,
+	pin: Option<SecretBox<String>>,
+
+	// Final setup data
+	setup_data: Option<SetupData>,
 }
 
 impl SetupState {
@@ -218,17 +241,44 @@ impl SetupState {
 
 	/// Set verification complete state
 	fn set_verification_complete(&mut self, complete: bool) {
+		// Set verification complete state
 		self.is_verified = Some(complete);
+		// Set word_verification to None after processing its contents
+		self.word_verification = self
+			.word_verification
+			.take()
+			.and_then(|mut map| {
+				// Process each value in the map
+				map.values_mut()
+					.for_each(|value| {
+						if let Some(v) = value {
+							// Zeroize the value
+							Zeroize::zeroize(v);
+						}
+						*value = None;
+					});
+
+				// Clear the map
+				map.clear();
+
+				// Return None to set word_verification to None
+				None
+			});
 	}
 
 	/// Set the wallet
-	fn set_wallet(&mut self, wallet: BitcoinWallet) {
+	fn set_wallet(&mut self, wallet: Box<dyn Wallet>) {
 		self.wallet = Some(wallet);
 	}
 
 	/// Set the PIN
-	fn set_pin(&mut self, pin: String) {
+	fn set_pin(&mut self, pin: SecretBox<String>) {
 		self.pin = Some(pin);
+	}
+
+	/// Set the derivation path
+	fn set_derivation_path(&mut self, path: DerivationPath) {
+		self.derivation_path = Some(path);
 	}
 }
 
@@ -429,8 +479,8 @@ impl SetupWizardWindow {
 
 					drop(mutex_guard);
 
-					// Go to PIN creation screen
-					ui.set_current_screen(ScreenType::PinCreation);
+					// Go to derivation path selection screen
+					ui.set_current_screen(ScreenType::DerivationPathSelector);
 				} else {
 					// Get next word to verify
 					if let Ok(Some(next_word_idx)) = mutex_guard.get_next_verification_word() {
@@ -461,11 +511,47 @@ impl SetupWizardWindow {
 			}
 		});
 
+		// Add derivation path selected callback
+		let state_ptr = Arc::clone(&self.state);
+		let ui_weak = ui.as_weak();
+		ui.on_derivation_path_selected(move |path_str| {
+			log::info!("Derivation path selected: {}", path_str);
+
+			let ui = ui_weak
+				.upgrade()
+				.expect("Failed to upgrade UI");
+			let mut mutex_guard = state_ptr
+				.lock()
+				.expect("Failed to lock mutex");
+
+			// Convert string to DerivationPath enum
+			let derivation_path = match path_str.as_str() {
+				"Taproot" => DerivationPath::Taproot(crate::core::btc::bip::bip86::TaprootDerivationPathScheme),
+				"SegWit" => DerivationPath::SegWit(crate::core::btc::bip::bip84::SegWitDerivationPathScheme),
+				"Legacy" => DerivationPath::Legacy(crate::core::btc::bip::bip44::LegacyDerivationPathScheme),
+				_ => {
+					log::warn!("Unknown derivation path: {}, defaulting to Taproot", path_str);
+					DerivationPath::Taproot(crate::core::btc::bip::bip86::TaprootDerivationPathScheme)
+				}
+			};
+
+			// Store the derivation path
+			mutex_guard.set_derivation_path(derivation_path);
+
+			drop(mutex_guard);
+
+			ui.set_current_screen(ScreenType::PinCreation);
+		});
+
 		// Add pin created callback
 		let state_ptr = Arc::clone(&self.state);
 		let ui_weak = ui.as_weak();
 		ui.on_pin_created(move |pin| {
-			log::debug!("PIN created successfully: {}", pin);
+			// Immediately move pin to SecretBox
+			let pin_clone = SecretBox::new(Box::new(pin.to_string()));
+			let pin = SecretBox::new(Box::new(pin.to_string()));
+
+			log::debug!("PIN created successfully.");
 
 			let ui = ui_weak
 				.upgrade()
@@ -491,14 +577,25 @@ impl SetupWizardWindow {
 							.clone(),
 					));
 
-					// Create a wallet
-					let config = WalletConfig::new(mnemonic, pin.to_string()).expect("Failed to create config");
+					// Get the derivation path (default to Taproot if not set)
+					let derivation_path = mutex_guard
+						.derivation_path
+						.unwrap_or(DerivationPath::Taproot(
+							crate::core::btc::bip::bip86::TaprootDerivationPathScheme,
+						));
+
+					// Create a wallet with the selected derivation path
+					let mut config = WalletConfig::new(mnemonic, pin_clone).expect("Failed to create config");
+					// Set the derivation path scheme
+					config.set_scheme(derivation_path);
+
+					// Create the wallet
 					let wallet = BitcoinWallet::try_from(config).expect("Failed to create wallet");
 
 					// Store the wallet in state
-					mutex_guard.set_wallet(wallet);
+					mutex_guard.set_wallet(Box::new(wallet));
 					// Store the PIN in state
-					mutex_guard.set_pin(pin.to_string());
+					mutex_guard.set_pin(pin);
 
 					drop(mutex_guard);
 
@@ -551,13 +648,24 @@ impl SetupWizardWindow {
 				.mnemonic_string
 				.take()
 				.expect("Mnemonic not set");
-			let encrypted_seed =
-				Bip39ExportData::encrypt_mnemonic(mnemonic, pin.as_str()).expect("Failed to encrypt seed");
 
-			// Save encrypted seed to state
-			mutex_guard.encrypted_seed = Some(encrypted_seed);
+			// Encrypt the mnemonic for export
+			let export_data = Bip39ExportData::encrypt_mnemonic(mnemonic, pin).expect("Failed to encrypt seed");
+			// Get the wallet from state
+			let wallet = mutex_guard
+				.wallet
+				.take()
+				.expect("Wallet not set");
 
-			log::debug!("Seed encrypted successfully!");
+			// Create the standard export data from the wallet
+			let standard_export = StandardExportData::try_from(&wallet).expect("Failed to create standard export data");
+			// Create the setup data
+			let setup_data = SetupData { export_data, wallet, standard_export };
+
+			// Save setup data to state
+			mutex_guard.setup_data = Some(setup_data);
+
+			log::debug!("Setup data created successfully!");
 
 			// Small delay for a better experience
 			slint::Timer::single_shot(Duration::from_millis(2000), move || {
@@ -592,15 +700,15 @@ impl SetupWizardWindow {
 			.state
 			.lock()
 			.expect("Failed to lock");
-		let encrypted_seed = mutex_guard
-			.encrypted_seed
+		let setup_data = mutex_guard
+			.setup_data
 			.take();
 
 		drop(mutex_guard);
 
-		if let Some(encrypted_seed) = encrypted_seed {
-			log::info!("Setup complete, returning encrypted seed");
-			SetupResult::Complete(encrypted_seed)
+		if let Some(setup_data) = setup_data {
+			log::info!("Setup complete, returning setup data");
+			SetupResult::Complete(setup_data)
 		} else {
 			log::info!("Setup cancelled, returning cancelled result");
 			SetupResult::Cancelled

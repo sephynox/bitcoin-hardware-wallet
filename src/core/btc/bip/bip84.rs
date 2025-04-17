@@ -20,7 +20,7 @@ use crate::core::btc::{DerivationPathScheme, ScriptContext};
 /// transaction fees and better security compared to legacy addresses.
 ///
 /// See: https://github.com/bitcoin/bips/blob/master/bip-0084.mediawiki
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct SegWitDerivationPathScheme;
 
 impl DerivationPathScheme for SegWitDerivationPathScheme {
@@ -30,24 +30,6 @@ impl DerivationPathScheme for SegWitDerivationPathScheme {
 
 	fn descriptor_prefix() -> &'static str {
 		"wpkh"
-	}
-
-	fn descriptor_format<F, C, A, X>(fingerprint: F, coin_type: C, account: A, xprv: X) -> (String, String)
-	where
-		F: AsRef<str>,
-		C: Into<u32>,
-		A: Into<u32>,
-		X: AsRef<str>,
-	{
-		let fingerprint = fingerprint.as_ref();
-		let xprv = xprv.as_ref();
-		let coin_type: u32 = coin_type.into();
-		let account: u32 = account.into();
-
-		(
-			format!("wpkh([{}/84h/{}h/{}h]{}/*)", fingerprint, coin_type, account, xprv),
-			format!("wpkh([{}/84h/{}h/{}h]{}/1/*)", fingerprint, coin_type, account, xprv),
-		)
 	}
 }
 

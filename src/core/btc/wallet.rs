@@ -1,6 +1,5 @@
 use alloc::collections::BTreeSet;
 use alloc::string::String;
-use alloc::vec::Vec;
 
 use bitcoin::Address;
 use zeroize::Zeroize;
@@ -99,24 +98,6 @@ impl BitcoinWallet {
 				.contains(address)
 	}
 
-	/// Get the current external (receiving) address index
-	///
-	/// # Returns
-	/// * `u32` - The current external address index
-	pub fn external_index(&self) -> u32 {
-		self.account
-			.get_external_index()
-	}
-
-	/// Get the current internal (change) address index
-	///
-	/// # Returns
-	/// * `u32` - The current internal address index
-	pub fn internal_index(&self) -> u32 {
-		self.account
-			.get_internal_index()
-	}
-
 	/// Load used addresses from a file
 	///
 	/// # Arguments
@@ -131,44 +112,38 @@ impl BitcoinWallet {
 		external_addresses: &mut BTreeSet<String>,
 		internal_addresses: &mut BTreeSet<String>,
 	) -> WalletResult<()> {
-		// Check if the file exists
+		// Read the file content
 		let file_contents = {
 			let fs = FS
 				.lock()
 				.expect("Failed to lock FS driver");
+			fs.read_file_string(file_path)?
+		};
 
-			// Check if the file exists
-			if !fs.file_exists(file_path) {
-				log::debug!("Address file does not exist: {}", file_path);
-				return Ok(());
+		// Parse each line
+		for line in file_contents.lines() {
+			if line.is_empty() {
+				continue;
 			}
 
-			// Read the file
-			fs.read_file_string(file_path)
-				.map_err(|e| WalletError::IOError { message: format!("Failed to read address file: {}", e) })
-		}?;
-
-		// Parse the contents
-		for line in file_contents.lines() {
-			let parts: Vec<&str> = line
-				.split(',')
-				.collect();
-			if parts.len() == 2 {
-				let address_type = parts[0];
-				let address = parts[1];
-
-				match address_type {
-					"external" => {
+			// Split the line by the first colon
+			if let Some((prefix, address)) = line.split_once(':') {
+				match prefix {
+					"0" => {
+						// External address
 						external_addresses.insert(address.to_string());
 					}
-					"internal" => {
+					"1" => {
+						// Internal address
 						internal_addresses.insert(address.to_string());
 					}
 					_ => {
-						// Ignore unknown address types
-						log::warn!("Unknown address type: {}", address_type);
+						log::warn!("Unknown address prefix: {}", prefix);
 					}
 				}
+			} else {
+				// Handle legacy format without prefix (assume external)
+				external_addresses.insert(line.to_string());
 			}
 		}
 
@@ -190,14 +165,14 @@ impl BitcoinWallet {
 		// Build the file content
 		let mut content = String::new();
 
-		// Add external addresses
+		// Add external addresses with "0:" prefix
 		for address in &self.used_external_addresses {
-			content.push_str(&format!("external,{}\n", address));
+			content.push_str(&format!("0:{}\n", address));
 		}
 
-		// Add internal addresses
+		// Add internal addresses with "1:" prefix
 		for address in &self.used_internal_addresses {
-			content.push_str(&format!("internal,{}\n", address));
+			content.push_str(&format!("1:{}\n", address));
 		}
 
 		// Write to the file using the FS driver
@@ -213,6 +188,9 @@ impl BitcoinWallet {
 
 /// Implementation of the Wallet trait for BitcoinWallet
 impl Wallet for BitcoinWallet {
+	fn as_any(&self) -> &dyn std::any::Any {
+		self
+	}
 	fn set_export_format(&mut self, format: ExportFormat) -> WalletResult<()> {
 		self.export_format = format;
 		Ok(())
@@ -255,6 +233,16 @@ impl Wallet for BitcoinWallet {
 			.get_internal_descriptor()
 			.ok()
 	}
+
+	fn get_external_index(&self) -> u32 {
+		self.account
+			.get_external_index()
+	}
+
+	fn get_internal_index(&self) -> u32 {
+		self.account
+			.get_internal_index()
+	}
 }
 
 impl TryFrom<WalletConfig> for BitcoinWallet {
@@ -272,12 +260,7 @@ impl TryFrom<WalletConfig> for BitcoinWallet {
 		let mut account = HDWallet::try_from(config)?;
 		let export_format = ExportFormat::default();
 		let fingerprint: String = account.get_master_fingerprint()?;
-		let address_file_path = format!(
-			"{}_{}_{}_addresses.txt",
-			fingerprint,
-			u32::from(account.get_coin_type()), // Convert to u32 explicitly
-			account.get_account()
-		);
+		let address_file_path = format!("{}_{}_addresses.txt", fingerprint, u32::from(account.get_coin_type()));
 
 		// Initialize the used address sets
 		let mut used_external_addresses = BTreeSet::new();
@@ -288,9 +271,9 @@ impl TryFrom<WalletConfig> for BitcoinWallet {
 			let fs = FS
 				.lock()
 				.expect("Failed to lock FS driver");
-			let exists = fs.file_exists(&address_file_path);
+			
 
-			exists
+			fs.file_exists(&address_file_path)
 		};
 
 		// Load used addresses from file if it exists

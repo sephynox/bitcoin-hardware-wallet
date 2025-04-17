@@ -18,12 +18,14 @@ use esp_println::logger::init_logger;
 use lazy_static::lazy_static;
 use log::LevelFilter;
 
-use ui::main::MainAppWindow;
-use ui::setup_wizard::utils::set_setup_complete;
-use ui::slint_backend::ESP32Backend;
-use utils::helpers;
-use utils::mutex::Mutex;
-use utils::thread;
+use crate::core::export::ExportDataManager;
+use crate::ui::main::MainAppWindow;
+use crate::ui::setup_wizard::utils::set_setup_complete;
+use crate::ui::setup_wizard::SetupData;
+use crate::ui::slint_backend::ESP32Backend;
+use crate::utils::helpers;
+use crate::utils::mutex::Mutex;
+use crate::utils::thread;
 
 extern "C" {
 	fn debug_println(level: u8, msg: *const u8);
@@ -336,9 +338,11 @@ pub extern "C" fn system_loop() -> i32 {
 					// Create and run the setup wizard
 					let mut setup_wizard = crate::ui::setup_wizard::SetupWizardWindow::new();
 					match setup_wizard.run() {
-						crate::ui::setup_wizard::SetupResult::Complete(export_data) => {
+						crate::ui::setup_wizard::SetupResult::Complete(setup_data) => {
 							log::debug!("Setup Wizard completed successfully");
 							log::debug!("Saving encrypted seed to file...");
+
+							let SetupData { export_data, standard_export, .. } = setup_data;
 
 							let export_data = match export_data {
 								crate::core::export::ExportData::Bip39(data) => data,
@@ -353,6 +357,13 @@ pub extern "C" fn system_loop() -> i32 {
 							// Store the encrypted seed to file
 							if let Err(e) = export_data.save_mnemonic_to_file(constants::ENCRYPTED_SEED_FILE) {
 								log::error!("Failed to write encrypted seed to file: {}", e);
+								// Report error but allow restart
+								report_status(UiThreadStatus::Error);
+							}
+
+							// Store the XPUB to file
+							if let Err(e) = standard_export.save_to_file(constants::XPUB_FILE) {
+								log::error!("Failed to write XPUB to file: {}", e);
 								// Report error but allow restart
 								report_status(UiThreadStatus::Error);
 							}
