@@ -1,5 +1,6 @@
 use snafu::prelude::*;
 
+use crate::drivers::errors::DriverError;
 use crate::utils::errors::QrCodeError;
 
 /// Error type for wallet operations
@@ -94,6 +95,12 @@ impl From<bip39::Error> for WalletError {
 impl From<bitcoin::key::UncompressedPublicKeyError> for WalletError {
 	fn from(error: bitcoin::key::UncompressedPublicKeyError) -> Self {
 		WalletError::PublicKeyError { message: error.to_string() }
+	}
+}
+
+impl From<DriverError> for WalletError {
+	fn from(error: DriverError) -> Self {
+		WalletError::IOError { message: error.to_string() }
 	}
 }
 

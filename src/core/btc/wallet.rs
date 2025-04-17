@@ -1,7 +1,4 @@
-use std::collections::BTreeSet;
-use std::fs::{self, File};
-use std::io::{Read, Write};
-use std::path::Path;
+use alloc::collections::BTreeSet;
 
 use bip39::Mnemonic;
 use bitcoin::{Address, Network};
@@ -28,7 +25,7 @@ use super::bip::bip44::WalletConfig;
 ///
 /// It maintains a record of used addresses to prevent reuse, even when
 /// restoring from a seed phrase on a new device.
-#[derive(Zeroize)]
+#[derive(Debug, Zeroize)]
 pub struct BitcoinWallet {
 	/// The HD wallet for address derivation
 	account: HDWallet,
@@ -141,15 +138,13 @@ impl BitcoinWallet {
 		internal_addresses: &mut BTreeSet<String>,
 	) -> WalletResult<()> {
 		// Read the file
-		let mut file = File::open(file_path)
-			.map_err(|e| WalletError::IOError { message: format!("Failed to open address file: {}", e) })?;
-
-		let mut contents = String::new();
-		file.read_to_string(&mut contents)
-			.map_err(|e| WalletError::IOError { message: format!("Failed to read address file: {}", e) })?;
+		let fs = crate::FS
+			.lock()
+			.expect("Failed to lock FS driver");
 
 		// Parse the contents
-		for line in contents.lines() {
+		let file_contents = fs.read_file_string(file_path)?;
+		for line in file_contents.lines() {
 			let parts: Vec<&str> = line
 				.split(',')
 				.collect();

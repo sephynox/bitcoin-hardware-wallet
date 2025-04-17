@@ -16,6 +16,7 @@ use core::str;
 
 use lazy_static::lazy_static;
 
+use crate::drivers::errors::{DriverError, DriverResult};
 use crate::drivers::sd_card::SDCard;
 use crate::drivers::spiffs::SPIFFS;
 use crate::utils::mutex::Mutex;
@@ -164,12 +165,10 @@ impl FS {
 	/// * `data` - Data to write to the file
 	///
 	/// # Returns
-	/// * `Result<(), String>` - Success or an error message
-	pub fn write_file(&self, path: &str, data: &[u8]) -> Result<(), String> {
+	/// Success or an error message
+	pub fn write_file(&self, path: &str, data: &[u8]) -> DriverResult<()> {
 		if path.starts_with(SD_PREFIX) {
-			if !self.sd_available {
-				return Err(format!("SD card not available, cannot write to: {}", path));
-			}
+			SDCard::assert_available()?;
 
 			log::debug!("Writing to SD card: {}", path);
 
@@ -177,10 +176,7 @@ impl FS {
 			let sd_path = Self::to_sd_path(path);
 			SDCard::write_file(&sd_path, data)
 		} else {
-			// SPIFFS path
-			if !self.spiffs_available {
-				return Err(format!("SPIFFS not available, cannot write to: {}", path));
-			}
+			SPIFFS::assert_initialized()?;
 
 			log::debug!("Writing to SPIFFS: {}", path);
 
@@ -198,23 +194,17 @@ impl FS {
 	///   - `/sd/path/to/file.ext` for SD card
 	///
 	/// # Returns
-	/// * `Result<Vec<u8>, String>` - File contents or an error message
-	pub fn read_file(&self, path: &str) -> Result<Vec<u8>, String> {
+	/// File contents or an error message
+	pub fn read_file(&self, path: &str) -> DriverResult<Vec<u8>> {
 		if path.starts_with(SD_PREFIX) {
-			// SD card path
-			if !self.sd_available {
-				return Err(format!("SD card not available, cannot read from: {}", path));
-			}
+			SDCard::assert_available()?;
 
 			log::debug!("Reading from SD card: {}", path);
 
 			let sd_path = Self::to_sd_path(path);
 			SDCard::read_file(&sd_path)
 		} else {
-			// SPIFFS path
-			if !self.spiffs_available {
-				return Err(format!("SPIFFS not available, cannot read from: {}", path));
-			}
+			SPIFFS::assert_initialized()?;
 
 			log::debug!("Reading from SPIFFS: {}", path);
 
@@ -231,14 +221,13 @@ impl FS {
 	///   - `/sd/path/to/file.ext` for SD card
 	///
 	/// # Returns
-	/// * `Result<String, String>` - File contents as a string or an error
-	///   message
-	pub fn read_file_string(&self, path: &str) -> Result<String, String> {
+	/// File contents as a string or an error message
+	pub fn read_file_string(&self, path: &str) -> DriverResult<String> {
 		match self.read_file(path) {
 			Ok(data) => {
 				match str::from_utf8(&data) {
 					Ok(s) => Ok(s.to_string()),
-					Err(_) => Err("File contains invalid UTF-8".to_string()),
+					Err(_) => Err(DriverError::IOError { message: "File contains invalid UTF-8".to_string() }),
 				}
 			}
 			Err(e) => Err(e),
@@ -253,23 +242,17 @@ impl FS {
 	///   - `/sd/path/to/file.ext` for SD card
 	///
 	/// # Returns
-	/// * `Result<(), String>` - Success or an error message
-	pub fn delete_file(&self, path: &str) -> Result<(), String> {
+	/// Success or an error message
+	pub fn delete_file(&self, path: &str) -> DriverResult<()> {
 		if path.starts_with(SD_PREFIX) {
-			// SD card path
-			if !self.sd_available {
-				return Err(format!("SD card not available, cannot delete: {}", path));
-			}
+			SDCard::assert_available()?;
 
 			log::debug!("Deleting from SD card: {}", path);
 
 			let sd_path = Self::to_sd_path(path);
 			SDCard::delete_file(&sd_path)
 		} else {
-			// SPIFFS path
-			if !self.spiffs_available {
-				return Err(format!("SPIFFS not available, cannot delete: {}", path));
-			}
+			SPIFFS::assert_initialized()?;
 
 			log::debug!("Deleting from SPIFFS: {}", path);
 
@@ -286,23 +269,17 @@ impl FS {
 	///   - `/sd/path/to/dir` for SD card
 	///
 	/// # Returns
-	/// * `Result<Vec<String>, String>` - List of file names or an error message
-	pub fn list_files(&self, dir: &str) -> Result<Vec<String>, String> {
+	/// List of file names or an error message
+	pub fn list_files(&self, dir: &str) -> DriverResult<Vec<String>> {
 		if dir.starts_with(SD_PREFIX) {
-			// SD card path
-			if !self.sd_available {
-				return Err(format!("SD card not available, cannot list files in: {}", dir));
-			}
+			SDCard::assert_available()?;
 
 			log::debug!("Listing files from SD card: {}", dir);
 
 			let sd_path = Self::to_sd_path(dir);
 			SDCard::list_files(&sd_path)
 		} else {
-			// SPIFFS path
-			if !self.spiffs_available {
-				return Err(format!("SPIFFS not available, cannot list files in: {}", dir));
-			}
+			SPIFFS::assert_initialized()?;
 
 			log::debug!("Listing files from SPIFFS: {}", dir);
 
@@ -319,23 +296,17 @@ impl FS {
 	///   - `/sd/path/to/dir` for SD card
 	///
 	/// # Returns
-	/// * `Result<(), String>` - Success or an error message
-	pub fn create_dir(&self, dir: &str) -> Result<(), String> {
+	/// Success or an error message
+	pub fn create_dir(&self, dir: &str) -> DriverResult<()> {
 		if dir.starts_with(SD_PREFIX) {
-			// SD card path
-			if !self.sd_available {
-				return Err(format!("SD card not available, cannot create directory: {}", dir));
-			}
+			SDCard::assert_available()?;
 
 			log::debug!("Creating directory on SD card: {}", dir);
 
 			let sd_path = Self::to_sd_path(dir);
 			SDCard::create_dir(&sd_path)
 		} else {
-			// SPIFFS path
-			if !self.spiffs_available {
-				return Err(format!("SPIFFS not available, cannot create directory: {}", dir));
-			}
+			SPIFFS::assert_initialized()?;
 
 			log::debug!("Creating directory on SPIFFS: {}", dir);
 

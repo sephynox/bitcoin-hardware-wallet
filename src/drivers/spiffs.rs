@@ -9,6 +9,7 @@ use alloc::vec::Vec;
 use core::str;
 use core::sync::atomic::{AtomicBool, Ordering};
 
+use crate::drivers::errors::{DriverError, DriverResult};
 use crate::utils::string::to_c_string;
 
 extern "C" {
@@ -60,6 +61,15 @@ impl SPIFFS {
 		SPIFFS_SETUP.load(Ordering::Relaxed)
 	}
 
+	/// Assert that SPIFFS is initialized
+	pub fn assert_initialized() -> DriverResult<()> {
+		if !Self::is_initialized() {
+			Err(DriverError::DeviceUnavailable { message: "SPIFFS not initialized".to_string() })
+		} else {
+			Ok(())
+		}
+	}
+
 	/// Check if a file exists in SPIFFS
 	///
 	/// # Parameters
@@ -88,11 +98,9 @@ impl SPIFFS {
 	/// * `data` - Data to write to the file
 	///
 	/// # Returns
-	/// * `Result<(), String>` - Success or an error message
-	pub fn write_file(path: &str, data: &[u8]) -> Result<(), String> {
-		if !Self::is_initialized() {
-			return Err("SPIFFS not initialized".to_string());
-		}
+	/// Success or an error message
+	pub fn write_file(path: &str, data: &[u8]) -> DriverResult<()> {
+		Self::assert_initialized()?;
 
 		// Prepare a buffer for the null-terminated string
 		let mut buffer = [0u8; 256];
@@ -101,7 +109,7 @@ impl SPIFFS {
 		// Create the file
 		let result = unsafe { spiffs_storage_create_file(buffer.as_ptr(), (len - 1) as u8) };
 		if !result {
-			return Err(format!("Failed to create file: {}", path));
+			return Err(DriverError::IOError { message: format!("Failed to create file: {}", path) });
 		}
 
 		// Write the data
@@ -113,7 +121,7 @@ impl SPIFFS {
 		if result {
 			Ok(())
 		} else {
-			Err(format!("Failed to write to file: {}", path))
+			Err(DriverError::IOError { message: format!("Failed to write to file: {}", path) })
 		}
 	}
 
@@ -123,11 +131,9 @@ impl SPIFFS {
 	/// * `path` - Path to the file in SPIFFS
 	///
 	/// # Returns
-	/// * `Result<Vec<u8>, String>` - File contents or an error message
-	pub fn read_file(path: &str) -> Result<Vec<u8>, String> {
-		if !Self::is_initialized() {
-			return Err("SPIFFS not initialized".to_string());
-		}
+	/// File contents or an error message
+	pub fn read_file(path: &str) -> DriverResult<Vec<u8>> {
+		Self::assert_initialized()?;
 
 		// Prepare a buffer for the null-terminated string
 		let mut buffer = [0u8; 256];
@@ -136,7 +142,7 @@ impl SPIFFS {
 		// Open the file
 		let result = unsafe { spiffs_storage_open_file(buffer.as_ptr(), (len - 1) as u8) };
 		if !result {
-			return Err(format!("Failed to open file: {}", path));
+			return Err(DriverError::IOError { message: format!("Failed to open file: {}", path) });
 		}
 
 		// Get the file size
@@ -157,7 +163,7 @@ impl SPIFFS {
 		if result {
 			Ok(data)
 		} else {
-			Err(format!("Failed to read from file: {}", path))
+			Err(DriverError::IOError { message: format!("Failed to read from file: {}", path) })
 		}
 	}
 
@@ -167,14 +173,13 @@ impl SPIFFS {
 	/// * `path` - Path to the file in SPIFFS
 	///
 	/// # Returns
-	/// * `Result<String, String>` - File contents as a string or an error
-	///   message
-	pub fn read_file_string(path: &str) -> Result<String, String> {
+	/// File contents as a string or an error message
+	pub fn read_file_string(path: &str) -> DriverResult<String> {
 		match Self::read_file(path) {
 			Ok(data) => {
 				match str::from_utf8(&data) {
 					Ok(s) => Ok(s.to_string()),
-					Err(_) => Err("File contains invalid UTF-8".to_string()),
+					Err(_) => Err(DriverError::IOError { message: "File contains invalid UTF-8".to_string() }),
 				}
 			}
 			Err(e) => Err(e),
@@ -187,11 +192,9 @@ impl SPIFFS {
 	/// * `path` - Path to the file in SPIFFS
 	///
 	/// # Returns
-	/// * `Result<(), String>` - Success or an error message
-	pub fn delete_file(path: &str) -> Result<(), String> {
-		if !Self::is_initialized() {
-			return Err("SPIFFS not initialized".to_string());
-		}
+	/// Success or an error message
+	pub fn delete_file(path: &str) -> DriverResult<()> {
+		Self::assert_initialized()?;
 
 		// Prepare a buffer for the null-terminated string
 		let mut buffer = [0u8; 256];
@@ -203,7 +206,7 @@ impl SPIFFS {
 		if result {
 			Ok(())
 		} else {
-			Err(format!("Failed to delete file: {}", path))
+			Err(DriverError::IOError { message: format!("Failed to delete file: {}", path) })
 		}
 	}
 
@@ -213,11 +216,9 @@ impl SPIFFS {
 	/// * `dir` - Directory path in SPIFFS (use "" for root)
 	///
 	/// # Returns
-	/// * `Result<Vec<String>, String>` - List of file names or an error message
-	pub fn list_files(dir: &str) -> Result<Vec<String>, String> {
-		if !Self::is_initialized() {
-			return Err("SPIFFS not initialized".to_string());
-		}
+	/// List of file names or an error message
+	pub fn list_files(dir: &str) -> DriverResult<Vec<String>> {
+		Self::assert_initialized()?;
 
 		// Prepare a buffer for the null-terminated string
 		let mut path_buffer = [0u8; 256];
@@ -242,7 +243,7 @@ impl SPIFFS {
 				Ok(Vec::new())
 			} else {
 				// Error
-				Err(format!("Failed to list files in directory: {}", dir))
+				Err(DriverError::IOError { message: format!("Failed to list files in directory: {}", dir) })
 			};
 		}
 
@@ -265,11 +266,9 @@ impl SPIFFS {
 	/// * `dir` - Directory path in SPIFFS
 	///
 	/// # Returns
-	/// * `Result<(), String>` - Success or an error message
-	pub fn create_dir(dir: &str) -> Result<(), String> {
-		if !Self::is_initialized() {
-			return Err("SPIFFS not initialized".to_string());
-		}
+	/// Success or an error message
+	pub fn create_dir(dir: &str) -> DriverResult<()> {
+		Self::assert_initialized()?;
 
 		// Prepare a buffer for the null-terminated string
 		let mut buffer = [0u8; 256];
@@ -281,7 +280,7 @@ impl SPIFFS {
 		if result {
 			Ok(())
 		} else {
-			Err(format!("Failed to create directory: {}", dir))
+			Err(DriverError::IOError { message: format!("Failed to create directory: {}", dir) })
 		}
 	}
 

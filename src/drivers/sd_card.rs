@@ -3,6 +3,7 @@ use alloc::vec::Vec;
 use core::str;
 use core::sync::atomic::{AtomicBool, Ordering};
 
+use crate::drivers::errors::{DriverError, DriverResult};
 use crate::ui::setup_wizard::utils::set_setup_complete;
 use crate::utils::string::to_c_string;
 
@@ -59,6 +60,15 @@ impl SDCard {
 	/// Check if the SD card is mounted and ready
 	pub fn is_mounted() -> bool {
 		SD_CARD_SETUP.load(Ordering::Relaxed)
+	}
+
+	/// Assert that the SD card is mounted and ready
+	pub fn assert_available() -> DriverResult<()> {
+		if !Self::is_mounted() {
+			Err(DriverError::DeviceUnavailable { message: "SD card not mounted".to_string() })
+		} else {
+			Ok(())
+		}
 	}
 
 	/// Gets the size of the SD card
@@ -123,7 +133,7 @@ impl SDCard {
 	}
 
 	/// Writes data to a file on the SD card
-	pub fn write_file(filename: &str, data: &[u8]) -> Result<(), String> {
+	pub fn write_file(filename: &str, data: &[u8]) -> DriverResult<()> {
 		// Create the file
 		if SDCard::create_file(filename) {
 			// Write the data to the file
@@ -135,15 +145,15 @@ impl SDCard {
 			if result {
 				Ok(())
 			} else {
-				Err(format!("Failed to write to file: {}", filename))
+				Err(DriverError::IOError { message: format!("Failed to write to file: {}", filename) })
 			}
 		} else {
-			Err(format!("Failed to create file: {}", filename))
+			Err(DriverError::IOError { message: format!("Failed to create file: {}", filename) })
 		}
 	}
 
 	/// Removes a file from the SD card
-	pub fn delete_file(filename: &str) -> Result<(), String> {
+	pub fn delete_file(filename: &str) -> DriverResult<()> {
 		// Convert the filename to a null-terminated C string
 		let mut buffer = [0u8; 256]; // Use a fixed-size buffer
 		let len = to_c_string(filename, &mut buffer);
@@ -154,7 +164,7 @@ impl SDCard {
 		if result {
 			Ok(())
 		} else {
-			Err(format!("Failed to delete file: {}", filename))
+			Err(DriverError::IOError { message: format!("Failed to delete file: {}", filename) })
 		}
 	}
 
@@ -164,14 +174,14 @@ impl SDCard {
 	/// * `filename` - Path to the file on the SD card
 	///
 	/// # Returns
-	/// * `Result<Vec<u8>, String>` - File contents or an error message
-	pub fn read_file(filename: &str) -> Result<Vec<u8>, String> {
+	/// File contents or an error message
+	pub fn read_file(filename: &str) -> DriverResult<Vec<u8>> {
 		if !Self::file_exists(filename) {
-			return Err(format!("File does not exist: {}", filename));
+			return Err(DriverError::IOError { message: format!("File does not exist: {}", filename) });
 		}
 
 		if !Self::open_file(filename) {
-			return Err(format!("Failed to open file: {}", filename));
+			return Err(DriverError::IOError { message: format!("Failed to open file: {}", filename) });
 		}
 
 		// Get the file size
@@ -185,7 +195,8 @@ impl SDCard {
 		let mut buffer = vec![0u8; file_size];
 		if !Self::read_bytes(&mut buffer) {
 			Self::close_file();
-			return Err(format!("Failed to read file: {}", filename));
+
+			return Err(DriverError::IOError { message: format!("Failed to read file: {}", filename) });
 		}
 
 		Self::close_file();
@@ -198,8 +209,8 @@ impl SDCard {
 	/// * `dirname` - Path to the directory to create
 	///
 	/// # Returns
-	/// * `Result<(), String>` - Success or an error message
-	pub fn create_dir(dirname: &str) -> Result<(), String> {
+	/// Success or an error message
+	pub fn create_dir(dirname: &str) -> DriverResult<()> {
 		// Prepare a buffer for the null-terminated string
 		let mut buffer = [0u8; 256];
 		let len = to_c_string(dirname, &mut buffer);
@@ -210,7 +221,7 @@ impl SDCard {
 		if result {
 			Ok(())
 		} else {
-			Err(format!("Failed to create directory: {}", dirname))
+			Err(DriverError::IOError { message: format!("Failed to create directory: {}", dirname) })
 		}
 	}
 
@@ -221,7 +232,7 @@ impl SDCard {
 	///
 	/// # Returns
 	/// * `Result<Vec<String>, String>` - List of file names or an error message
-	pub fn list_files(dirname: &str) -> Result<Vec<String>, String> {
+	pub fn list_files(dirname: &str) -> DriverResult<Vec<String>> {
 		// Prepare a buffer for the null-terminated string
 		let mut path_buffer = [0u8; 256];
 		let len = to_c_string(dirname, &mut path_buffer);
@@ -259,7 +270,7 @@ impl SDCard {
 			}
 			core::cmp::Ordering::Less => {
 				// Error
-				Err(format!("Failed to list files in directory: {}", dirname))
+				Err(DriverError::IOError { message: format!("Failed to list files in directory: {}", dirname) })
 			}
 		}
 	}

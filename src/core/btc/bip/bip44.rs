@@ -104,7 +104,7 @@ pub struct WalletConfig {
 /// - https://github.com/bitcoin/bips/blob/master/bip-0044.mediawiki (Legacy)
 /// - https://github.com/bitcoin/bips/blob/master/bip-0084.mediawiki (SegWit v0)
 /// - https://github.com/bitcoin/bips/blob/master/bip-0086.mediawiki (Taproot)
-#[derive(Zeroize)]
+#[derive(Debug, Zeroize)]
 pub struct HDWallet {
 	/// The account index
 	account: u32,
