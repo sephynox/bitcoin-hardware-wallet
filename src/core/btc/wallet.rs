@@ -271,7 +271,6 @@ impl TryFrom<WalletConfig> for BitcoinWallet {
 			let fs = FS
 				.lock()
 				.expect("Failed to lock FS driver");
-			
 
 			fs.file_exists(&address_file_path)
 		};
