@@ -4,9 +4,10 @@ use alloc::string::String;
 use bitcoin::Address;
 use zeroize::Zeroize;
 
-use crate::core::btc::bip::bip44::{HDWallet, WalletConfig};
+use crate::core::btc::bip::bip44::{BitcoinHDWallet, WalletConfig};
 use crate::core::errors::{WalletError, WalletResult};
 use crate::core::export::ExportFormat;
+use crate::core::wallet::HDWallet;
 use crate::core::Wallet;
 use crate::FS;
 
@@ -27,7 +28,7 @@ use crate::FS;
 #[derive(Debug, Zeroize)]
 pub struct BitcoinWallet {
 	/// The HD wallet for address derivation
-	account: HDWallet,
+	account: BitcoinHDWallet,
 	/// Set of used external (receiving) addresses
 	#[zeroize(skip)]
 	used_external_addresses: BTreeSet<String>,
@@ -173,7 +174,7 @@ impl Wallet for BitcoinWallet {
 		Ok(())
 	}
 
-	fn get_hd_wallet(&self) -> &HDWallet {
+	fn get_hd_wallet(&self) -> &dyn HDWallet {
 		&self.account
 	}
 
@@ -232,7 +233,7 @@ impl TryFrom<WalletConfig> for BitcoinWallet {
 	/// The BitcoinWallet or an error
 	fn try_from(config: WalletConfig) -> Result<Self, Self::Error> {
 		// Create the HD wallet
-		let mut account = HDWallet::try_from(config)?;
+		let mut account = BitcoinHDWallet::try_from(config)?;
 		let export_format = ExportFormat::default();
 		let fingerprint: String = account.get_master_fingerprint()?;
 		let address_file_path = format!("{}_{}_addresses.txt", fingerprint, u32::from(account.get_coin_type()));

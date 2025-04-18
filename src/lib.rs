@@ -285,7 +285,6 @@ pub extern "C" fn system_loop() -> i32 {
 
 	// This function runs in a loop to handle restarts
 	let mut should_continue = true;
-
 	while should_continue {
 		// Reset the watchdog timer for each iteration
 		unsafe {
@@ -323,7 +322,18 @@ pub extern "C" fn system_loop() -> i32 {
 
 							// Start the main app's event loop
 							log::info!("Starting Slint main app - this will block");
-							app.run();
+							match app.run() {
+								Ok(_) => {
+									log::info!("Main app UI exited successfully");
+									// Report success but allow restart
+									report_status(UiThreadStatus::Restart);
+								}
+								Err(e) => {
+									log::error!("Main app UI exited with error: {:?}", e);
+									// Report error but allow restart
+									report_status(UiThreadStatus::Error);
+								}
+							}
 						}
 						Err(e) => {
 							log::error!("Failed to create MainAppWindow: {:?}", e);

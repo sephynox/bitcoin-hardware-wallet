@@ -1,5 +1,4 @@
 use bip39::Mnemonic;
-use bitcoin::bip32::Xpub;
 use bitcoin::CompressedPublicKey;
 use bitcoin::{secp256k1::Secp256k1, Address, Network};
 use secrecy::{ExposeSecret, SecretBox};
@@ -11,6 +10,7 @@ use crate::core::btc::TaprootDerivationPathScheme;
 use crate::core::btc::{DerivationPath, DerivationPathScheme, KeychainKind, ScriptContext};
 use crate::core::constants::TEST_NET_MODE;
 use crate::core::errors::{WalletError, WalletResult};
+use crate::core::wallet::HDWallet;
 use crate::core::CoinType;
 
 /// Legacy script context (P2PKH addresses).
@@ -172,7 +172,7 @@ impl WalletConfig {
 /// - https://github.com/bitcoin/bips/blob/master/bip-0084.mediawiki (SegWit v0)
 /// - https://github.com/bitcoin/bips/blob/master/bip-0086.mediawiki (Taproot)
 #[derive(Debug, Zeroize)]
-pub struct HDWallet {
+pub struct BitcoinHDWallet {
 	/// The extended key for the account
 	account_key: ExtendedKey,
 	/// The current external (receiving) address index
@@ -194,7 +194,7 @@ pub struct HDWallet {
 	scheme: DerivationPath,
 }
 
-impl HDWallet {
+impl BitcoinHDWallet {
 	/// Creates output descriptors for the wallet from a mnemonic.
 	///
 	/// This method generates the external (receiving) and internal (change)
@@ -261,7 +261,7 @@ impl HDWallet {
 	/// # Returns
 	/// The address and its index, or an error
 	pub fn next_external_address(&mut self) -> WalletResult<(Address, u32)> {
-		let address = self.derive_address(false, self.external_index)?;
+		let address = self.derive_next_address(false, self.external_index)?;
 		let index = self.external_index;
 
 		if index >= 5_000_000 {
@@ -278,7 +278,7 @@ impl HDWallet {
 	/// # Returns
 	/// The address and its index, or an error
 	pub fn next_internal_address(&mut self) -> WalletResult<(Address, u32)> {
-		let address = self.derive_address(true, self.internal_index)?;
+		let address = self.derive_next_address(true, self.internal_index)?;
 		let index = self.internal_index;
 
 		if index >= 5_000_000 {
@@ -354,7 +354,7 @@ impl HDWallet {
 	///
 	/// # Returns
 	/// The derived address or an error
-	pub fn derive_address(&self, internal: bool, index: u32) -> WalletResult<Address> {
+	pub fn derive_next_address(&self, internal: bool, index: u32) -> WalletResult<Address> {
 		// Determine the keychain kind (external or internal)
 		let keychain_kind = if internal {
 			KeychainKind::Internal
@@ -402,42 +402,6 @@ impl HDWallet {
 
 		// Extract and return the substring
 		Ok(descriptor[start_idx..end_idx].to_string())
-	}
-
-	/// Get the account extended public key (xpub).
-	///
-	/// # Returns
-	/// The account xpub or an error
-	pub fn export_xpub(&self) -> WalletResult<String> {
-		// Get the external descriptor
-		let descriptor = self
-			.external_descriptor
-			.as_ref()
-			.ok_or_else(|| WalletError::DescriptorError { message: "External descriptor not available".to_string() })?;
-
-		// Extract the xpub (between ']' and '/0/*')
-		self.extract_from_descriptor(descriptor, ']', "/0/*")
-	}
-
-	pub fn get_xpub(&self) -> WalletResult<Xpub> {
-		self.account_key
-			.get_xpub()
-	}
-
-	/// Get the current external (receiving) address index.
-	///
-	/// # Returns
-	/// The current external address index
-	pub fn get_external_index(&self) -> u32 {
-		self.external_index
-	}
-
-	/// Get the current internal (change) address index.
-	///
-	/// # Returns
-	/// The current internal address index
-	pub fn get_internal_index(&self) -> u32 {
-		self.internal_index
 	}
 
 	/// Set the external (receiving) address index.
@@ -518,12 +482,49 @@ impl HDWallet {
 
 		Ok(format!("m/{}", path))
 	}
+}
 
-	/// Get the master key fingerprint.
-	///
-	/// # Returns
-	/// The master key fingerprint
-	pub fn get_master_fingerprint(&self) -> WalletResult<String> {
+impl HDWallet for BitcoinHDWallet {
+	fn get_external_index(&self) -> u32 {
+		self.external_index
+	}
+
+	fn get_internal_index(&self) -> u32 {
+		self.internal_index
+	}
+
+	fn derive_address(&self, internal: bool, index: u32) -> WalletResult<String> {
+		// Use the existing implementation but convert the Address to a String
+		let address = self.peek_address(
+			if internal {
+				KeychainKind::Internal
+			} else {
+				KeychainKind::External
+			},
+			index,
+		)?;
+		Ok(address.to_string())
+	}
+
+	fn get_xpub(&self) -> WalletResult<String> {
+		let xpub = self
+			.account_key
+			.get_xpub()?;
+		Ok(xpub.to_string())
+	}
+
+	fn export_xpub(&self) -> WalletResult<String> {
+		// Get the external descriptor
+		let descriptor = self
+			.external_descriptor
+			.as_ref()
+			.ok_or_else(|| WalletError::DescriptorError { message: "External descriptor not available".to_string() })?;
+
+		// Extract the xpub (between ']' and '/0/*')
+		self.extract_from_descriptor(descriptor, ']', "/0/*")
+	}
+
+	fn get_master_fingerprint(&self) -> WalletResult<String> {
 		// Get the external descriptor
 		let descriptor = self
 			.external_descriptor
@@ -533,9 +534,18 @@ impl HDWallet {
 		// Extract the fingerprint (between '[' and '/')
 		self.extract_from_descriptor(descriptor, '[', "/")
 	}
+
+	fn get_coin_type(&self) -> CoinType {
+		self.coin_type
+	}
+
+	fn get_purpose(&self) -> u32 {
+		self.scheme
+			.get_purpose()
+	}
 }
 
-impl TryFrom<WalletConfig> for HDWallet {
+impl TryFrom<WalletConfig> for BitcoinHDWallet {
 	type Error = WalletError;
 
 	/// Create a new HD wallet from a config.

@@ -3,6 +3,7 @@ import { Palette, Icons } from "../../theme.slint";
 import { MainSettingsContent } from "home.slint";
 import { Section, InfoItem } from "device.slint";
 import { DeviceInfoScreen } from "device.slint";
+import { PopupDialog } from "../../components/popup_dialog.slint";
 
 // Settings screen states
 export enum SettingsScreenState {
@@ -16,13 +17,39 @@ export component SlintSettings inherits Window {
     callback reset-device-clicked();
     callback device-info-clicked();
     callback back-clicked();
+    callback confirm-clicked();
+    callback cancel-clicked();
 
     // Properties
-    in-out property <SettingsScreenState> current-screen: SettingsScreenState.Main;
+    in-out property <SettingsScreenState> current-state: SettingsScreenState.Main;
     in property <[Section]> device-info-sections: [];
 
-    width: 480px;
-    height: 800px;
+    public function show-error(message: string) {
+        // Show error in popup dialog
+        error-dialog.title = "Error";
+        error-dialog.message = message;
+        error-dialog.is-error = true;
+        error-dialog.is-visible = true;
+    }
+
+    public function clear-error() {
+        error-dialog.is-visible = false;
+    }
+
+    // Show confirmation dialog
+    public function show-confirmation(title: string, message: string, cancel-text: string, confirm-text: string, cancel-danger: bool, confirm-danger: bool) {
+        confirmation-dialog.title = title;
+        confirmation-dialog.message = message;
+        confirmation-dialog.secondary-button-text = cancel-text;
+        confirmation-dialog.primary-button-text = confirm-text;
+        confirmation-dialog.secondary-button-color = cancel-danger ? #dd0000 : #444444;
+        confirmation-dialog.primary-button-color = confirm-danger ? #dd0000 : #007bff;
+        confirmation-dialog.is-visible = true;
+    }
+
+    width: Palette.screen-width;
+    height: Palette.screen-height;
+    background: Palette.background;
 
     VerticalLayout {
         padding: 0px;
@@ -54,12 +81,12 @@ export component SlintSettings inherits Window {
 
                     back-ta := TouchArea {
                         clicked => {
-                            if (root.current-screen == SettingsScreenState.Main) {
+                            if (root.current-state == SettingsScreenState.Main) {
                                 // From main settings, go back to previous screen
                                 root.back-clicked();
                             } else {
                                 // From device info, go back to main settings
-                                root.current-screen = SettingsScreenState.Main;
+                                root.current-state = SettingsScreenState.Main;
                             }
                         }
                     }
@@ -84,36 +111,89 @@ export component SlintSettings inherits Window {
         }
 
         // Content containers
-        main-settings := MainSettingsContent {
-            visible: false;
-            device-info-clicked => {
-                // Call the callback to fetch data
-                root.device-info-clicked();
-                // Update the state directly here
-                root.current-screen = SettingsScreenState.DeviceInfo;
+        Rectangle {
+            height: parent.height - 60px; // Subtract header height
+
+            main-settings := MainSettingsContent {
+                visible: false;
+                width: 100%;
+                height: 100%;
+                device-info-clicked => {
+                    // Call the callback to fetch data
+                    root.device-info-clicked();
+                    // Update the state directly here
+                    root.current-state = SettingsScreenState.DeviceInfo;
+                }
+                reset-device-clicked => {
+                    root.reset-device-clicked();
+                }
             }
-            reset-device-clicked => {
-                root.reset-device-clicked();
+
+            device-info := DeviceInfoScreen {
+                visible: false;
+                width: 100%;
+                height: 100%;
+                sections: root.device-info-sections;
             }
         }
 
-        device-info := DeviceInfoScreen {
-            visible: false;
-            sections: root.device-info-sections;
-        }
-
-        // State management for screen transitions
+        // State management for title text
         states [
-            main-screen when root.current-screen == SettingsScreenState.Main: {
+            main-screen when root.current-state == SettingsScreenState.Main: {
                 main-settings.visible: true;
                 device-info.visible: false;
                 title-text.text: "Settings";
             }
-            device-info-screen when root.current-screen == SettingsScreenState.DeviceInfo: {
+            device-info-screen when root.current-state == SettingsScreenState.DeviceInfo: {
                 main-settings.visible: false;
                 device-info.visible: true;
                 title-text.text: "Device Information";
             }
         ]
+    }
+
+    // Confirmation dialog for confirming actions
+    confirmation-dialog := PopupDialog {
+        screen-width: parent.width;
+        screen-height: parent.height;
+        is-visible: false;
+        is-error: false;
+        show-second-button: true;
+        primary-button-text: "Confirm";
+        secondary-button-text: "Cancel";
+        primary-button-color: #007bff; // Blue for confirm
+        secondary-button-color: #444444; // Gray for cancel
+
+        // Handle confirm event
+        confirm() => {
+            self.is-visible = false;
+            root.confirm-clicked();
+        }
+
+        // Handle secondary action (cancel)
+        secondary-action() => {
+            self.is-visible = false;
+            root.cancel-clicked();
+        }
+    }
+
+    // Error dialog for showing error messages
+    error-dialog := PopupDialog {
+        screen-width: parent.width;
+        screen-height: parent.height;
+        is-visible: false;
+        is-error: true;
+        primary-button-text: "OK";
+        primary-button-color: #dd0000;
+
+        // Handle close event
+        close() => {
+            self.is-visible = false;
+        }
+
+        // Handle confirm event (OK button)
+        confirm() => {
+            self.is-visible = false;
+        }
     }
 }

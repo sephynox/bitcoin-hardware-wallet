@@ -10,13 +10,14 @@ import { Palette, Icons } from "../theme.slint";
 export enum AppState {
     PinLogin,
     Home,
-    Settings,
     SetupWizard
 }
 
 // Main application component
 export component SlintMainApp inherits Window {
     // Properties
+    
+    in property <bool> is-logged-in: false;
     in-out property <AppState> current-state: AppState.PinLogin;
     in-out property <string> bitcoin-address: "bc1q...";
     in-out property <int> bitcoin-address-chars: 0;
@@ -30,11 +31,6 @@ export component SlintMainApp inherits Window {
     callback send-clicked();
     callback receive-clicked();
     callback next-receive-address();
-    callback back-clicked();
-    callback reset-device-clicked();
-    callback device-info-clicked();
-    callback confirm-clicked();
-    callback cancel-clicked();
 
     // Public functions
     public function show-error(message: string) {
@@ -43,17 +39,6 @@ export component SlintMainApp inherits Window {
         error-dialog.message = message;
         error-dialog.is-error = true;
         error-dialog.is-visible = true;
-    }
-
-    public function show-confirmation(title: string, message: string, cancel-text: string, confirm-text: string, cancel-danger: bool, confirm-danger: bool) {
-        // Show confirmation dialog
-        confirmation-dialog.title = title;
-        confirmation-dialog.message = message;
-        confirmation-dialog.secondary-button-text = cancel-text;
-        confirmation-dialog.primary-button-text = confirm-text;
-        confirmation-dialog.secondary-button-color = cancel-danger ? #dd0000 : #444444;
-        confirmation-dialog.primary-button-color = confirm-danger ? #dd0000 : #007bff;
-        confirmation-dialog.is-visible = true;
     }
 
     public function clear-error() {
@@ -75,29 +60,29 @@ export component SlintMainApp inherits Window {
         root.bitcoin-address-chars = chars;
     }
 
-    width: 480px;
-    height: 800px;
-    background: #1a1a1a;
-
+    init => {
+        if (is-logged-in) {
+            // Change state to home
+            root.current-state = AppState.Home;
+        }
+    }
+    
     // State management
     states [
         pin-login when current-state == AppState.PinLogin: {
             pin-login-container.visible: true;
             main-container.visible: false;
-            settings-container.visible: false;
         }
         main when current-state == AppState.Home: {
             pin-login-container.visible: false;
             main-container.visible: true;
-            settings-container.visible: false;
-        }
-        settings when current-state == AppState.Settings: {
-            pin-login-container.visible: false;
-            main-container.visible: false;
-            settings-container.visible: true;
         }
     ]
 
+    width: Palette.screen-width;
+    height: Palette.screen-height;
+    background: Palette.background;
+    
     // PIN login screen
     pin-login-container := Rectangle {
         visible: true;
@@ -140,26 +125,6 @@ export component SlintMainApp inherits Window {
         }
     }
 
-    // Settings screen container
-    settings-container := Rectangle {
-        visible: false;
-        width: parent.width;
-        height: parent.height;
-        background: Palette.background;
-
-        settings-screen := SlintSettings {
-            reset-device-clicked => {
-                root.reset-device-clicked();
-            }
-            device-info-clicked => {
-                root.device-info-clicked();
-            }
-            back-clicked => {
-                root.back-clicked();
-            }
-        }
-    }
-
     // Loading screen overlay
     loading-screen := SlintLoadingScreen {
         screen-width: parent.width;
@@ -184,31 +149,6 @@ export component SlintMainApp inherits Window {
         // Handle confirm event (OK button)
         confirm() => {
             self.is-visible = false;
-        }
-    }
-
-    // Confirmation dialog for confirming actions
-    confirmation-dialog := PopupDialog {
-        screen-width: parent.width;
-        screen-height: parent.height;
-        is-visible: false;
-        is-error: false;
-        show-second-button: true;
-        primary-button-text: "Confirm";
-        secondary-button-text: "Cancel";
-        primary-button-color: #007bff; // Blue for confirm
-        secondary-button-color: #444444; // Gray for cancel
-
-        // Handle confirm event
-        confirm() => {
-            self.is-visible = false;
-            root.confirm-clicked();
-        }
-
-        // Handle secondary action (cancel)
-        secondary-action() => {
-            self.is-visible = false;
-            root.cancel-clicked();
         }
     }
 }

@@ -11,6 +11,8 @@ use esp_idf_sys::{
 	esp_aes_context, esp_aes_crypt_cbc, esp_aes_free, esp_aes_init, esp_aes_setkey, ESP_AES_DECRYPT, ESP_AES_ENCRYPT,
 };
 
+const AES_BLOCK_SIZE: usize = 16;
+
 /// Struct for handling encryption and decryption
 pub struct Crypto;
 
@@ -130,14 +132,12 @@ impl Crypto {
 
 		// Unpad the decrypted data
 		let unpadded_data = Self::unpad_data(&decrypted)?;
-
 		Ok(unpadded_data)
 	}
 
 	/// Pad data to a multiple of 16 bytes (AES block size) using PKCS#7 padding
 	fn pad_data(data: &[u8]) -> Vec<u8> {
-		let block_size = 16;
-		let padding_len = block_size - (data.len() % block_size);
+		let padding_len = AES_BLOCK_SIZE - (data.len() % AES_BLOCK_SIZE);
 
 		let mut padded_data = Vec::with_capacity(data.len() + padding_len);
 		padded_data.extend_from_slice(data);
@@ -146,24 +146,51 @@ impl Crypto {
 		padded_data
 	}
 
-	/// Remove PKCS#7 padding from data
+	/// Remove PKCS#7 padding from data.
+	/// Assumes AES with a block size of 16 bytes.
 	fn unpad_data(data: &[u8]) -> CryptoResult<Vec<u8>> {
 		if data.is_empty() {
 			return Err(CryptoError::InvalidFormat { message: "Empty data cannot be unpadded".to_string() });
 		}
 
+		// Ensure data length is a multiple of the block size
+		if data.len() % AES_BLOCK_SIZE != 0 {
+			log::warn!(
+				"Data length {} is not a multiple of block size {}. Returning data without unpadded.",
+				data.len(),
+				AES_BLOCK_SIZE
+			);
+			return Ok(data.to_vec());
+		}
+
 		let padding_len = data[data.len() - 1] as usize;
-		if padding_len == 0 || padding_len > 16 {
-			return Err(CryptoError::InvalidFormat { message: "Invalid padding length".to_string() });
+
+		// Check if padding length is valid (1 to AES_BLOCK_SIZE)
+		if padding_len == 0 || padding_len > AES_BLOCK_SIZE {
+			log::warn!("Invalid padding length: {}. Returning data without unpadded.", padding_len);
+			return Ok(data.to_vec());
 		}
 
-		// Verify the padding
-		for i in 1..=padding_len {
-			if data[data.len() - i] != padding_len as u8 {
-				return Err(CryptoError::InvalidFormat { message: "Invalid padding".to_string() });
-			}
+		// Ensure enough data for the padding
+		if padding_len > data.len() {
+			log::warn!(
+				"Padding length {} exceeds data length {}. Returning data without unpadded.",
+				padding_len,
+				data.len()
+			);
+			return Ok(data.to_vec());
 		}
 
-		Ok(data[0..data.len() - padding_len].to_vec())
+		// Verify padding
+		let padding = &data[data.len() - padding_len..];
+		if padding
+			.iter()
+			.all(|&b| b == padding_len as u8)
+		{
+			Ok(data[..data.len() - padding_len].to_vec())
+		} else {
+			log::warn!("Invalid padding detected. Returning data without unpadded.");
+			Ok(data.to_vec())
+		}
 	}
 }

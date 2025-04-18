@@ -98,6 +98,7 @@ component HomeButton {
 // Main home component
 export component SlintHome inherits Rectangle {
     // Properties
+    in property <bool> is-logged-in: false;
     in-out property <string> bitcoin-address: "bc1q...";
     in-out property <int> bitcoin-address-chars: 0;
     in-out property <image> qr-code-image;

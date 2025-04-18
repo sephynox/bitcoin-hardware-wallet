@@ -1,3 +1,23 @@
+/// Truncates a string to a maximum length, adding "..." if necessary
+/// between the start and end of the string.
+///
+/// # Arguments
+/// * `s` - The string to truncate
+/// * `max_len` - The maximum length of the string
+///
+/// # Returns
+/// The truncated string
+#[inline(always)]
+pub fn truncate_str(s: &str, max_len: usize, start_end_size: usize) -> String {
+	if s.len() <= max_len {
+		s.to_string()
+	} else {
+		let start = &s[..start_end_size];
+		let end = &s[s.len() - start_end_size..];
+		format!("{}...{}", start, end)
+	}
+}
+
 /// Utility functions for string handling
 ///
 /// Converts a Rust string to a null-terminated C string
@@ -14,6 +34,7 @@
 /// let mut buffer = [0u8; 64];
 /// let len = to_c_string("Hello, world!", &mut buffer);
 /// ```
+#[inline(always)]
 pub fn to_c_string(s: &str, buffer: &mut [u8]) -> usize {
 	let bytes = s.as_bytes();
 	let max_len = buffer.len();
@@ -49,6 +70,7 @@ pub fn to_c_string(s: &str, buffer: &mut [u8]) -> usize {
 /// ```
 /// let c_str = to_c_string_64("Hello, world!");
 /// ```
+#[inline(always)]
 pub fn to_c_string_64(s: &str) -> [u8; 64] {
 	let mut buffer = [0u8; 64];
 	to_c_string(s, &mut buffer);
@@ -67,6 +89,7 @@ pub fn to_c_string_64(s: &str) -> [u8; 64] {
 /// ```
 /// let c_str = to_c_string_128("Hello, world!");
 /// ```
+#[inline(always)]
 pub fn to_c_string_128(s: &str) -> [u8; 128] {
 	let mut buffer = [0u8; 128];
 	to_c_string(s, &mut buffer);
@@ -85,6 +108,7 @@ pub fn to_c_string_128(s: &str) -> [u8; 128] {
 /// ```
 /// let c_str = to_c_string_256("Hello, world!");
 /// ```
+#[inline(always)]
 pub fn to_c_string_256(s: &str) -> [u8; 256] {
 	let mut buffer = [0u8; 256];
 	to_c_string(s, &mut buffer);
@@ -94,6 +118,11 @@ pub fn to_c_string_256(s: &str) -> [u8; 256] {
 #[cfg(test)]
 mod tests {
 	use super::*;
+
+	#[test]
+	fn test_truncate_str() {
+		assert_eq!(truncate_str("Hello, world!", 10, 3), "Hel...rld");
+	}
 
 	#[test]
 	fn test_to_c_string_normal() {

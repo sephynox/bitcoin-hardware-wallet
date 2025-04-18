@@ -21,12 +21,14 @@ use crate::ui::{AppState, SlintMainApp};
 use crate::utils::mutex::Mutex;
 use crate::utils::qr::generate_bitcoin_logo_qr_code;
 
+lazy_static::lazy_static! {
+	static ref WALLET: Arc<Mutex<Option<Box<dyn Wallet>>>> = Arc::new(Mutex::new(None));
+}
+
 /// Main application window manager
 pub struct MainAppWindow {
 	/// Non-thread-safe reference to the UI
 	ui: Rc<SlintMainApp>,
-	/// Thread-safe reference to the wallet
-	wallet: Arc<Mutex<Option<Box<dyn Wallet>>>>,
 }
 
 impl MainAppWindow {
@@ -43,25 +45,23 @@ impl MainAppWindow {
 	/// Create a new main application window
 	pub fn new() -> Result<Self, slint::PlatformError> {
 		let ui = Rc::new(SlintMainApp::new().unwrap());
-		let wallet = Arc::new(Mutex::new(None));
+		if WALLET
+			.lock()
+			.unwrap()
+			.is_some()
+		{
+			// Set logged in state
+			ui.set_is_logged_in(true);
+		}
 
-		// Initialize the window
-		Ok(Self { ui, wallet })
+		Ok(Self { ui })
 	}
 
 	/// Initialize the window and set up event handlers
 	/// TODO Refactor
 	pub fn init(&self) {
-		// Initialize settings manager
-		let wallet_ref = Arc::clone(&self.wallet);
-		let ui_ref = Rc::clone(&self.ui);
-		let settings_manager = SettingsManager::new(ui_ref, wallet_ref);
-
-		// Initialize settings screen handlers
-		settings_manager.init();
-
 		// Set up PIN verification handler
-		let wallet_ref = Arc::clone(&self.wallet);
+		let wallet_ref = Arc::clone(&WALLET);
 		let ui_weak = self
 			.ui
 			.as_weak();
@@ -231,16 +231,25 @@ impl MainAppWindow {
 			});
 
 		// Set up main screen button handlers
+		let wallet_ref = Arc::clone(&WALLET);
 		let ui_weak = self
 			.ui
 			.as_weak();
 		self.ui
 			.on_settings_clicked(move || {
 				log::debug!("Settings button clicked");
-				let ui = ui_weak.unwrap();
+				// Initialize settings manager
+				let wallet_ref = Arc::clone(&wallet_ref);
+				let settings_manager = SettingsManager::new(wallet_ref);
 
-				// Switch to settings screen
-				ui.set_current_state(AppState::Settings);
+				// Initialize settings screen handlers
+				settings_manager.init();
+				// Switch to settings app
+				settings_manager.run();
+
+				// Explicitly set the state back to Home after Settings app
+				let ui = ui_weak.unwrap();
+				ui.set_current_state(AppState::Home);
 			});
 
 		let ui_weak = self
@@ -266,7 +275,7 @@ impl MainAppWindow {
 		let ui_weak = self
 			.ui
 			.as_weak();
-		let wallet_ref = Arc::clone(&self.wallet);
+		let wallet_ref = Arc::clone(&WALLET);
 		self.ui
 			.on_next_receive_address(move || {
 				log::debug!("Next address button clicked");
@@ -332,9 +341,8 @@ impl MainAppWindow {
 	}
 
 	/// Run the main application window
-	pub fn run(self) {
+	pub fn run(self) -> Result<(), slint::PlatformError> {
 		self.ui
 			.run()
-			.unwrap();
 	}
 }
