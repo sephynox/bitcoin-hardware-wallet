@@ -112,11 +112,12 @@ impl StandardExportData {
 
 impl ExportDataManager for StandardExportData {}
 
-impl<'a> TryFrom<&'a Box<dyn crate::core::Wallet>> for StandardExportData {
-	type Error = ExportError;
-
-	/// Try to create a StandardExportData from a wallet
-	fn try_from(wallet: &'a Box<dyn crate::core::Wallet>) -> Result<Self, Self::Error> {
+impl StandardExportData {
+	/// Helper method to create StandardExportData from any wallet reference
+	fn from_wallet_ref<W>(wallet: &W) -> Result<Self, ExportError>
+	where
+		W: crate::core::Wallet + ?Sized,
+	{
 		// Get the external descriptor (policy)
 		let policy = wallet
 			.get_external_descriptor()
@@ -134,6 +135,33 @@ impl<'a> TryFrom<&'a Box<dyn crate::core::Wallet>> for StandardExportData {
 		export_data.last_internal_index = wallet.get_internal_index();
 
 		Ok(export_data)
+	}
+}
+
+impl<'a> TryFrom<&'a Box<dyn crate::core::Wallet>> for StandardExportData {
+	type Error = ExportError;
+
+	/// Try to create a StandardExportData from a wallet
+	fn try_from(wallet: &'a Box<dyn crate::core::Wallet>) -> Result<Self, Self::Error> {
+		Self::from_wallet_ref(&**wallet)
+	}
+}
+
+impl<'a> TryFrom<&'a mut Box<dyn crate::core::Wallet>> for StandardExportData {
+	type Error = ExportError;
+
+	/// Try to create a StandardExportData from a wallet
+	fn try_from(wallet: &'a mut Box<dyn crate::core::Wallet>) -> Result<Self, Self::Error> {
+		Self::from_wallet_ref(&**wallet)
+	}
+}
+
+impl<'a> TryFrom<&'a dyn crate::core::Wallet> for StandardExportData {
+	type Error = ExportError;
+
+	/// Try to create a StandardExportData from a wallet trait object
+	fn try_from(wallet: &'a dyn crate::core::Wallet) -> Result<Self, Self::Error> {
+		Self::from_wallet_ref(wallet)
 	}
 }
 

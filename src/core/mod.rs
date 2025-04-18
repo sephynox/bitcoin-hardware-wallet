@@ -127,6 +127,30 @@ pub trait Wallet: Send + Sync + Zeroize {
 	/// The current internal address index
 	fn get_internal_index(&self) -> u32;
 
+	/// Get a new unused receiving address
+	///
+	/// # Returns
+	/// A new unused receiving address or an error
+	fn get_new_address(&mut self) -> WalletResult<String>;
+
+	/// Get the current receiving address without generating a new one
+	///
+	/// # Returns
+	/// The current receiving address or an error
+	fn get_current_address(&self) -> WalletResult<String> {
+		// Default implementation: derive the address at the current index - 1
+		let index = self.get_external_index();
+		if index == 0 {
+			return Err(WalletError::AddressGenerationError { message: "No addresses generated yet".to_string() });
+		}
+
+		// This is a default implementation that should be overridden by wallet
+		// implementations for better performance
+		Err(WalletError::AddressGenerationError {
+			message: "get_current_address not implemented for this wallet".to_string(),
+		})
+	}
+
 	/// Get the external descriptor (for receiving addresses)
 	///
 	/// # Returns

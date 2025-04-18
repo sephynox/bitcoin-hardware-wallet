@@ -14,6 +14,7 @@ use crate::core::btc::DerivationPath;
 
 use crate::constants;
 use crate::core::export::{Bip39ExportData, ExportDataManager, StandardExportData};
+use crate::core::Wallet;
 use crate::ui::main::settings::SettingsManager;
 use crate::ui::utils::slint_buffer_to_image;
 use crate::ui::{AppState, SlintMainApp};
@@ -25,7 +26,7 @@ pub struct MainAppWindow {
 	/// Non-thread-safe reference to the UI
 	ui: Rc<SlintMainApp>,
 	/// Thread-safe reference to the wallet
-	wallet: Arc<Mutex<Option<BitcoinWallet>>>,
+	wallet: Arc<Mutex<Option<Box<dyn Wallet>>>>,
 }
 
 impl MainAppWindow {
@@ -181,24 +182,23 @@ impl MainAppWindow {
 										// Store the wallet
 										*wallet_ref_clone3
 											.lock()
-											.unwrap() = Some(wallet_instance);
+											.unwrap() = Some(Box::new(wallet_instance));
 
 										// Get a Bitcoin address
 										if let Some(wallet_instance) = &mut *wallet_ref_clone3
 											.lock()
 											.unwrap()
 										{
-											match wallet_instance.get_new_address() {
+											// Get the current address instead of generating a new one
+											match wallet_instance.get_current_address() {
 												Ok(address) => {
-													// Set the Bitcoin address
-													let address_str = address.to_string();
-													ui.set_bitcoin_address(SharedString::from(address_str.clone()));
+													ui.set_bitcoin_address(SharedString::from(address.clone()));
 
 													// Generate QR code for the address
-													if let Ok(qr_image) = MainAppWindow::generate_qr_code(&address_str)
-													{
-														ui.set_qr_code_image(qr_image);
-													}
+													let qr_image = MainAppWindow::generate_qr_code(&address)
+														.expect("Failed to generate QR code");
+
+													ui.set_qr_code_image(qr_image);
 												}
 												Err(e) => {
 													log::error!("Failed to get Bitcoin address: {}", e);
@@ -261,11 +261,68 @@ impl MainAppWindow {
 		let ui_weak = self
 			.ui
 			.as_weak();
+		let wallet_ref = Arc::clone(&self.wallet);
 		self.ui
 			.on_next_receive_address(move || {
-				log::debug!("Flashlight button clicked");
-				let _ui = ui_weak.unwrap();
-				// TODO: Get the next receive address
+				log::debug!("Next address button clicked");
+				let ui = ui_weak.unwrap();
+
+				// Show loading screen
+				ui.invoke_show_loading("Generating Address".into(), "Creating new Bitcoin address...".into());
+
+				// Clone references for the timer closure
+				let wallet_ref_clone = Arc::clone(&wallet_ref);
+				let ui_weak = ui.as_weak();
+
+				// Use a timer to allow the loading screen to render
+				Timer::single_shot(Duration::from_millis(100), move || {
+					let ui = ui_weak.unwrap();
+
+					// Get a new address from the wallet
+					if let Some(wallet_instance) = &mut *wallet_ref_clone
+						.lock()
+						.unwrap()
+					{
+						match wallet_instance.get_new_address() {
+							Ok(address) => {
+								// Set the Bitcoin address
+								let address_str = address.to_string();
+								ui.set_bitcoin_address(SharedString::from(address_str.clone()));
+
+								// Generate QR code for the address
+								let qr_image =
+									MainAppWindow::generate_qr_code(&address_str).expect("Failed to generate QR code");
+
+								// Update the QR code image
+								ui.set_qr_code_image(qr_image);
+
+								log::debug!("Generated new address: {}", address_str);
+								log::debug!("Updating XPUB file...");
+
+								// Save the updated wallet state to file
+								let standard_export = StandardExportData::try_from(wallet_instance)
+									.expect("Failed to create standard export data");
+
+								// Save the updated export data
+								standard_export
+									.save_to_file(constants::XPUB_FILE)
+									.expect("Failed to save XPUB file");
+
+								log::debug!("Updated XPUB file successfully.");
+							}
+							Err(e) => {
+								log::error!("Failed to get new Bitcoin address: {}", e);
+								ui.invoke_show_error("Failed to generate new address".into());
+							}
+						}
+					} else {
+						log::error!("Wallet not initialized");
+						ui.invoke_show_error("Wallet not initialized. Please restart the application.".into());
+					}
+
+					// Hide loading screen
+					ui.invoke_hide_loading();
+				});
 			});
 	}
 

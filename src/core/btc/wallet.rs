@@ -43,26 +43,6 @@ pub struct BitcoinWallet {
 }
 
 impl BitcoinWallet {
-	/// Get a new unused receiving address
-	///
-	/// # Returns
-	/// * `WalletResult<Address>` - A new unused receiving address
-	pub fn get_new_address(&mut self) -> WalletResult<Address> {
-		// Generate a new address
-		let (address, _) = self
-			.account
-			.next_external_address()?;
-
-		// Add to used addresses
-		self.used_external_addresses
-			.insert(address.to_string());
-
-		// Save the updated address list
-		self.save_addresses_to_file()?;
-
-		Ok(address)
-	}
-
 	/// Get a new unused change address
 	///
 	/// # Returns
@@ -242,6 +222,39 @@ impl Wallet for BitcoinWallet {
 	fn get_internal_index(&self) -> u32 {
 		self.account
 			.get_internal_index()
+	}
+
+	fn get_new_address(&mut self) -> WalletResult<String> {
+		// Generate a new address
+		let (address, _) = self
+			.account
+			.next_external_address()?;
+
+		// Add to used addresses
+		self.used_external_addresses
+			.insert(address.to_string());
+
+		// Save the updated address list
+		self.save_addresses_to_file()?;
+
+		Ok(address.to_string())
+	}
+
+	fn get_current_address(&self) -> WalletResult<String> {
+		// Get the current external index
+		let index = self.get_external_index();
+
+		// If no addresses have been generated yet, return an error
+		if index == 0 {
+			return Err(WalletError::AddressGenerationError { message: "No addresses generated yet".to_string() });
+		}
+
+		// Derive the address at the current index - 1 (the last used index)
+		let address = self
+			.account
+			.derive_address(false, index - 1)?;
+
+		Ok(address.to_string())
 	}
 }
 
