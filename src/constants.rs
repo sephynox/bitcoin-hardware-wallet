@@ -3,6 +3,8 @@ pub const DEBUG_MODE: bool = true;
 #[cfg(not(debug_assertions))]
 pub const DEBUG_MODE: bool = false;
 
+/// Device name
+pub(crate) const DEVICE_NAME: &str = "Alloy-PROTO";
 /// Enable SD card support
 pub(crate) const SD_CARD_ENABLED: bool = cfg!(feature = "sd_card");
 /// Size of the heap in bytes

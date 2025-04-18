@@ -99,6 +99,7 @@ component HomeButton {
 export component SlintHome inherits Rectangle {
     // Properties
     in-out property <string> bitcoin-address: "bc1q...";
+    in-out property <int> bitcoin-address-chars: 0;
     in-out property <image> qr-code-image;
     in-out property <bool> flashlight-on: false;
 
@@ -115,7 +116,7 @@ export component SlintHome inherits Rectangle {
 
     // Watch for changes to bitcoin-address
     property <bool> address-changed: false;
-
+    
     // Generate QR code when address changes
     init => {
         if (bitcoin-address != "bc1q...") {
@@ -204,9 +205,21 @@ export component SlintHome inherits Rectangle {
                         height: address-height;
 
                         Text {
+                            property <length> max-font-size: Palette.font-medium;
+                            property <length> min-font-size: Palette.font-tiny;
+                            property <int> address-length: root.bitcoin-address-chars;
+
+                            // Calculate a font size that will fit the address in the available width
+                            // The divisor 2.0 is an approximation for character width/height ratio
+                            // The 0.9 factor provides some margin to prevent overflow
+                            property <length> calculated-font-size: Math.min(
+                                max-font-size,
+                                Math.max(min-font-size, parent.width * 0.9 / (address-length / 2.0))
+                            );
+
                             text: root.bitcoin-address;
                             color: Palette.text;
-                            font-size: Palette.font-small;
+                            font-size: calculated-font-size;
                             horizontal-alignment: center;
                             vertical-alignment: center;
                             width: 100%;

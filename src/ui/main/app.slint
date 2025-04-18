@@ -3,8 +3,8 @@ import { SlintPinLogin } from "pin_login.slint";
 import { SlintHome } from "home.slint";
 import { PopupDialog } from "../components/popup_dialog.slint";
 import { SlintLoadingScreen } from "../components/loading_screen.slint";
-import { SettingsScreen } from "settings/mod.slint";
-import { Palette } from "../theme.slint";
+import { SlintSettings } from "settings/mod.slint";
+import { Palette, Icons } from "../theme.slint";
 
 // Application states
 export enum AppState {
@@ -18,8 +18,8 @@ export enum AppState {
 export component SlintMainApp inherits Window {
     // Properties
     in-out property <AppState> current-state: AppState.PinLogin;
-    // Settings UI will be set dynamically
     in-out property <string> bitcoin-address: "bc1q...";
+    in-out property <int> bitcoin-address-chars: 0;
     in-out property <image> qr-code-image;
     in-out property <bool> is-loading: false;
 
@@ -32,6 +32,7 @@ export component SlintMainApp inherits Window {
     callback next-receive-address();
     callback back-clicked();
     callback reset-device-clicked();
+    callback device-info-clicked();
     callback confirm-clicked();
     callback cancel-clicked();
 
@@ -42,9 +43,6 @@ export component SlintMainApp inherits Window {
         error-dialog.message = message;
         error-dialog.is-error = true;
         error-dialog.is-visible = true;
-
-        // Reset the PIN
-        pin-login.entered-pin = "";
     }
 
     public function show-confirmation(title: string, message: string, cancel-text: string, confirm-text: string, cancel-danger: bool, confirm-danger: bool) {
@@ -57,17 +55,26 @@ export component SlintMainApp inherits Window {
         confirmation-dialog.primary-button-color = confirm-danger ? #dd0000 : #007bff;
         confirmation-dialog.is-visible = true;
     }
+
     public function clear-error() {
         error-dialog.is-visible = false;
     }
+
     public function show-loading(title: string, message: string) {
         loading-screen.title = title;
         loading-screen.message = message;
         loading-screen.is-visible = true;
     }
+
     public function hide-loading() {
         loading-screen.is-visible = false;
     }
+
+    public function update-bitcoin-address(address: string, chars: int) {
+        root.bitcoin-address = address;
+        root.bitcoin-address-chars = chars;
+    }
+
     width: 480px;
     height: 800px;
     background: #1a1a1a;
@@ -111,7 +118,9 @@ export component SlintMainApp inherits Window {
         height: parent.height;
         main-screen := SlintHome {
             bitcoin-address: root.bitcoin-address;
+            bitcoin-address-chars: root.bitcoin-address-chars;
             qr-code-image: root.qr-code-image;
+
             generate-qr-code(address) => {
                 // Forward the event to generate QR code
                 root.generate-qr-code(address);
@@ -138,9 +147,12 @@ export component SlintMainApp inherits Window {
         height: parent.height;
         background: Palette.background;
 
-        settings-screen := SettingsScreen {
+        settings-screen := SlintSettings {
             reset-device-clicked => {
                 root.reset-device-clicked();
+            }
+            device-info-clicked => {
+                root.device-info-clicked();
             }
             back-clicked => {
                 root.back-clicked();
@@ -162,7 +174,7 @@ export component SlintMainApp inherits Window {
         is-visible: false;
         is-error: true;
         primary-button-text: "OK";
-        primary-button-color: #dd0000; // Red for error
+        primary-button-color: #dd0000;
 
         // Handle close event
         close() => {

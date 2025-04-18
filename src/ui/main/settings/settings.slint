@@ -1,93 +1,28 @@
 // Settings screen for the application
 import { Palette, Icons } from "../../theme.slint";
+import { MainSettingsContent } from "home.slint";
+import { Section, InfoItem } from "device.slint";
+import { DeviceInfoScreen } from "device.slint";
 
-// Settings option component
-component SettingsOption {
-    // Properties
-    in property <string> title;
-    in property <bool> show-divider: true;
-    in property <bool> is-danger: false;
-
-    // Callbacks
-    callback clicked();
-
-    // Layout
-    height: 60px;
-
-    VerticalLayout {
-        spacing: 0px;
-        padding: 0px;
-
-        // Option row
-        Rectangle {
-            height: 60px;
-            background: ta.pressed ? #3a3a3a : Palette.card-background;
-            animate background { duration: 150ms; }
-
-            HorizontalLayout {
-                padding-left: 20px;
-                padding-right: 20px;
-
-                // Title
-                Text {
-                    text: root.title;
-                    color: root.is-danger ? Palette.danger : Palette.text;
-                    font-size: Palette.font-medium;
-                    vertical-alignment: center;
-                }
-            }
-
-            // Touch area
-            ta := TouchArea {
-                clicked => {
-                    root.clicked();
-                }
-            }
-        }
-
-        // Divider
-        if (root.show-divider): Rectangle {
-            height: 1px;
-            background: Palette.input-background;
-        }
-    }
-}
-
-// Section header component
-component SectionHeader {
-    in property <string> title;
-
-    height: 60px;
-
-    VerticalLayout {
-        spacing: 0px;
-        padding: 0px;
-
-        // Section title
-        Rectangle {
-            height: 60px;
-
-            Text {
-                x: 20px;
-                y: parent.height / 2 - self.height / 2;
-                text: root.title;
-                color: Palette.text-secondary;
-                font-size: Palette.font-small;
-                font-weight: 700;
-            }
-        }
-    }
+// Settings screen states
+export enum SettingsScreenState {
+    Main,
+    DeviceInfo
 }
 
 // Main settings component
-export component SettingsScreen {
+export component SlintSettings inherits Window {
     // Callbacks
     callback reset-device-clicked();
+    callback device-info-clicked();
     callback back-clicked();
 
-    // The component takes the full space of its container
-    width: 100%;
-    height: 100%;
+    // Properties
+    in-out property <SettingsScreenState> current-screen: SettingsScreenState.Main;
+    in property <[Section]> device-info-sections: [];
+
+    width: 480px;
+    height: 800px;
 
     VerticalLayout {
         padding: 0px;
@@ -119,14 +54,20 @@ export component SettingsScreen {
 
                     back-ta := TouchArea {
                         clicked => {
-                            root.back-clicked();
+                            if (root.current-screen == SettingsScreenState.Main) {
+                                // From main settings, go back to previous screen
+                                root.back-clicked();
+                            } else {
+                                // From device info, go back to main settings
+                                root.current-screen = SettingsScreenState.Main;
+                            }
                         }
                     }
                 }
 
                 // Title (centered)
-                Text {
-                    text: "Settings";
+                title-text := Text {
+                    text: "Settings"; // Default text, will be updated by state
                     color: Palette.text;
                     font-size: Palette.font-large;
                     font-weight: 700;
@@ -142,30 +83,37 @@ export component SettingsScreen {
             }
         }
 
-        // Spacer
-        Rectangle {
-            height: 20px;
-        }
-
-        // Danger Zone Section
-        SectionHeader {
-            title: "DANGER ZONE";
-        }
-
-        // Reset Device option
-        SettingsOption {
-            title: "Reset Device";
-            show-divider: false;
-            is-danger: true;
-
-            clicked => {
+        // Content containers
+        main-settings := MainSettingsContent {
+            visible: false;
+            device-info-clicked => {
+                // Call the callback to fetch data
+                root.device-info-clicked();
+                // Update the state directly here
+                root.current-screen = SettingsScreenState.DeviceInfo;
+            }
+            reset-device-clicked => {
                 root.reset-device-clicked();
             }
         }
 
-        // Remaining space
-        Rectangle {
-            height: 100%;
+        device-info := DeviceInfoScreen {
+            visible: false;
+            sections: root.device-info-sections;
         }
+
+        // State management for screen transitions
+        states [
+            main-screen when root.current-screen == SettingsScreenState.Main: {
+                main-settings.visible: true;
+                device-info.visible: false;
+                title-text.text: "Settings";
+            }
+            device-info-screen when root.current-screen == SettingsScreenState.DeviceInfo: {
+                main-settings.visible: false;
+                device-info.visible: true;
+                title-text.text: "Device Information";
+            }
+        ]
     }
 }

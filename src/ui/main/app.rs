@@ -53,7 +53,11 @@ impl MainAppWindow {
 	/// TODO Refactor
 	pub fn init(&self) {
 		// Initialize settings manager
-		let settings_manager = SettingsManager::new(Rc::clone(&self.ui));
+		let wallet_ref = Arc::clone(&self.wallet);
+		let ui_ref = Rc::clone(&self.ui);
+		let settings_manager = SettingsManager::new(ui_ref, wallet_ref);
+
+		// Initialize settings screen handlers
 		settings_manager.init();
 
 		// Set up PIN verification handler
@@ -198,12 +202,14 @@ impl MainAppWindow {
 											}
 											.expect("Failed to get Bitcoin address");
 
+											// Slint cannot calculate string length
+											let address_chars = address.len() as i32;
 											// Generate QR code for the address
 											let qr_image = MainAppWindow::generate_qr_code(&address)
 												.expect("Failed to generate QR code");
 
 											ui.set_qr_code_image(qr_image);
-											ui.set_bitcoin_address(address.into());
+											ui.invoke_update_bitcoin_address(address.into(), address_chars);
 										}
 
 										// Finally, hide loading screen and show main screen

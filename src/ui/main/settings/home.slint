@@ -1,0 +1,112 @@
+import { Palette } from "../../theme.slint";
+import { SectionHeader } from "components.slint";
+
+// Settings option component
+export component SettingsOption {
+    // Properties
+    in property <string> title;
+    in property <bool> show-divider: true;
+    in property <bool> is-danger: false;
+
+    // Callbacks
+    callback clicked();
+
+    // Layout
+    height: 60px;
+
+    VerticalLayout {
+        spacing: 0px;
+        padding: 0px;
+
+        // Option row
+        Rectangle {
+            height: 60px;
+            background: ta.pressed ? #3a3a3a : Palette.card-background;
+            animate background { duration: 150ms; }
+
+            HorizontalLayout {
+                padding-left: 20px;
+                padding-right: 20px;
+
+                // Title
+                Text {
+                    text: root.title;
+                    color: root.is-danger ? Palette.danger : Palette.text;
+                    font-size: Palette.font-medium;
+                    vertical-alignment: center;
+                }
+            }
+
+            // Touch area
+            ta := TouchArea {
+                clicked => {
+                    root.clicked();
+                }
+            }
+        }
+
+        // Divider
+        if (root.show-divider): Rectangle {
+            height: 1px;
+            background: Palette.input-background;
+        }
+    }
+}
+
+// Main settings content component
+export component MainSettingsContent {
+    // Callbacks
+    callback device-info-clicked();
+    callback reset-device-clicked();
+
+    VerticalLayout {
+        spacing: 0px;
+        padding: 0px;
+
+        // Spacer
+        Rectangle {
+            height: 20px;
+        }
+
+        // About Section
+        SectionHeader {
+            title: "ABOUT";
+        }
+
+        // Device Information option
+        SettingsOption {
+            title: "Device Information";
+            show-divider: true;
+
+            clicked => {
+                root.device-info-clicked();
+            }
+        }
+
+        // Spacer
+        Rectangle {
+            height: 20px;
+        }
+
+        // Danger Zone Section
+        SectionHeader {
+            title: "DANGER ZONE";
+        }
+
+        // Reset Device option
+        SettingsOption {
+            title: "Reset Device";
+            show-divider: false;
+            is-danger: true;
+
+            clicked => {
+                root.reset-device-clicked();
+            }
+        }
+
+        // Remaining space
+        Rectangle {
+            height: 100%;
+        }
+    }
+}

@@ -168,28 +168,17 @@ impl BitcoinWallet {
 
 /// Implementation of the Wallet trait for BitcoinWallet
 impl Wallet for BitcoinWallet {
-	fn as_any(&self) -> &dyn std::any::Any {
-		self
-	}
 	fn set_export_format(&mut self, format: ExportFormat) -> WalletResult<()> {
 		self.export_format = format;
 		Ok(())
 	}
 
+	fn get_hd_wallet(&self) -> &HDWallet {
+		&self.account
+	}
+
 	fn get_export_format(&self) -> ExportFormat {
 		self.export_format
-	}
-
-	fn get_xpub(&self) -> WalletResult<String> {
-		Ok(self
-			.account
-			.get_xpub()?
-			.to_string())
-	}
-
-	fn get_master_fingerprint(&self) -> WalletResult<String> {
-		self.account
-			.get_master_fingerprint()
 	}
 
 	fn get_external_descriptor(&self) -> Option<String> {
@@ -214,16 +203,6 @@ impl Wallet for BitcoinWallet {
 			.ok()
 	}
 
-	fn get_external_index(&self) -> u32 {
-		self.account
-			.get_external_index()
-	}
-
-	fn get_internal_index(&self) -> u32 {
-		self.account
-			.get_internal_index()
-	}
-
 	fn get_new_address(&mut self) -> WalletResult<String> {
 		// Generate a new address
 		let (address, _) = self
@@ -236,22 +215,6 @@ impl Wallet for BitcoinWallet {
 
 		// Save the updated address list
 		self.save_addresses_to_file()?;
-
-		Ok(address.to_string())
-	}
-
-	fn get_current_address(&self) -> WalletResult<String> {
-		// Get the current external index
-		let index = self.get_external_index();
-		if index == 0 {
-			// If no addresses have been generated yet, return an error
-			return Err(WalletError::AddressGenerationError { message: "No addresses generated yet".to_string() });
-		}
-
-		// Derive the address at the current index - 1 (the last used index)
-		let address = self
-			.account
-			.derive_address(false, index - 1)?;
 
 		Ok(address.to_string())
 	}

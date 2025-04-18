@@ -1,0 +1,66 @@
+// Device Information screen
+import { Palette } from "../../theme.slint";
+import { SectionHeader, InfoRow } from "components.slint";
+
+// Information item structure
+export struct InfoItem {
+    label: string,
+    value: string,
+}
+
+// Section structure for organizing items
+export struct Section {
+    name: string,
+    items: [InfoItem],
+}
+
+// Main device information component
+export component DeviceInfoScreen {
+    // Properties - using a model for dynamic data
+    in property <[Section]> sections: [];
+
+    // No back callback needed - handled by the parent
+
+    // The component takes the full space of its container
+    width: 100%;
+    height: 100%;
+
+    Flickable {
+        viewport-height: device-info-layout.preferred-height;
+        viewport-width: root.width;
+        interactive: true;
+
+        device-info-layout := VerticalLayout {
+            padding: 0px;
+            spacing: 0px;
+
+            // Iterate through all sections
+            for section[section-index] in root.sections : VerticalLayout {
+                spacing: 0px;
+                padding: 0px;
+
+                // Section header
+                SectionHeader {
+                    title: section.name;
+                }
+
+                // Iterate through items in this section
+                for item[item-index] in section.items : InfoRow {
+                    label: item.label;
+                    value: item.value;
+                    show-divider: item-index < section.items.length - 1;
+                }
+
+                // Spacer after each section (except the last one)
+                if (section-index < root.sections.length - 1) : Rectangle {
+                    height: 20px;
+                }
+            }
+
+            // Bottom padding
+            Rectangle {
+                height: 20px;
+            }
+        }
+    }
+}
