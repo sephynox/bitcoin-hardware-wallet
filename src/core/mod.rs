@@ -137,19 +137,7 @@ pub trait Wallet: Send + Sync + Zeroize {
 	///
 	/// # Returns
 	/// The current receiving address or an error
-	fn get_current_address(&self) -> WalletResult<String> {
-		// Default implementation: derive the address at the current index - 1
-		let index = self.get_external_index();
-		if index == 0 {
-			return Err(WalletError::AddressGenerationError { message: "No addresses generated yet".to_string() });
-		}
-
-		// This is a default implementation that should be overridden by wallet
-		// implementations for better performance
-		Err(WalletError::AddressGenerationError {
-			message: "get_current_address not implemented for this wallet".to_string(),
-		})
-	}
+	fn get_current_address(&self) -> WalletResult<String>;
 
 	/// Get the external descriptor (for receiving addresses)
 	///

@@ -20,6 +20,8 @@ rustflags = [
     "debuginfo=2",
     "--cfg",
     "espidf_time64",
+    "-C",
+    "link-arg=-Wl,--no-check-sections",
 ]
 
 [unstable]
@@ -28,7 +30,7 @@ build-std = ["core", "alloc", "std", "panic_abort"]
 
 [env]
 MCU = "esp32s3"
-ESP_IDF_VERSION = "v5.3.2"
+ESP_IDF_VERSION = "v5.4.1"
 
 [profile.dev]
 codegen-units = 1

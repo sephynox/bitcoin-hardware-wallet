@@ -189,22 +189,21 @@ impl MainAppWindow {
 											.lock()
 											.unwrap()
 										{
-											// Get the current address instead of generating a new one
-											match wallet_instance.get_current_address() {
-												Ok(address) => {
-													ui.set_bitcoin_address(SharedString::from(address.clone()));
-
-													// Generate QR code for the address
-													let qr_image = MainAppWindow::generate_qr_code(&address)
-														.expect("Failed to generate QR code");
-
-													ui.set_qr_code_image(qr_image);
-												}
-												Err(e) => {
-													log::error!("Failed to get Bitcoin address: {}", e);
-													ui.set_bitcoin_address(SharedString::from("Error loading address"));
-												}
+											let address = if wallet_instance.get_external_index() == 0 {
+												// If no addresses have been generated yet, generate a new one
+												wallet_instance.get_new_address()
+											} else {
+												// Otherwise, get the current address
+												wallet_instance.get_current_address()
 											}
+											.expect("Failed to get Bitcoin address");
+
+											// Generate QR code for the address
+											let qr_image = MainAppWindow::generate_qr_code(&address)
+												.expect("Failed to generate QR code");
+
+											ui.set_qr_code_image(qr_image);
+											ui.set_bitcoin_address(address.into());
 										}
 
 										// Finally, hide loading screen and show main screen

@@ -94,7 +94,11 @@ class Cargo:
         return result
 
     def __link_cargo(self, source, target, env):
-        env.Prepend(LINKFLAGS = ["-Wl,--allow-multiple-definition"]) # A hack to workaround this issue with Rust's compiler intrinsics: https://github.com/rust-lang/compiler-builtins/issues/353
+        # Add multiple linker flags to help with format recognition and other issues
+        env.Prepend(LINKFLAGS = [
+            "-Wl,--allow-multiple-definition",  # A hack to workaround this issue with Rust's compiler intrinsics: https://github.com/rust-lang/compiler-builtins/issues/353
+            "-Wl,--no-check-sections",  # Disable section checking which can help with format issues
+        ])
         if self.__rust_target is not None:
             cargo_profile_path = os.path.join(self.__cargo_target_dir, self.__rust_target, self.__cargo_profile)
         else:

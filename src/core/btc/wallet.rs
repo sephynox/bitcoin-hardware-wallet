@@ -243,9 +243,8 @@ impl Wallet for BitcoinWallet {
 	fn get_current_address(&self) -> WalletResult<String> {
 		// Get the current external index
 		let index = self.get_external_index();
-
-		// If no addresses have been generated yet, return an error
 		if index == 0 {
+			// If no addresses have been generated yet, return an error
 			return Err(WalletError::AddressGenerationError { message: "No addresses generated yet".to_string() });
 		}
 
