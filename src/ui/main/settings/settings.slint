@@ -3,12 +3,14 @@ import { Palette, Icons } from "../../theme.slint";
 import { MainSettingsContent } from "home.slint";
 import { Section, InfoItem } from "device.slint";
 import { DeviceInfoScreen } from "device.slint";
+import { ExportXpubScreen } from "export_xpub.slint";
 import { PopupDialog } from "../../components/popup_dialog.slint";
 
 // Settings screen states
 export enum SettingsScreenState {
     Main,
-    DeviceInfo
+    DeviceInfo,
+    ExportXpub
 }
 
 // Main settings component
@@ -16,13 +18,21 @@ export component SlintSettings inherits Window {
     // Callbacks
     callback reset-device-clicked();
     callback device-info-clicked();
+    callback export-xpub-clicked();
     callback back-clicked();
     callback confirm-clicked();
     callback cancel-clicked();
+    callback export-format-selected(string);
+    callback generate-qr-code(string);
 
     // Properties
     in-out property <SettingsScreenState> current-state: SettingsScreenState.Main;
     in property <[Section]> device-info-sections: [];
+    in-out property <string> selected-export-format: "Standard";
+    in-out property <string> xpub-data: "";
+    in-out property <image> qr-code-image;
+    in-out property <string> format-description: "";
+    in-out property <string> format-details: "";
 
     public function show-error(message: string) {
         // Show error in popup dialog
@@ -124,6 +134,12 @@ export component SlintSettings inherits Window {
                     // Update the state directly here
                     root.current-state = SettingsScreenState.DeviceInfo;
                 }
+                export-xpub-clicked => {
+                    // Call the callback to fetch data
+                    root.export-xpub-clicked();
+                    // Update the state directly here
+                    root.current-state = SettingsScreenState.ExportXpub;
+                }
                 reset-device-clicked => {
                     root.reset-device-clicked();
                 }
@@ -135,6 +151,25 @@ export component SlintSettings inherits Window {
                 height: 100%;
                 sections: root.device-info-sections;
             }
+
+            export-xpub := ExportXpubScreen {
+                visible: false;
+                width: 100%;
+                height: 100%;
+                selected-format: root.selected-export-format;
+                xpub-data: root.xpub-data;
+                qr-code-image: root.qr-code-image;
+                format-description: root.format-description;
+                format-details: root.format-details;
+
+                format-selected(format) => {
+                    root.export-format-selected(format);
+                }
+
+                generate-qr-code(data) => {
+                    root.generate-qr-code(data);
+                }
+            }
         }
 
         // State management for title text
@@ -142,12 +177,20 @@ export component SlintSettings inherits Window {
             main-screen when root.current-state == SettingsScreenState.Main: {
                 main-settings.visible: true;
                 device-info.visible: false;
+                export-xpub.visible: false;
                 title-text.text: "Settings";
             }
             device-info-screen when root.current-state == SettingsScreenState.DeviceInfo: {
                 main-settings.visible: false;
                 device-info.visible: true;
+                export-xpub.visible: false;
                 title-text.text: "Device Information";
+            }
+            export-xpub-screen when root.current-state == SettingsScreenState.ExportXpub: {
+                main-settings.visible: false;
+                device-info.visible: false;
+                export-xpub.visible: true;
+                title-text.text: "Export XPUB";
             }
         ]
     }

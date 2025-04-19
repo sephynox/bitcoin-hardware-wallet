@@ -1,0 +1,183 @@
+// Export XPUB screen for settings
+import { Palette } from "../../theme.slint";
+import { QRCode } from "../../components/qr_code.slint";
+
+// Export format button component
+export component ExportFormatButton {
+    // Properties
+    in property <string> title;
+    in property <bool> is-selected: false;
+
+    // Callbacks
+    callback clicked();
+
+    // Layout
+    height: 80px;
+    width: 400px;
+
+    Rectangle {
+        width: 100%;
+        height: 100%;
+        border-radius: 8px;
+        background: root.is-selected ? #007bff : #333333;
+        animate background { duration: 150ms; }
+
+        Text {
+            text: root.title;
+            color: white;
+            font-size: 16px;
+            horizontal-alignment: center;
+            vertical-alignment: center;
+            width: 100%;
+            height: 100%;
+        }
+
+        TouchArea {
+            clicked => {
+                root.clicked();
+            }
+        }
+    }
+}
+
+// Export XPUB screen component
+export component ExportXpubScreen {
+    // Properties
+    in-out property <string> selected-format: "Standard";
+    in-out property <string> xpub-data: "";
+    in-out property <image> qr-code-image;
+    in-out property <string> format-description: "";
+    in-out property <string> format-details: "";
+
+    // Callbacks
+    callback format-selected(string);
+    callback generate-qr-code(string);
+
+    // Layout
+    width: 100%;
+    height: 100%;
+
+    // Root layout is absolute positioning to ensure fixed button placement
+    Rectangle {
+        width: 100%;
+        height: 100%;
+        
+        // Content area (scrollable if needed)
+        VerticalLayout {
+            x: 0;
+            y: 0;
+            width: 100%;
+            // Leave room for buttons at bottom (180px for buttons + 40px padding)
+            height: parent.height - 220px;
+            padding: 20px;
+            spacing: 15px;
+            
+            // QR Code container with fixed height
+            Rectangle {
+                width: 100%;
+                height: 250px;
+                
+                // Center the QRCode horizontally and vertically
+                QRCode {
+                    property <length> qr-size: 250px;
+                    size: qr-size;
+                    
+                    // Center the QR code horizontally and vertically
+                    // TODO Manual offset required
+                    x: ((parent.width - qr-size) / 2) + 20px;
+                    y: (parent.height - qr-size) / 2;
+                    
+                    data: root.xpub-data;
+                    qr-image: root.qr-code-image;
+                    
+                    qr-code-generated(data) => {
+                        root.generate-qr-code(data);
+                    }
+                }
+            }
+            
+            // Text display for XPUB data
+            Text {
+                text: root.xpub-data;
+                color: Palette.text;
+                font-size: 14px;
+                horizontal-alignment: center;
+                wrap: word-wrap;
+            }
+            
+            // Format description if available
+            if (root.format-description != ""): Text {
+                text: root.format-description;
+                color: Palette.text-secondary;
+                font-size: 14px;
+                horizontal-alignment: center;
+                wrap: word-wrap;
+            }
+            
+            // Technical details if available
+            if (root.format-details != ""): Text {
+                text: root.format-details;
+                color: Palette.text-secondary;
+                font-size: 12px;
+                horizontal-alignment: center;
+                wrap: word-wrap;
+            }
+        }
+        
+        // Button section - fixed at bottom with exact 40px gap
+        Rectangle {
+            x: 0;
+            // Position exactly 40px from bottom
+            y: parent.height - self.height - 40px;
+            width: 100%;
+            height: 180px;
+            
+            VerticalLayout {
+                padding-left: 20px;
+                padding-right: 20px;
+                spacing: 10px;
+                
+                // Format selection header
+                Text {
+                    text: "Select Export Format";
+                    color: Palette.text;
+                    font-size: 18px;
+                    font-weight: 700;
+                    horizontal-alignment: center;
+                }
+                
+                // Format button container
+                VerticalLayout {
+                    spacing: 10px;
+                    alignment: center;
+                    
+                    // Standard format
+                    HorizontalLayout {
+                        alignment: center;
+                        ExportFormatButton {
+                            title: "Standard";
+                            is-selected: root.selected-format == "Standard";
+                            clicked => {
+                                root.selected-format = "Standard";
+                                root.format-selected("Standard");
+                            }
+                        }
+                    }
+                    
+                    // Sparrow format
+                    HorizontalLayout {
+                        alignment: center;
+                        ExportFormatButton {
+                            title: "Sparrow";
+                            is-selected: root.selected-format == "Sparrow";
+                            clicked => {
+                                root.selected-format = "Sparrow";
+                                root.format-selected("Sparrow");
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

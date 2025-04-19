@@ -44,25 +44,6 @@ impl MainAppWindow {
 			.ui
 			.as_weak();
 
-		let wallet_exists = WALLET
-			.lock()
-			.unwrap()
-			.is_some();
-
-		log::debug!("Wallet exists: {}", wallet_exists);
-
-		// If wallet exists, set state to Home
-		if wallet_exists {
-			log::debug!("Wallet exists, setting state to Home");
-
-			self.ui
-				.invoke_refresh_homescreen(false);
-		} else {
-			log::debug!("Wallet does not exist, setting state to PinLogin");
-			self.ui
-				.set_current_state(AppState::PinLogin);
-		}
-
 		self.ui
 			.on_pin_entered(move |pin| {
 				// Immediately move pin to SecretBox
@@ -287,8 +268,28 @@ impl MainAppWindow {
 				// Update the UI
 				ui.set_bitcoin_address(SharedString::from(address));
 				ui.set_qr_code_image(image);
-				ui.set_current_state(AppState::Home);
 			});
+
+		let wallet_exists = WALLET
+			.lock()
+			.unwrap()
+			.is_some();
+
+		log::debug!("Wallet exists: {}", wallet_exists);
+
+		// If wallet exists, set state to Home
+		if wallet_exists {
+			log::debug!("Wallet exists, setting state to Home");
+
+			self.ui
+				.set_current_state(AppState::Home);
+			self.ui
+				.invoke_refresh_homescreen(false);
+		} else {
+			log::debug!("Wallet does not exist, setting state to PinLogin");
+			self.ui
+				.set_current_state(AppState::PinLogin);
+		}
 	}
 
 	/// Run the main application window

@@ -57,6 +57,7 @@ export component SettingsOption {
 export component MainSettingsContent {
     // Callbacks
     callback device-info-clicked();
+    callback export-xpub-clicked();
     callback reset-device-clicked();
 
     VerticalLayout {
@@ -80,6 +81,26 @@ export component MainSettingsContent {
 
             clicked => {
                 root.device-info-clicked();
+            }
+        }
+
+        // Spacer
+        Rectangle {
+            height: 20px;
+        }
+
+        // Export Section
+        SectionHeader {
+            title: "EXPORT";
+        }
+
+        // Export XPUB option
+        SettingsOption {
+            title: "Export XPUB";
+            show-divider: true;
+
+            clicked => {
+                root.export-xpub-clicked();
             }
         }
 
