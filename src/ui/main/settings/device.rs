@@ -97,7 +97,7 @@ impl DeviceInfo {
 		let section_map = self
 			.items
 			.entry(section)
-			.or_insert_with(BTreeMap::new);
+			.or_default();
 		section_map.insert(key.to_string(), value.to_string());
 	}
 

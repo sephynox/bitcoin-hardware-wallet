@@ -142,9 +142,8 @@ pub trait Wallet: Send + Sync + Zeroize {
 	/// # Returns
 	/// The wallet's xpub or an error
 	fn get_xpub(&self) -> WalletResult<String> {
-		Ok(self
-			.get_hd_wallet()
-			.get_xpub()?)
+		self.get_hd_wallet()
+			.get_xpub()
 	}
 
 	/// Get the fingerprint for the master key.

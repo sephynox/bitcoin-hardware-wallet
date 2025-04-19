@@ -23,9 +23,8 @@ impl HomeScreen {
 		// Generate the QR code buffer using BIP-21 format
 		let buffer = generate_bitcoin_logo_qr_code(address, Some(size)).expect("Failed to generate QR code");
 		// Convert to Slint image
-		let image = slint_buffer_to_image(&buffer, size);
 
-		image
+		slint_buffer_to_image(&buffer, size)
 	}
 
 	/// Get the current Bitcoin address
@@ -39,15 +38,13 @@ impl HomeScreen {
 			.as_mut()
 			.expect("Wallet not initialized");
 
-		let address = if wallet.get_external_index() == 0 || new {
+		if wallet.get_external_index() == 0 || new {
 			// If no addresses have been generated yet, generate a new one
 			wallet.get_new_address()
 		} else {
 			// Otherwise, get the current address
 			wallet.get_current_address()
 		}
-		.expect("Failed to get Bitcoin address");
-
-		address
+		.expect("Failed to get Bitcoin address")
 	}
 }

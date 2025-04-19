@@ -179,9 +179,8 @@ impl SettingsManager {
 					Err(e) => {
 						log::error!("{}", e);
 						ui.invoke_show_error("Failed to generate QR code".into());
-						return;
 					}
-				};
+				}
 			});
 
 		// Handle export format selection
@@ -238,9 +237,8 @@ impl SettingsManager {
 					Err(e) => {
 						log::error!("{}", e);
 						ui.invoke_show_error("Failed to generate QR code".into());
-						return;
 					}
-				};
+				}
 			});
 
 		// Handle QR code generation
@@ -262,9 +260,8 @@ impl SettingsManager {
 					Err(e) => {
 						log::error!("{}", e);
 						ui.invoke_show_error("Failed to generate QR code".into());
-						return;
 					}
-				};
+				}
 			});
 	}
 
