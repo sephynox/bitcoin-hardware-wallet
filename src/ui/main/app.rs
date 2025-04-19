@@ -2,59 +2,37 @@ use alloc::boxed::Box;
 use alloc::rc::Rc;
 use alloc::sync::Arc;
 use alloc::time::Duration;
-use core::str;
 
 use secrecy::SecretBox;
-use slint::{ComponentHandle, Image, SharedString, Timer};
+use slint::{ComponentHandle, SharedString, Timer};
 
 // TODO Abstract
 use crate::core::btc::bip::bip44::WalletConfig;
 use crate::core::btc::wallet::BitcoinWallet;
 use crate::core::btc::DerivationPath;
 
-use crate::constants;
 use crate::core::export::{Bip39ExportData, ExportDataManager, StandardExportData};
-use crate::core::Wallet;
+use crate::ui::main::home::HomeScreen;
 use crate::ui::main::settings::SettingsManager;
-use crate::ui::utils::slint_buffer_to_image;
 use crate::ui::{AppState, SlintMainApp};
 use crate::utils::mutex::Mutex;
-use crate::utils::qr::generate_bitcoin_logo_qr_code;
-
-lazy_static::lazy_static! {
-	static ref WALLET: Arc<Mutex<Option<Box<dyn Wallet>>>> = Arc::new(Mutex::new(None));
-}
+use crate::{constants, WALLET};
 
 /// Main application window manager
 pub struct MainAppWindow {
 	/// Non-thread-safe reference to the UI
 	ui: Rc<SlintMainApp>,
+	home: Arc<Mutex<HomeScreen>>,
 }
 
 impl MainAppWindow {
-	/// Generate a QR code image from a Bitcoin address using BIP-21 format
-	fn generate_qr_code(address: &str) -> Result<Image, Box<dyn std::error::Error>> {
-		let size: usize = 350;
-		// Generate the QR code buffer using BIP-21 format
-		let buffer = generate_bitcoin_logo_qr_code(address, Some(size))?;
-
-		// Convert to Slint image
-		Ok(slint_buffer_to_image(&buffer, size))
-	}
-
 	/// Create a new main application window
 	pub fn new() -> Result<Self, slint::PlatformError> {
 		let ui = Rc::new(SlintMainApp::new().unwrap());
-		if WALLET
-			.lock()
-			.unwrap()
-			.is_some()
-		{
-			// Set logged in state
-			ui.set_is_logged_in(true);
-		}
+		let wallet = Arc::clone(&WALLET);
+		let home = Arc::new(Mutex::new(HomeScreen::new(wallet)));
 
-		Ok(Self { ui })
+		Ok(Self { ui, home })
 	}
 
 	/// Initialize the window and set up event handlers
@@ -65,6 +43,25 @@ impl MainAppWindow {
 		let ui_weak = self
 			.ui
 			.as_weak();
+
+		let wallet_exists = WALLET
+			.lock()
+			.unwrap()
+			.is_some();
+
+		log::debug!("Wallet exists: {}", wallet_exists);
+
+		// If wallet exists, set state to Home
+		if wallet_exists {
+			log::debug!("Wallet exists, setting state to Home");
+
+			self.ui
+				.invoke_refresh_homescreen(false);
+		} else {
+			log::debug!("Wallet does not exist, setting state to PinLogin");
+			self.ui
+				.set_current_state(AppState::PinLogin);
+		}
 
 		self.ui
 			.on_pin_entered(move |pin| {
@@ -188,34 +185,12 @@ impl MainAppWindow {
 											.lock()
 											.unwrap() = Some(Box::new(wallet_instance));
 
-										// Get a Bitcoin address
-										if let Some(wallet_instance) = &mut *wallet_ref_clone3
-											.lock()
-											.unwrap()
-										{
-											let address = if wallet_instance.get_external_index() == 0 {
-												// If no addresses have been generated yet, generate a new one
-												wallet_instance.get_new_address()
-											} else {
-												// Otherwise, get the current address
-												wallet_instance.get_current_address()
-											}
-											.expect("Failed to get Bitcoin address");
-
-											// Slint cannot calculate string length
-											let address_chars = address.len() as i32;
-											// Generate QR code for the address
-											let qr_image = MainAppWindow::generate_qr_code(&address)
-												.expect("Failed to generate QR code");
-
-											ui.set_qr_code_image(qr_image);
-											ui.invoke_update_bitcoin_address(address.into(), address_chars);
-										}
-
+										// Initialize home screen
+										ui.invoke_refresh_homescreen(false);
+										// Set to Home state
+										ui.set_current_state(AppState::Home);
 										// Finally, hide loading screen and show main screen
 										ui.invoke_hide_loading();
-										// Set to Home state
-										ui.set_current_state(AppState::Home); // Home state
 									});
 								}
 								Err(e) => {
@@ -237,7 +212,6 @@ impl MainAppWindow {
 			.as_weak();
 		self.ui
 			.on_settings_clicked(move || {
-				log::debug!("Settings button clicked");
 				// Initialize settings manager
 				let wallet_ref = Arc::clone(&wallet_ref);
 				let settings_manager = SettingsManager::new(wallet_ref);
@@ -247,7 +221,7 @@ impl MainAppWindow {
 				// Switch to settings app
 				settings_manager.run();
 
-				// Explicitly set the state back to Home after Settings app
+				// Explicitly set the state back to Home after settings app is closed
 				let ui = ui_weak.unwrap();
 				ui.set_current_state(AppState::Home);
 			});
@@ -275,7 +249,6 @@ impl MainAppWindow {
 		let ui_weak = self
 			.ui
 			.as_weak();
-		let wallet_ref = Arc::clone(&WALLET);
 		self.ui
 			.on_next_receive_address(move || {
 				log::debug!("Next address button clicked");
@@ -284,59 +257,37 @@ impl MainAppWindow {
 				// Show loading screen
 				ui.invoke_show_loading("Generating Address".into(), "Creating new Bitcoin address...".into());
 
-				// Clone references for the timer closure
-				let wallet_ref_clone = Arc::clone(&wallet_ref);
-				let ui_weak = ui.as_weak();
-
 				// Use a timer to allow the loading screen to render
-				Timer::single_shot(Duration::from_millis(100), move || {
+				let ui_weak = ui.as_weak();
+				Timer::single_shot(Duration::from_millis(500), move || {
 					let ui = ui_weak.unwrap();
-
-					// Get a new address from the wallet
-					if let Some(wallet_instance) = &mut *wallet_ref_clone
-						.lock()
-						.unwrap()
-					{
-						match wallet_instance.get_new_address() {
-							Ok(address) => {
-								// Set the Bitcoin address
-								let address_str = address.to_string();
-								ui.set_bitcoin_address(SharedString::from(address_str.clone()));
-
-								// Generate QR code for the address
-								let qr_image =
-									MainAppWindow::generate_qr_code(&address_str).expect("Failed to generate QR code");
-
-								// Update the QR code image
-								ui.set_qr_code_image(qr_image);
-
-								log::debug!("Generated new address: {}", address_str);
-								log::debug!("Updating XPUB file...");
-
-								// Save the updated wallet state to file
-								let standard_export = StandardExportData::try_from(wallet_instance)
-									.expect("Failed to create standard export data");
-
-								// Save the updated export data
-								standard_export
-									.save_to_file(constants::XPUB_FILE)
-									.expect("Failed to save XPUB file");
-
-								log::debug!("Updated XPUB file successfully.");
-							}
-							Err(e) => {
-								log::error!("Failed to get new Bitcoin address: {}", e);
-								ui.invoke_show_error("Failed to generate new address".into());
-							}
-						}
-					} else {
-						log::error!("Wallet not initialized");
-						ui.invoke_show_error("Wallet not initialized. Please restart the application.".into());
-					}
-
-					// Hide loading screen
+					// Refresh the home screen with a new address
+					ui.invoke_refresh_homescreen(true);
+					// Hide the loading screen
 					ui.invoke_hide_loading();
 				});
+			});
+
+		let ui_weak = self
+			.ui
+			.as_weak();
+		let home_ref = Arc::clone(&self.home);
+		self.ui
+			.on_init_homescreen(move |new_address| {
+				log::debug!("Initializing home screen");
+				let ui = ui_weak.unwrap();
+				let home = home_ref
+					.lock()
+					.expect("Failed to lock home screen mutex");
+
+				// Get the home screen details
+				let address = home.get_address(new_address);
+				let image = home.generate_qr_code(&address);
+
+				// Update the UI
+				ui.set_bitcoin_address(SharedString::from(address));
+				ui.set_qr_code_image(image);
+				ui.set_current_state(AppState::Home);
 			});
 	}
 

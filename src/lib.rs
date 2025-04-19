@@ -9,6 +9,8 @@ pub mod drivers;
 pub mod ui;
 pub mod utils;
 
+use core::Wallet;
+
 use alloc::sync::Arc;
 
 use esp_alloc as _;
@@ -68,6 +70,7 @@ lazy_static! {
 		log::debug!("Initializing global FlashLED instance");
 		Arc::new(Mutex::new(drivers::flash::FlashLED::new()))
 	};
+	static ref WALLET: Arc<Mutex<Option<Box<dyn Wallet>>>> = Arc::new(Mutex::new(None));
 }
 
 /// Initialize the heap with better error handling

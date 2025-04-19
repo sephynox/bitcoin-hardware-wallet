@@ -83,15 +83,10 @@ impl SettingsManager {
 
 	/// Set up the back button handler
 	fn setup_back_button(&self) {
-		let ui_weak = self
-			.ui
-			.as_weak();
 		self.ui
 			.on_back_clicked(move || {
 				// Quit settings app
-				let ui = ui_weak.unwrap();
-				ui.hide()
-					.expect("Failed to hide settings screen");
+				crate::ui::slint_backend::ESP32Backend::signal_quit_event_loop();
 			});
 	}
 
@@ -101,8 +96,6 @@ impl SettingsManager {
 			.ui
 			.as_weak();
 		self.ui.on_reset_device_clicked(move || {
-            log::debug!("Reset device button clicked");
-
             let ui = ui_weak.unwrap();
             // Show confirmation dialog
             ui.invoke_show_confirmation(
@@ -126,8 +119,6 @@ impl SettingsManager {
 
 		self.ui
 			.on_device_info_clicked(move || {
-				log::debug!("Device info button clicked");
-
 				let ui = ui_weak.unwrap();
 				let sections = slint::VecModel::from(sections());
 

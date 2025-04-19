@@ -3,7 +3,7 @@ use zeroize::Zeroize;
 
 use crate::core::btc::utils::validate_bitcoin_address;
 use crate::core::errors::{WalletError, WalletResult};
-use crate::core::PaymentURI;
+use crate::core::payment::PaymentURI;
 use crate::utils::qr::generate_qr_code;
 
 /// BitcoinURI struct for creating BIP-21 compliant Bitcoin payment URIs

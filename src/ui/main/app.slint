@@ -16,15 +16,15 @@ export enum AppState {
 // Main application component
 export component SlintMainApp inherits Window {
     // Properties
-    
-    in property <bool> is-logged-in: false;
+
     in-out property <AppState> current-state: AppState.PinLogin;
-    in-out property <string> bitcoin-address: "bc1q...";
+    in-out property <string> bitcoin-address: "";
     in-out property <int> bitcoin-address-chars: 0;
     in-out property <image> qr-code-image;
     in-out property <bool> is-loading: false;
 
     // Callbacks
+    callback init-homescreen(bool);
     callback pin-entered(string);
     callback generate-qr-code(string);
     callback settings-clicked();
@@ -60,11 +60,8 @@ export component SlintMainApp inherits Window {
         root.bitcoin-address-chars = chars;
     }
 
-    init => {
-        if (is-logged-in) {
-            // Change state to home
-            root.current-state = AppState.Home;
-        }
+    public function refresh_homescreen(new_address: bool) {
+        root.init-homescreen(new_address);
     }
     
     // State management
@@ -82,7 +79,7 @@ export component SlintMainApp inherits Window {
     width: Palette.screen-width;
     height: Palette.screen-height;
     background: Palette.background;
-    
+
     // PIN login screen
     pin-login-container := Rectangle {
         visible: true;

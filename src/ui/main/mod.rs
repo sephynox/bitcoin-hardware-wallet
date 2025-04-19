@@ -1,6 +1,7 @@
 // Main application module
 
 pub mod app;
+pub mod home;
 pub mod settings;
 
 // Re-export the main application window

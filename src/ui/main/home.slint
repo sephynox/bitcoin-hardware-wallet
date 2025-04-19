@@ -99,12 +99,13 @@ component HomeButton {
 export component SlintHome inherits Rectangle {
     // Properties
     in property <bool> is-logged-in: false;
-    in-out property <string> bitcoin-address: "bc1q...";
+    in-out property <string> bitcoin-address: "";
     in-out property <int> bitcoin-address-chars: 0;
     in-out property <image> qr-code-image;
     in-out property <bool> flashlight-on: false;
 
     // Callbacks
+    callback init-homescreen();
     callback settings-clicked();
     callback send-clicked();
     callback receive-clicked();
@@ -118,14 +119,6 @@ export component SlintHome inherits Rectangle {
     // Watch for changes to bitcoin-address
     property <bool> address-changed: false;
     
-    // Generate QR code when address changes
-    init => {
-        if (bitcoin-address != "bc1q...") {
-            generate-qr-code(bitcoin-address);
-            address-changed = true;
-        }
-    }
-
     // Layout constants
     property <length> button-padding: 40px; // Consistent padding around buttons
     property <length> buttons-height: 260px; // Height of the button grid
