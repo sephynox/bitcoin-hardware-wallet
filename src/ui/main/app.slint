@@ -1,5 +1,5 @@
 // Main application orchestrator
-import { SlintPinLogin } from "pin_login.slint";
+import { SlintPinLogin } from "login.slint";
 import { SlintHome } from "home.slint";
 import { PopupDialog } from "../components/popup_dialog.slint";
 import { SlintLoadingScreen } from "../components/loading_screen.slint";
@@ -15,6 +15,9 @@ export enum AppState {
 
 // Main application component
 export component SlintMainApp inherits Window {
+    // Set the default font family
+    default-font-family: Palette.default-font-family;
+
     // Properties
 
     in-out property <AppState> current-state: AppState.PinLogin;

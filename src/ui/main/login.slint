@@ -1,9 +1,13 @@
 // PIN login screen for the main application
 import { SlintPinPad, PinPadEventType } from "../components/pin_pad.slint";
 import { PopupDialog } from "../components/popup_dialog.slint";
+import { Palette } from "../theme.slint";
 
 // Main PIN login component
 export component SlintPinLogin inherits Window {
+    // Set the default font family
+    default-font-family: Palette.default-font-family;
+
     // Properties
     in-out property <string> entered-pin: "";
 

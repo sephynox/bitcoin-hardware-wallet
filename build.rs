@@ -177,7 +177,9 @@ fn main() -> std::io::Result<()> {
 	// Compile Slint UI files
 	slint_build::compile_with_config(
 		"src/ui/main.slint",
-		CompilerConfiguration::new().embed_resources(slint_build::EmbedResourcesKind::EmbedForSoftwareRenderer),
+		CompilerConfiguration::new()
+			.embed_resources(slint_build::EmbedResourcesKind::EmbedForSoftwareRenderer)
+			.with_style("material-dark".into()),
 	)
 	.unwrap_or_else(|e| {
 		panic!("Failed to compile {}: {}", "src/ui/main.slint", e);

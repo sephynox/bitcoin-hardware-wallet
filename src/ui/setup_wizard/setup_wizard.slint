@@ -7,9 +7,13 @@ import { SlintFinalizeSetup } from "finalize_setup.slint";
 import { SlintLoadingScreen } from "../components/loading_screen.slint";
 import { PopupDialog } from "../components/popup_dialog.slint";
 import { EventType, ScreenType } from "common.slint";
+import { Palette } from "../theme.slint";
 
 // Main setup wizard component that orchestrates all screens
 export component SlintSetupWizard inherits Window {
+    // Set the default font family
+    default-font-family: Palette.default-font-family;
+
     width: 480px;
     height: 800px;
     background: #1a1a1a;

@@ -15,6 +15,9 @@ export enum SettingsScreenState {
 
 // Main settings component
 export component SlintSettings inherits Window {
+    // Set the default font family
+    default-font-family: Palette.default-font-family;
+
     // Callbacks
     callback reset-device-clicked();
     callback device-info-clicked();
@@ -70,53 +73,53 @@ export component SlintSettings inherits Window {
             height: 60px;
             background: Palette.card-background;
 
-            HorizontalLayout {
-                padding-left: 20px;
-                padding-right: 20px;
+            // Use absolute positioning for header elements
 
-                // Back button
-                Rectangle {
-                    width: 30px;
-                    height: parent.height;
+            // Back button (positioned at left)
+            Rectangle {
+                x: 20px; // Left padding
+                y: 0px;
+                width: 30px;
+                height: parent.height;
 
-                    Image {
-                        source: Icons.back;
-                        width: 24px;
-                        height: 24px;
-                        y: (parent.height - self.height) / 2;
-                        colorize: back-ta.pressed ? Palette.primary : Palette.text;
-                        opacity: back-ta.pressed ? 0.8 : 1.0;
-                        animate colorize, opacity { duration: 150ms; }
-                    }
+                Image {
+                    source: Icons.back;
+                    width: 24px;
+                    height: 24px;
+                    y: (parent.height - self.height) / 2;
+                    x: 0px;
+                    colorize: back-ta.pressed ? Palette.primary : Palette.text;
+                    opacity: back-ta.pressed ? 0.8 : 1.0;
+                    animate colorize, opacity { duration: 150ms; }
+                }
 
-                    back-ta := TouchArea {
-                        clicked => {
-                            if (root.current-state == SettingsScreenState.Main) {
-                                // From main settings, go back to previous screen
-                                root.back-clicked();
-                            } else {
-                                // From device info, go back to main settings
-                                root.current-state = SettingsScreenState.Main;
-                            }
+                back-ta := TouchArea {
+                    width: 100%;
+                    height: 100%;
+                    clicked => {
+                        if (root.current-state == SettingsScreenState.Main) {
+                            // From main settings, go back to previous screen
+                            root.back-clicked();
+                        } else {
+                            // From device info, go back to main settings
+                            root.current-state = SettingsScreenState.Main;
                         }
                     }
                 }
+            }
 
-                // Title (centered)
-                title-text := Text {
-                    text: "Settings"; // Default text, will be updated by state
-                    color: Palette.text;
-                    font-size: Palette.font-large;
-                    font-weight: 700;
-                    horizontal-alignment: center;
-                    vertical-alignment: center;
-                    width: parent.width - 60px; // Account for back button and right spacer
-                }
-
-                // Right spacer (for alignment)
-                Rectangle {
-                    width: 30px;
-                }
+            // Title (positioned at center of screen)
+            title-text := Text {
+                x: (parent.width - self.width) / 2; // Center horizontally in parent
+                y: (parent.height - self.height) / 2; // Center vertically in parent
+                text: "Settings"; // Default text, will be updated by state
+                color: Palette.text;
+                font-size: Palette.font-large;
+                font-weight: 700;
+                horizontal-alignment: center;
+                vertical-alignment: center;
+                width: self.preferred-width;
+                height: self.preferred-height;
             }
         }
 

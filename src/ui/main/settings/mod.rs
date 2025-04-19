@@ -1,7 +1,6 @@
 mod device;
 mod export;
 
-use alloc::rc::Rc;
 use alloc::sync::Arc;
 use alloc::vec::Vec;
 
@@ -16,31 +15,28 @@ use crate::utils::mutex::Mutex;
 
 /// Settings manager for handling settings screen functionality
 pub struct SettingsManager {
-	/// Non-thread-safe reference to the UI
-	ui: Rc<SlintSettings>,
+	/// Thread-safe reference to the wallet
 	wallet: Arc<Mutex<Option<Box<dyn crate::core::Wallet>>>>,
 }
 
 impl SettingsManager {
 	/// Create a new settings manager
 	pub fn new(wallet: Arc<Mutex<Option<Box<dyn crate::core::Wallet>>>>) -> Self {
-		let ui = Rc::new(SlintSettings::new().unwrap());
-		Self { ui, wallet }
+		Self { wallet }
 	}
 
 	/// Initialize settings screen handlers
-	pub fn init(&self) {
-		self.setup_back_button();
-		self.setup_reset_device();
-		self.setup_device_info();
-		self.setup_export_xpub();
-		self.setup_confirmation_handler();
+	pub fn setup(&self, ui: &SlintSettings) {
+		self.setup_back_button(ui);
+		self.setup_reset_device(ui);
+		self.setup_device_info(ui);
+		self.setup_export_xpub(ui);
+		self.setup_confirmation_handler(ui);
 	}
 
-	pub fn run(&self) {
-		self.ui
-			.show()
-			.unwrap();
+	/// Run the settings screen
+	pub fn run(&self, ui: &SlintSettings) -> Result<(), slint::PlatformError> {
+		ui.show()
 	}
 
 	fn process_device_info(&self) -> impl Fn() -> Vec<Section> {
@@ -85,20 +81,17 @@ impl SettingsManager {
 	}
 
 	/// Set up the back button handler
-	fn setup_back_button(&self) {
-		self.ui
-			.on_back_clicked(move || {
-				// Quit settings app
-				crate::ui::slint_backend::ESP32Backend::signal_quit_event_loop();
-			});
+	fn setup_back_button(&self, ui: &SlintSettings) {
+		ui.on_back_clicked(move || {
+			// Quit settings app
+			crate::ui::slint_backend::ESP32Backend::signal_quit_event_loop();
+		});
 	}
 
 	/// Set up the reset device button handler
-	fn setup_reset_device(&self) {
-		let ui_weak = self
-			.ui
-			.as_weak();
-		self.ui.on_reset_device_clicked(move || {
+	fn setup_reset_device(&self, ui: &SlintSettings) {
+		let ui_weak = ui.as_weak();
+		ui.on_reset_device_clicked(move || {
             let ui = ui_weak.unwrap();
             // Show confirmation dialog
             ui.invoke_show_confirmation(
@@ -113,177 +106,162 @@ impl SettingsManager {
 	}
 
 	/// Set up the device info button handler
-	fn setup_device_info(&self) {
+	fn setup_device_info(&self, ui: &SlintSettings) {
 		// Only load sections JIT
 		let sections = self.process_device_info();
-		let ui_weak = self
-			.ui
-			.as_weak();
+		let ui_weak = ui.as_weak();
 
-		self.ui
-			.on_device_info_clicked(move || {
-				let ui = ui_weak.unwrap();
-				let sections = slint::VecModel::from(sections());
+		ui.on_device_info_clicked(move || {
+			let ui = ui_weak.unwrap();
+			let sections = slint::VecModel::from(sections());
 
-				// Set the sections directly on the settings screen
-				ui.set_device_info_sections(slint::ModelRc::new(sections));
-			});
+			// Set the sections directly on the settings screen
+			ui.set_device_info_sections(slint::ModelRc::new(sections));
+		});
 	}
 
 	/// Set up the Export XPUB functionality
-	fn setup_export_xpub(&self) {
+	fn setup_export_xpub(&self, ui: &SlintSettings) {
 		let wallet_ref = Arc::clone(&self.wallet);
-		let ui_weak = self
-			.ui
-			.as_weak();
+		let ui_weak = ui.as_weak();
 
 		// Handle export XPUB button click
-		self.ui
-			.on_export_xpub_clicked(move || {
-				let ui = ui_weak.unwrap();
+		ui.on_export_xpub_clicked(move || {
+			let ui = ui_weak.unwrap();
 
-				// Create an export manager
-				let export_manager = ExportManager::new(Arc::clone(&wallet_ref));
+			// Create an export manager
+			let export_manager = ExportManager::new(Arc::clone(&wallet_ref));
 
-				// Get the XPUB data in the default format
-				let xpub = match export_manager.get_xpub() {
-					Ok(xpub) => xpub,
-					Err(e) => {
-						log::error!("{}", e);
-						ui.invoke_show_error("Failed to get XPUB".into());
-						return;
-					}
-				};
-
-				// Set the XPUB data
-				ui.set_xpub_data(SharedString::from(xpub.clone()));
-
-				// Set format description and details for Standard format
-				ui.set_format_description(export_manager.get_format_description("Standard"));
-				ui.set_format_details(export_manager.get_format_details("Standard"));
-
-				// Generate JSON for QR code
-				let json_data = match export_manager.generate_qr_json("Standard") {
-					Ok(json) => json,
-					Err(e) => {
-						log::error!("{}", e);
-						ui.invoke_show_error("Failed to generate QR code data".into());
-						return;
-					}
-				};
-
-				// Generate QR code from JSON
-				let qr_size = 250;
-				match export_manager.generate_qr_code(&json_data, qr_size) {
-					Ok(image) => ui.set_qr_code_image(image),
-					Err(e) => {
-						log::error!("{}", e);
-						ui.invoke_show_error("Failed to generate QR code".into());
-					}
+			// Get the XPUB data in the default format
+			let xpub = match export_manager.get_xpub() {
+				Ok(xpub) => xpub,
+				Err(e) => {
+					log::error!("{}", e);
+					ui.invoke_show_error("Failed to get XPUB".into());
+					return;
 				}
-			});
+			};
+
+			// Set the XPUB data
+			ui.set_xpub_data(SharedString::from(xpub.clone()));
+
+			// Set format description and details for Standard format
+			ui.set_format_description(export_manager.get_format_description("Standard"));
+			ui.set_format_details(export_manager.get_format_details("Standard"));
+
+			// Generate JSON for QR code
+			let json_data = match export_manager.generate_qr_json("Standard") {
+				Ok(json) => json,
+				Err(e) => {
+					log::error!("{}", e);
+					ui.invoke_show_error("Failed to generate QR code data".into());
+					return;
+				}
+			};
+
+			// Generate QR code from JSON
+			let qr_size = 250;
+			match export_manager.generate_qr_code(&json_data, qr_size) {
+				Ok(image) => ui.set_qr_code_image(image),
+				Err(e) => {
+					log::error!("{}", e);
+					ui.invoke_show_error("Failed to generate QR code".into());
+				}
+			}
+		});
 
 		// Handle export format selection
 		let wallet_ref = Arc::clone(&self.wallet);
-		let ui_weak = self
-			.ui
-			.as_weak();
-		self.ui
-			.on_export_format_selected(move |format| {
-				let ui = ui_weak.unwrap();
+		let ui_weak = ui.as_weak();
+		ui.on_export_format_selected(move |format| {
+			let ui = ui_weak.unwrap();
 
-				// Create an export manager
-				let export_manager = ExportManager::new(Arc::clone(&wallet_ref));
+			// Create an export manager
+			let export_manager = ExportManager::new(Arc::clone(&wallet_ref));
 
-				// Convert string to ExportFormat and set it
-				let export_format = export_manager.string_to_export_format(&format);
-				if let Err(e) = export_manager.set_export_format(export_format) {
+			// Convert string to ExportFormat and set it
+			let export_format = export_manager.string_to_export_format(&format);
+			if let Err(e) = export_manager.set_export_format(export_format) {
+				log::error!("{}", e);
+				ui.invoke_show_error("Failed to set export format".into());
+				return;
+			}
+
+			// Get the XPUB data in the selected format
+			let xpub = match export_manager.get_xpub() {
+				Ok(xpub) => xpub,
+				Err(e) => {
 					log::error!("{}", e);
-					ui.invoke_show_error("Failed to set export format".into());
+					ui.invoke_show_error("Failed to get XPUB".into());
 					return;
 				}
+			};
 
-				// Get the XPUB data in the selected format
-				let xpub = match export_manager.get_xpub() {
-					Ok(xpub) => xpub,
-					Err(e) => {
-						log::error!("{}", e);
-						ui.invoke_show_error("Failed to get XPUB".into());
-						return;
-					}
-				};
+			// Set the XPUB data
+			ui.set_xpub_data(SharedString::from(xpub.clone()));
 
-				// Set the XPUB data
-				ui.set_xpub_data(SharedString::from(xpub.clone()));
+			// Set format-specific descriptions and details
+			ui.set_format_description(export_manager.get_format_description(&format));
+			ui.set_format_details(export_manager.get_format_details(&format));
 
-				// Set format-specific descriptions and details
-				ui.set_format_description(export_manager.get_format_description(&format));
-				ui.set_format_details(export_manager.get_format_details(&format));
-
-				// Generate JSON for QR code
-				let json_data = match export_manager.generate_qr_json(&format) {
-					Ok(json) => json,
-					Err(e) => {
-						log::error!("{}", e);
-						ui.invoke_show_error("Failed to generate QR code data".into());
-						return;
-					}
-				};
-
-				// Generate QR code from JSON
-				let qr_size = 250;
-				match export_manager.generate_qr_code(&json_data, qr_size) {
-					Ok(image) => ui.set_qr_code_image(image),
-					Err(e) => {
-						log::error!("{}", e);
-						ui.invoke_show_error("Failed to generate QR code".into());
-					}
+			// Generate JSON for QR code
+			let json_data = match export_manager.generate_qr_json(&format) {
+				Ok(json) => json,
+				Err(e) => {
+					log::error!("{}", e);
+					ui.invoke_show_error("Failed to generate QR code data".into());
+					return;
 				}
-			});
+			};
+
+			// Generate QR code from JSON
+			let qr_size = 250;
+			match export_manager.generate_qr_code(&json_data, qr_size) {
+				Ok(image) => ui.set_qr_code_image(image),
+				Err(e) => {
+					log::error!("{}", e);
+					ui.invoke_show_error("Failed to generate QR code".into());
+				}
+			}
+		});
 
 		// Handle QR code generation
 		let wallet_ref = Arc::clone(&self.wallet);
-		let ui_weak = self
-			.ui
-			.as_weak();
-		self.ui
-			.on_generate_qr_code(move |data| {
-				let ui = ui_weak.unwrap();
+		let ui_weak = ui.as_weak();
+		ui.on_generate_qr_code(move |data| {
+			let ui = ui_weak.unwrap();
 
-				// Create an export manager
-				let export_manager = ExportManager::new(Arc::clone(&wallet_ref));
+			// Create an export manager
+			let export_manager = ExportManager::new(Arc::clone(&wallet_ref));
 
-				// Generate QR code
-				let qr_size = 250;
-				match export_manager.generate_qr_code(&data, qr_size) {
-					Ok(image) => ui.set_qr_code_image(image),
-					Err(e) => {
-						log::error!("{}", e);
-						ui.invoke_show_error("Failed to generate QR code".into());
-					}
+			// Generate QR code
+			let qr_size = 250;
+			match export_manager.generate_qr_code(&data, qr_size) {
+				Ok(image) => ui.set_qr_code_image(image),
+				Err(e) => {
+					log::error!("{}", e);
+					ui.invoke_show_error("Failed to generate QR code".into());
 				}
-			});
+			}
+		});
 	}
 
 	/// Set up the confirmation dialog handler
-	fn setup_confirmation_handler(&self) {
-		let ui_weak = self
-			.ui
-			.as_weak();
-		self.ui
-			.on_confirm_clicked(move || {
-				log::debug!("Reset device confirmed");
-				let ui = ui_weak.unwrap();
+	fn setup_confirmation_handler(&self, ui: &SlintSettings) {
+		let ui_weak = ui.as_weak();
+		ui.on_confirm_clicked(move || {
+			log::debug!("Reset device confirmed");
+			let ui = ui_weak.unwrap();
 
-				// Reset the device
-				if let Err(e) = helpers::reset_device() {
-					log::error!("Failed to reset device: {}", e);
-					ui.invoke_show_error("Failed to reset device".into());
-				} else {
-					log::info!("Device reset successfully. Rebooting...");
-					// Restart the device
-					crate::reboot_device();
-				}
-			});
+			// Reset the device
+			if let Err(e) = helpers::reset_device() {
+				log::error!("Failed to reset device: {}", e);
+				ui.invoke_show_error("Failed to reset device".into());
+			} else {
+				log::info!("Device reset successfully. Rebooting...");
+				// Restart the device
+				crate::reboot_device();
+			}
+		});
 	}
 }

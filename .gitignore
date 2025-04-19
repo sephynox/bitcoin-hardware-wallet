@@ -3,3 +3,4 @@ CMakeFiles/
 .embuild/
 .vscode/
 /target/
+/build/

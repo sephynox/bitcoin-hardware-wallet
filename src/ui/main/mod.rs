@@ -2,6 +2,7 @@
 
 pub mod app;
 pub mod home;
+pub mod login;
 pub mod settings;
 
 // Re-export the main application window
