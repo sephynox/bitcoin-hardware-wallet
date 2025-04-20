@@ -34,7 +34,7 @@ MCU = "esp32s3"
 
 [profile.dev]
 panic = "unwind"
-opt-level = "s"
+opt-level = 1
 lto = true
 incremental = true
 
