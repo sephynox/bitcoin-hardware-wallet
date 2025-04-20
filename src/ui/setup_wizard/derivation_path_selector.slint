@@ -1,4 +1,5 @@
 import { EventType } from "common.slint";
+import { CustomButton } from "../components/button.slint";
 
 export component SlintDerivationPathSelector {
     // Whether setup is already complete, determines if Cancel button is shown
@@ -17,133 +18,94 @@ export component SlintDerivationPathSelector {
         width: 100%;
         height: 100%;
 
-        // Content area for selection buttons
-        VerticalLayout {
-            padding: 16px;
-            spacing: 0px;
-            y: 0;
+        // Title section
+        Rectangle {
+            height: 150px;
+            x: 16px;
+            y: 16px;
+            width: parent.width - 32px; // Accounting for padding
+
+            // Title
+            Text {
+                text: "Select Address Type";
+                color: white;
+                font-size: 24px;
+                font-weight: 700;
+                x: parent.width / 2 - self.width / 2;
+                y: 20px;
+            }
+
+            // Subtitle
+            Text {
+                text: "Choose the type of Bitcoin addresses you want to use.";
+                color: white;
+                font-size: 16px;
+                x: parent.width / 2 - self.width / 2;
+                y: 60px;
+            }
+        }
+
+        // Taproot Button Container
+        Rectangle {
             width: 100%;
-            height: parent.height - 80px; // Leave space for cancel button at bottom
+            height: 100px;
+            y: 200px; // Positioned at a specific y coordinate
 
-            // Title section
-            Rectangle {
-                height: 150px;
-
-                // Title
-                Text {
-                    text: "Select Address Type";
-                    color: white;
-                    font-size: 24px;
-                    font-weight: 700;
-                    x: parent.width / 2 - self.width / 2;
-                    y: 20px;
-                }
-
-                // Subtitle
-                Text {
-                    text: "Choose the type of Bitcoin addresses you want to use.";
-                    color: white;
-                    font-size: 16px;
-                    x: parent.width / 2 - self.width / 2;
-                    y: 60px;
-                }
-            }
-
-            // Spacer to push buttons down
-            Rectangle {
-                height: 50px;
-            }
-
-            // Taproot Button Container
             HorizontalLayout {
-                height: 100px;
                 padding: 10px;
                 alignment: center;
 
-                Rectangle {
-                    width: 400px;
-                    height: 80px;
-                    border-radius: 8px;
-                    background: #007bff;
-
-                    Text {
-                        text: "Taproot (Newest)";
-                        color: white;
-                        font-size: 16px;
-                        x: parent.width / 2 - self.width / 2;
-                        y: parent.height / 2 - self.height / 2;
-                    }
-
-                    TouchArea {
-                        clicked => {
-                            root.event-occurred(EventType.NextScreen, "Taproot");
-                        }
+                CustomButton {
+                    text: "Taproot (Newest)";
+                    button-color: #007bff;
+                    button-width: 400px;
+                    button-height: 80px;
+                    clicked => {
+                        root.event-occurred(EventType.NextScreen, "Taproot");
                     }
                 }
             }
+        }
 
-            // Spacer between buttons
-            Rectangle {
-                height: 20px;
-            }
+        // SegWit Button Container
+        Rectangle {
+            width: 100%;
+            height: 100px;
+            y: 320px; // Positioned below the Taproot button
 
-            // SegWit Button Container
             HorizontalLayout {
-                height: 100px;
                 padding: 10px;
                 alignment: center;
 
-                Rectangle {
-                    width: 400px;
-                    height: 80px;
-                    border-radius: 8px;
-                    background: #333333;
-
-                    Text {
-                        text: "SegWit (Recommended)";
-                        color: white;
-                        font-size: 16px;
-                        x: parent.width / 2 - self.width / 2;
-                        y: parent.height / 2 - self.height / 2;
-                    }
-
-                    TouchArea {
-                        clicked => {
-                            root.event-occurred(EventType.NextScreen, "SegWit");
-                        }
+                CustomButton {
+                    text: "SegWit (Recommended)";
+                    button-color: #333333;
+                    button-width: 400px;
+                    button-height: 80px;
+                    clicked => {
+                        root.event-occurred(EventType.NextScreen, "SegWit");
                     }
                 }
             }
+        }
 
-            // Spacer between buttons
-            Rectangle {
-                height: 20px;
-            }
+        // Legacy Button Container
+        Rectangle {
+            width: 100%;
+            height: 100px;
+            y: 440px; // Positioned below the SegWit button
 
-            // Legacy Button Container
             HorizontalLayout {
-                height: 100px;
                 padding: 10px;
                 alignment: center;
 
-                Rectangle {
-                    width: 400px;
-                    height: 80px;
-                    border-radius: 8px;
-                    background: #333333;
-
-                    Text {
-                        text: "Legacy (Older)";
-                        color: white;
-                        font-size: 16px;
-                        x: parent.width / 2 - self.width / 2;
-                        y: parent.height / 2 - self.height / 2;
-                    }
-
-                    TouchArea {
-                        clicked => {
-                            root.event-occurred(EventType.NextScreen, "Legacy");
-                        }
+                CustomButton {
+                    text: "Legacy (Older)";
+                    button-color: #333333;
+                    button-width: 400px;
+                    button-height: 80px;
+                    clicked => {
+                        root.event-occurred(EventType.NextScreen, "Legacy");
                     }
                 }
             }
@@ -153,22 +115,14 @@ export component SlintDerivationPathSelector {
         Rectangle {
             width: 120px;
             height: 50px;
-            background: #dd0000;
-            border-radius: 8px;
             x: parent.width / 2 - self.width / 2; // Center horizontally
             y: parent.height - self.height - 20px; // Position at bottom with 20px margin
 
-            Text {
+            CustomButton {
                 text: "Cancel";
-                color: white;
-                font-size: 16px;
-                horizontal-alignment: center;
-                vertical-alignment: center;
-                width: 100%;
-                height: 100%;
-            }
-
-            TouchArea {
+                button-color: #dd0000;
+                button-width: 120px;
+                button-height: 50px;
                 clicked => {
                     root.cancel-pressed();
                 }

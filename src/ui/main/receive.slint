@@ -1,0 +1,457 @@
+// Receive screen component for generating BIP21 QR codes
+import { Palette, Icons } from "../theme.slint";
+import { Button, LineEdit } from "std-widgets.slint";
+import { QRCode } from "../components/qr_code.slint";
+import { VirtualKeyboard } from "../components/keyboard.slint";
+
+// BIP21 QR code modal component
+component BIP21QRModal {
+    // Properties
+    in-out property <bool> is-visible: false;
+    in property <string> address: "";
+    in property <string> amount: "";
+    in property <string> label: "";
+    in property <string> message: "";
+    in property <image> qr-image;
+
+    // Callbacks
+    callback close-clicked();
+
+    // Layout
+    z: 100; // Ensure the modal is on top
+
+    // Full-screen overlay to dim the background
+    Rectangle {
+        width: 100%;
+        height: 100%;
+        visible: root.is-visible;
+        background: Palette.background;
+
+        // Prevent clicks from reaching the background
+        TouchArea { }
+
+        // Modal content
+        Rectangle {
+            width: 400px;
+            height: 500px;
+            x: (parent.width - self.width) / 2;
+            y: (parent.height - self.height) / 2;
+            background: Palette.background;
+            border-radius: 8px;
+            drop-shadow-offset-x: 0px;
+            drop-shadow-offset-y: 2px;
+            drop-shadow-blur: 10px;
+            drop-shadow-color: #00000040;
+
+            // Content layout
+            VerticalLayout {
+                padding: 20px;
+                spacing: 15px;
+
+                // Title
+                Text {
+                    text: "Bitcoin Payment";
+                    font-size: 20px;
+                    font-weight: 600;
+                    horizontal-alignment: center;
+                }
+
+                // QR code
+                Rectangle {
+                    height: 250px;
+
+                    QRCode {
+                        width: 220px;
+                        height: 220px;
+                        x: (parent.width - self.width) / 2;
+                        y: (parent.height - self.height) / 2;
+                        data: "bitcoin:" + root.address;
+                        qr-image: root.qr-image;
+                    }
+                }
+
+                // Payment details
+                Rectangle {
+                    VerticalLayout {
+                        spacing: 8px;
+
+                        // Address
+                        if (root.address != ""): VerticalLayout {
+                            spacing: 2px;
+
+                            Text {
+                                text: "Address:";
+                                font-weight: 600;
+                                font-size: 14px;
+                            }
+
+                            Text {
+                                text: root.address;
+                                font-size: 12px;
+                                wrap: word-wrap;
+                            }
+                        }
+
+                        // Amount (if provided)
+                        if (root.amount != ""): VerticalLayout {
+                            spacing: 2px;
+
+                            Text {
+                                text: "Amount:";
+                                font-weight: 600;
+                                font-size: 14px;
+                            }
+
+                            Text {
+                                text: root.amount + " BTC";
+                                font-size: 14px;
+                            }
+                        }
+
+                        // Label (if provided)
+                        if (root.label != ""): VerticalLayout {
+                            spacing: 2px;
+
+                            Text {
+                                text: "Label:";
+                                font-weight: 600;
+                                font-size: 14px;
+                            }
+
+                            Text {
+                                text: root.label;
+                                font-size: 14px;
+                                wrap: word-wrap;
+                            }
+                        }
+
+                        // Message (if provided)
+                        if (root.message != ""): VerticalLayout {
+                            spacing: 2px;
+
+                            Text {
+                                text: "Message:";
+                                font-weight: 600;
+                                font-size: 14px;
+                            }
+
+                            Text {
+                                text: root.message;
+                                font-size: 14px;
+                                wrap: word-wrap;
+                            }
+                        }
+                    }
+                }
+
+                // Close button
+                HorizontalLayout {
+                    alignment: center;
+                    Button {
+                        text: "OK";
+                        width: 120px;
+                        clicked => {
+                            root.close-clicked();
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+// Receive screen component
+export component SlintReceive {
+    // Properties
+    in-out property <bool> is-visible: false;
+    in-out property <string> address: "";
+    in-out property <string> amount: "";
+    in-out property <string> label: "";
+    in-out property <string> message: "";
+    in-out property <image> qr-image;
+    in-out property <bool> show-qr-modal: false;
+
+    // Active input tracking
+    in-out property <string> active-input: "none"; // "none", "amount", "label", "message"
+    in-out property <bool> keyboard-visible: false;
+
+    // Callbacks
+    callback back-clicked();
+    callback generate-qr-code();
+    callback backspace-pressed(string);
+
+    // Main container
+    Rectangle {
+        width: 480px;
+        height: 800px;
+
+        // Header with back button and centered title
+        header := Rectangle {
+            height: 50px;
+            width: 100%;
+            y: 0px;
+
+            // Back button (positioned at top left)
+            TouchArea {
+                x: 10px;
+                y: 5px;
+                width: 50px;
+                height: 50px;
+
+                Rectangle {
+                    width: 40px;
+                    height: 40px;
+                    border-radius: 20px;
+                    background: Palette.primary;
+
+                    // Back arrow icon
+                    Text {
+                        text: "←";
+                        font-size: 24px;
+                        color: Palette.text;
+                        horizontal-alignment: center;
+                        vertical-alignment: center;
+                    }
+                }
+
+                clicked => {
+                    root.back-clicked();
+                }
+            }
+
+            // Title (centered relative to screen width)
+            Text {
+                text: "Receive Bitcoin";
+                font-size: 20px;
+                font-weight: 600;
+                x: parent.width / 2 - self.width / 2; // Center horizontally
+                y: 15px; // Position at the top
+            }
+        }
+
+        // Main content
+        content := VerticalLayout {
+            y: header.height + 5px;
+            height: parent.height - header.height - 5px;
+            padding: 10px;
+            spacing: 10px;
+
+            // Form fields
+            VerticalLayout {
+                spacing: 15px;
+
+                // Address field (read-only)
+                VerticalLayout {
+                    spacing: 5px;
+
+                    Text {
+                        text: "Bitcoin Address";
+                        font-weight: 500;
+                    }
+
+                    Rectangle {
+                        height: 60px;
+                        border-radius: 4px;
+                        border-width: 1px;
+                        border-color: Palette.secondary;
+                        background: Palette.input-background;
+
+                        HorizontalLayout {
+                            padding-left: 10px;
+                            padding-right: 10px;
+
+                            Text {
+                                text: root.address;
+                                vertical-alignment: center;
+                                color: Palette.text-secondary;
+                                overflow: elide;
+                            }
+                        }
+                    }
+                }
+
+                // Amount field
+                VerticalLayout {
+                    spacing: 5px;
+
+                    Text {
+                        text: "Amount (BTC)";
+                        font-weight: 500;
+                    }
+
+                    // Custom input field
+                    Rectangle {
+                        height: 60px;
+                        border-radius: 4px;
+                        border-width: 1px;
+                        border-color: root.active-input == "amount" ? Palette.primary : Palette.secondary;
+                        background: Palette.input-background;
+
+                        HorizontalLayout {
+                            padding-left: 10px;
+                            padding-right: 10px;
+
+                            Text {
+                                text: root.amount != "" ? root.amount : "Optional";
+                                color: root.amount != "" ? Palette.text : Palette.text-secondary;
+                                vertical-alignment: center;
+                            }
+                        }
+
+                        // Touch area to activate this input
+                        TouchArea {
+                            clicked => {
+                                root.active-input = "amount";
+                                root.keyboard-visible = true;
+                            }
+                        }
+                    }
+                }
+
+                // Label field
+                VerticalLayout {
+                    spacing: 5px;
+
+                    Text {
+                        text: "Label";
+                        font-weight: 500;
+                    }
+
+                    // Custom input field
+                    Rectangle {
+                        height: 60px;
+                        border-radius: 4px;
+                        border-width: 1px;
+                        border-color: root.active-input == "label" ? Palette.primary : Palette.secondary;
+                        background: Palette.input-background;
+
+                        HorizontalLayout {
+                            padding-left: 10px;
+                            padding-right: 10px;
+
+                            Text {
+                                text: root.label != "" ? root.label : "Optional";
+                                color: root.label != "" ? Palette.text : Palette.text-secondary;
+                                vertical-alignment: center;
+                            }
+                        }
+
+                        // Touch area to activate this input
+                        TouchArea {
+                            clicked => {
+                                root.active-input = "label";
+                                root.keyboard-visible = true;
+                            }
+                        }
+                    }
+                }
+
+                // Message field
+                VerticalLayout {
+                    spacing: 5px;
+
+                    Text {
+                        text: "Message";
+                        font-weight: 500;
+                    }
+
+                    // Custom input field
+                    Rectangle {
+                        height: 60px;
+                        border-radius: 4px;
+                        border-width: 1px;
+                        border-color: root.active-input == "message" ? Palette.primary : Palette.secondary;
+                        background: Palette.input-background;
+
+                        HorizontalLayout {
+                            padding-left: 10px;
+                            padding-right: 10px;
+
+                            Text {
+                                text: root.message != "" ? root.message : "Optional";
+                                color: root.message != "" ? Palette.text : Palette.text-secondary;
+                                vertical-alignment: center;
+                            }
+                        }
+
+                        // Touch area to activate this input
+                        TouchArea {
+                            clicked => {
+                                root.active-input = "message";
+                                root.keyboard-visible = true;
+                            }
+                        }
+                    }
+                }
+
+                // Generate button
+                Button {
+                    text: "Generate QR Code";
+                    primary: true;
+                    width: 100%;
+                    height: 70px;
+                    clicked => {
+                        root.keyboard-visible = false;
+                        root.active-input = "none";
+                        root.generate-qr-code();
+                    }
+                }
+            }
+        }
+
+        // Virtual keyboard positioned at the bottom
+        keyboard := Rectangle {
+            width: 100%;
+            height: 240px;
+            x: 0px;
+            y: parent.height - self.height;
+            visible: root.keyboard-visible;
+            z: 10; // Ensure it's above other content
+
+            VirtualKeyboard {
+                x: 0px;
+                y: 0px;
+                width: 100%;
+                height: 100%;
+                is-visible: root.keyboard-visible;
+
+                text-entered(txt) => {
+                    if (root.active-input == "amount") {
+                        root.amount += txt;
+                    } else if (root.active-input == "label") {
+                        root.label += txt;
+                    } else if (root.active-input == "message") {
+                        root.message += txt;
+                    }
+                }
+
+                backspace-pressed => {
+                    // Call the Rust-side handler with the active input field name
+                    if (root.active-input != "none") {
+                        // This will be handled in Rust
+                        root.backspace-pressed(root.active-input);
+                    }
+                }
+
+                keyboard-closed => {
+                    // Update the parent's keyboard-visible property
+                    root.keyboard-visible = false;
+                }
+            }
+        }
+
+        // QR code modal
+        BIP21QRModal {
+            is-visible: root.show-qr-modal;
+            address: root.address;
+            amount: root.amount;
+            label: root.label;
+            message: root.message;
+            qr-image: root.qr-image;
+
+            close-clicked => {
+                root.show-qr-modal = false;
+            }
+        }
+    }
+}

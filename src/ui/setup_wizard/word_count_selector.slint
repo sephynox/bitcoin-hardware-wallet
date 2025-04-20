@@ -1,4 +1,5 @@
 import { EventType } from "common.slint";
+import { CustomButton } from "../components/button.slint";
 
 export component SlintWordCountSelector {
     // Whether setup is already complete, determines if Cancel button is shown
@@ -10,13 +11,16 @@ export component SlintWordCountSelector {
     width: 480px;
     height: 800px;
 
-    VerticalLayout {
-        padding: 16px;
-        spacing: 0px;
+    Rectangle {
+        width: 100%;
+        height: 100%;
 
         // Title section
         Rectangle {
             height: 150px;
+            x: 16px;
+            y: 16px;
+            width: parent.width - 32px; // Accounting for padding
 
             // Title
             Text {
@@ -38,104 +42,71 @@ export component SlintWordCountSelector {
             }
         }
 
-            // Spacer to push buttons down
-        Rectangle {
-            height: 100px;
-        }
-
         // 24-Words Button Container
-        HorizontalLayout {
+        Rectangle {
+            width: 100%;
             height: 100px;
-            padding: 10px;
-            alignment: center; // Center horizontally
+            y: 250px; // Positioned at a specific y coordinate
 
-            Rectangle {
-                width: 400px; // Fixed width
-                height: 80px;
-                border-radius: 8px;
-                background: #007bff;
+            HorizontalLayout {
+                padding: 10px;
+                alignment: center; // Center horizontally
 
-                Text {
+                CustomButton {
                     text: "24 Words";
-                    color: white;
-                    font-size: 16px;
-                    x: parent.width / 2 - self.width / 2;
-                    y: parent.height / 2 - self.height / 2;
-                }
-
-                TouchArea {
+                    button-color: #007bff;
+                    button-width: 400px;
+                    button-height: 80px;
                     clicked => {
                         root.event-occurred(EventType.WordCountSelected, "24");
-                            // Event is handled by the parent component
-                        }
+                        // Event is handled by the parent component
+                    }
                 }
             }
-        }
-
-        // Spacer between buttons
-        Rectangle {
-            height: 20px;
         }
 
         // 12-Words Button Container
-        HorizontalLayout {
+        Rectangle {
+            width: 100%;
             height: 100px;
-            padding: 10px;
-            alignment: center; // Center horizontally
+            y: 370px; // Positioned below the 24-word button
 
-                Rectangle {
-                width: 400px; // Fixed width
-                    height: 80px;
-                border-radius: 8px;
-                background: #333333;
+            HorizontalLayout {
+                padding: 10px;
+                alignment: center; // Center horizontally
 
-                Text {
+                CustomButton {
                     text: "12 Words";
-                    color: white;
-                    font-size: 16px;
-                    x: parent.width / 2 - self.width / 2;
-                    y: parent.height / 2 - self.height / 2;
-                }
-
-                TouchArea {
+                    button-color: #333333;
+                    button-width: 400px;
+                    button-height: 80px;
                     clicked => {
                         root.event-occurred(EventType.WordCountSelected, "12");
-                            // Event is handled by the parent component
-                        }
+                        // Event is handled by the parent component
+                    }
                 }
             }
         }
 
-        // Spacer before cancel button
-        Rectangle {
-            height: 40px;
-        }
-
-            // Cancel Button Container (only shown if setup is complete)
-        if root.setup-complete: HorizontalLayout {
+        // Cancel Button Container (only shown if setup is complete)
+        if root.setup-complete: Rectangle {
+            width: 100%;
             height: 100px;
-            padding: 10px;
-            alignment: center; // Center horizontally
+            y: parent.height - self.height - 20px; // 20px from the bottom
 
-            Rectangle {
-                width: 300px; // Fixed width
-                height: 80px;
-                border-radius: 8px;
-                background: #dc3545;
+            HorizontalLayout {
+                padding: 10px;
+                alignment: center; // Center horizontally
 
-                Text {
+                CustomButton {
                     text: "Cancel";
-                    color: white;
-                    font-size: 16px;
-                    x: parent.width / 2 - self.width / 2;
-                    y: parent.height / 2 - self.height / 2;
-                }
-
-                TouchArea {
+                    button-color: #dc3545;
+                    button-width: 300px;
+                    button-height: 80px;
                     clicked => {
                         root.event-occurred(EventType.Cancelled, "");
-                            // Event is handled by the parent component
-                        }
+                        // Event is handled by the parent component
+                    }
                 }
             }
         }

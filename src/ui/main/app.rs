@@ -5,6 +5,7 @@ use slint::ComponentHandle;
 
 use crate::ui::main::home::HomeManager;
 use crate::ui::main::login::LoginManager;
+use crate::ui::main::receive::ReceiveManager;
 use crate::ui::main::settings::SettingsManager;
 use crate::ui::{AppState, SlintMainApp};
 use crate::WALLET;
@@ -16,6 +17,7 @@ pub struct MainAppWindow {
 	home_manager: Arc<HomeManager>,
 	login_manager: Arc<LoginManager>,
 	settings_manager: SettingsManager,
+	receive_manager: Arc<ReceiveManager>,
 }
 
 impl MainAppWindow {
@@ -27,9 +29,10 @@ impl MainAppWindow {
 		// Create managers
 		let login_manager = Arc::new(LoginManager::new(wallet.clone()));
 		let home_manager = Arc::new(HomeManager::new(wallet.clone()));
+		let receive_manager = Arc::new(ReceiveManager::new(wallet.clone()));
 		let settings_manager = SettingsManager::new(wallet);
 
-		Ok(Self { ui, home_manager, login_manager, settings_manager })
+		Ok(Self { ui, home_manager, login_manager, settings_manager, receive_manager })
 	}
 
 	/// Initialize the window and set up event handlers
@@ -72,20 +75,14 @@ impl MainAppWindow {
 				// TODO: Implement send screen
 			});
 
-		let ui_weak = self
-			.ui
-			.as_weak();
-		self.ui
-			.on_receive_clicked(move || {
-				log::debug!("Receive button clicked");
-				let _ui = ui_weak.unwrap();
-				// TODO: Implement receive screen
-			});
+		// Note: Receive button handler is set up in the receive_manager
 
 		// Set up all screen handlers
 		self.home_manager
 			.setup(&self.ui);
 		self.settings_manager
+			.setup(&self.ui);
+		self.receive_manager
 			.setup(&self.ui);
 
 		// Check wallet existence and set appropriate state

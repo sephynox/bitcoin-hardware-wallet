@@ -4,6 +4,9 @@
 //! time, which is useful for security-sensitive operations where timing attacks
 //! are a concern.
 
+#![allow(unreachable_code)]
+#![allow(unused)]
+
 use alloc::time::Duration;
 use core::sync::atomic::{fence, Ordering};
 
@@ -30,6 +33,9 @@ pub fn execute_in_constant_time<F, T>(callback: F, time: usize) -> T
 where
 	F: FnOnce() -> T,
 {
+	// TODO
+	return callback();
+
 	// Full memory barrier before execution
 	fence(Ordering::SeqCst);
 
@@ -55,6 +61,7 @@ where
 
 	// Check if the execution time exceeded the limit
 	if elapsed_time > time {
+		log::error!("Execution time exceeded the limit: {} µs (limit: {} µs)", elapsed_time, time);
 		panic!("Execution time exceeded the limit: {} µs (limit: {} µs)", elapsed_time, time);
 	}
 

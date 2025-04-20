@@ -1,6 +1,7 @@
 // Main application orchestrator
 import { SlintPinLogin } from "login.slint";
 import { SlintHome } from "home.slint";
+import { SlintReceive } from "receive.slint";
 import { PopupDialog } from "../components/popup_dialog.slint";
 import { SlintLoadingScreen } from "../components/loading_screen.slint";
 import { SlintSettings } from "settings/mod.slint";
@@ -12,6 +13,7 @@ export enum AppState {
     PinLogin,
     Home,
     Settings,
+    Receive,
     SetupWizard
 }
 
@@ -25,13 +27,22 @@ export component SlintMainApp inherits Window {
     in-out property <string> bitcoin-address: "";
     in-out property <int> bitcoin-address-chars: 0;
     in-out property <image> qr-code-address;
-    in-out property <image> qr-code-export;
     in-out property <bool> is-loading: false;
+
+    // Receive screen properties
+    in-out property <string> receive-amount: "";
+    in-out property <string> receive-label: "";
+    in-out property <string> receive-message: "";
+    in-out property <image> receive-qr-code;
+    in-out property <bool> show-receive-qr-modal: false;
+    in-out property <string> active-input: "none"; // "none", "amount", "label", "message"
+    in-out property <bool> keyboard-visible: false;
 
     // Settings properties
     in property <[Section]> device-info-sections: [];
     in-out property <string> selected-export-format: "Standard";
     in-out property <string> xpub-data: "";
+    in-out property <image> qr-code-export;
     in-out property <string> format-description: "";
     in-out property <string> format-details: "";
 
@@ -44,6 +55,7 @@ export component SlintMainApp inherits Window {
     callback send-clicked();
     callback receive-clicked();
     callback next-receive-address();
+    callback backspace-pressed(string);
 
     // Settings callbacks
     callback device-info-clicked();
@@ -52,6 +64,10 @@ export component SlintMainApp inherits Window {
     callback export-format-selected(string);
     callback confirm-clicked();
     callback cancel-clicked();
+
+    // Receive screen callbacks
+    callback receive-back-clicked();
+    callback generate-bip21-qr-code(string, string, string, string);
 
     // Public functions
     public function show-error(message: string) {
@@ -107,16 +123,25 @@ export component SlintMainApp inherits Window {
             pin-login-container.visible: true;
             main-container.visible: false;
             settings-container.visible: false;
+            receive-container.visible: false;
         }
         main when current-state == AppState.Home: {
             pin-login-container.visible: false;
             main-container.visible: true;
             settings-container.visible: false;
+            receive-container.visible: false;
         }
         settings when current-state == AppState.Settings: {
             pin-login-container.visible: false;
             main-container.visible: false;
             settings-container.visible: true;
+            receive-container.visible: false;
+        }
+        receive when current-state == AppState.Receive: {
+            pin-login-container.visible: false;
+            main-container.visible: false;
+            settings-container.visible: false;
+            receive-container.visible: true;
         }
     ]
 
@@ -214,6 +239,39 @@ export component SlintMainApp inherits Window {
         screen-width: parent.width;
         screen-height: parent.height;
         is-visible: false;
+    }
+
+    // Receive screen container
+    receive-container := Rectangle {
+        visible: false;
+        width: parent.width;
+        height: parent.height;
+
+        receive-screen := SlintReceive {
+            is-visible: true;
+            address: root.bitcoin-address;
+            amount: root.receive-amount;
+            label: root.receive-label;
+            message: root.receive-message;
+            qr-image: root.receive-qr-code;
+            show-qr-modal: root.show-receive-qr-modal;
+            active-input <=> root.active-input;
+            keyboard-visible <=> root.keyboard-visible;
+
+            back-clicked => {
+                // Forward back button click to parent
+                root.receive-back-clicked();
+            }
+
+            generate-qr-code => {
+                // Generate BIP21 QR code
+                root.generate-bip21-qr-code(root.bitcoin-address, root.receive-amount, root.receive-label, root.receive-message);
+            }
+
+            backspace-pressed(field) => {
+                root.backspace-pressed(field);
+            }
+        }
     }
 
     // Error dialog for showing error messages
