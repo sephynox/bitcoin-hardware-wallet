@@ -63,7 +63,7 @@ impl HomeManager {
 
 			// Update the UI
 			ui.set_bitcoin_address(SharedString::from(address));
-			ui.set_qr_code_image(image);
+			ui.set_qr_code_address(image);
 		});
 	}
 

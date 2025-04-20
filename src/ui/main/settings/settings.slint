@@ -33,7 +33,7 @@ export component SlintSettings inherits Window {
     in property <[Section]> device-info-sections: [];
     in-out property <string> selected-export-format: "Standard";
     in-out property <string> xpub-data: "";
-    in-out property <image> qr-code-image;
+    in-out property <image> qr-code-export;
     in-out property <string> format-description: "";
     in-out property <string> format-details: "";
 
@@ -161,7 +161,7 @@ export component SlintSettings inherits Window {
                 height: 100%;
                 selected-format: root.selected-export-format;
                 xpub-data: root.xpub-data;
-                qr-code-image: root.qr-code-image;
+                qr-code-export: root.qr-code-export;
                 format-description: root.format-description;
                 format-details: root.format-details;
 

@@ -4,12 +4,14 @@ import { SlintHome } from "home.slint";
 import { PopupDialog } from "../components/popup_dialog.slint";
 import { SlintLoadingScreen } from "../components/loading_screen.slint";
 import { SlintSettings } from "settings/mod.slint";
+import { Section } from "settings/device.slint";
 import { Palette, Icons } from "../theme.slint";
 
 // Application states
 export enum AppState {
     PinLogin,
     Home,
+    Settings,
     SetupWizard
 }
 
@@ -19,21 +21,37 @@ export component SlintMainApp inherits Window {
     default-font-family: Palette.default-font-family;
 
     // Properties
-
     in-out property <AppState> current-state: AppState.PinLogin;
     in-out property <string> bitcoin-address: "";
     in-out property <int> bitcoin-address-chars: 0;
-    in-out property <image> qr-code-image;
+    in-out property <image> qr-code-address;
+    in-out property <image> qr-code-export;
     in-out property <bool> is-loading: false;
+
+    // Settings properties
+    in property <[Section]> device-info-sections: [];
+    in-out property <string> selected-export-format: "Standard";
+    in-out property <string> xpub-data: "";
+    in-out property <string> format-description: "";
+    in-out property <string> format-details: "";
 
     // Callbacks
     callback init-homescreen(bool);
     callback pin-entered(string);
     callback generate-qr-code(string);
     callback settings-clicked();
+    callback settings-back-clicked();
     callback send-clicked();
     callback receive-clicked();
     callback next-receive-address();
+
+    // Settings callbacks
+    callback device-info-clicked();
+    callback export-xpub-clicked();
+    callback reset-device-clicked();
+    callback export-format-selected(string);
+    callback confirm-clicked();
+    callback cancel-clicked();
 
     // Public functions
     public function show-error(message: string) {
@@ -66,16 +84,39 @@ export component SlintMainApp inherits Window {
     public function refresh_homescreen(new_address: bool) {
         root.init-homescreen(new_address);
     }
-    
+
+    public function show-confirmation(title: string, message: string, cancel-text: string, confirm-text: string, cancel-danger: bool, confirm-danger: bool) {
+        // Show confirmation in popup dialog
+        error-dialog.title = title;
+        error-dialog.message = message;
+        error-dialog.is-error = false;
+        error-dialog.show-second-button = true;
+        error-dialog.primary-button-text = confirm-text;
+        error-dialog.secondary-button-text = cancel-text;
+        error-dialog.primary-button-color = confirm-danger ? #dd0000 : #007bff;
+        error-dialog.secondary-button-color = cancel-danger ? #dd0000 : #444444;
+        error-dialog.is-visible = true;
+    }
+
+    // Instead of exposing the settings screen directly, we'll wire up the necessary
+    // handlers in app.rs by using the callbacks
+
     // State management
     states [
         pin-login when current-state == AppState.PinLogin: {
             pin-login-container.visible: true;
             main-container.visible: false;
+            settings-container.visible: false;
         }
         main when current-state == AppState.Home: {
             pin-login-container.visible: false;
             main-container.visible: true;
+            settings-container.visible: false;
+        }
+        settings when current-state == AppState.Settings: {
+            pin-login-container.visible: false;
+            main-container.visible: false;
+            settings-container.visible: true;
         }
     ]
 
@@ -104,7 +145,7 @@ export component SlintMainApp inherits Window {
         main-screen := SlintHome {
             bitcoin-address: root.bitcoin-address;
             bitcoin-address-chars: root.bitcoin-address-chars;
-            qr-code-image: root.qr-code-image;
+            qr-code-address: root.qr-code-address;
 
             generate-qr-code(address) => {
                 // Forward the event to generate QR code
@@ -122,6 +163,49 @@ export component SlintMainApp inherits Window {
             next-receive-address() => {
                 root.next-receive-address();
             }
+        }
+    }
+
+    // Settings screen container
+    settings-container := Rectangle {
+        visible: false;
+        width: parent.width;
+        height: parent.height;
+
+        settings-screen := SlintSettings {
+            back-clicked => {
+                // Forward back button click to parent
+                root.settings-back-clicked();
+            }
+            device-info-clicked => {
+                root.device-info-clicked();
+            }
+            export-xpub-clicked => {
+                root.export-xpub-clicked();
+            }
+            reset-device-clicked => {
+                root.reset-device-clicked();
+            }
+            export-format-selected(format) => {
+                root.export-format-selected(format);
+            }
+            generate-qr-code(data) => {
+                root.generate-qr-code(data);
+            }
+            confirm-clicked => {
+                root.confirm-clicked();
+            }
+            cancel-clicked => {
+                root.cancel-clicked();
+            }
+
+            // Bind properties
+            device-info-sections: root.device-info-sections;
+            selected-export-format: root.selected-export-format;
+            xpub-data: root.xpub-data;
+            qr-code-export: root.qr-code-export;
+            format-description: root.format-description;
+            format-details: root.format-details;
         }
     }
 

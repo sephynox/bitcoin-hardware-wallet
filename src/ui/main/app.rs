@@ -6,15 +6,16 @@ use slint::ComponentHandle;
 use crate::ui::main::home::HomeManager;
 use crate::ui::main::login::LoginManager;
 use crate::ui::main::settings::SettingsManager;
-use crate::ui::{AppState, SlintMainApp, SlintSettings};
+use crate::ui::{AppState, SlintMainApp};
 use crate::WALLET;
 
 /// Main application window manager
 pub struct MainAppWindow {
 	/// Non-thread-safe reference to the UI
 	ui: Rc<SlintMainApp>,
-	home_manager: HomeManager,
-	pin_manager: LoginManager,
+	home_manager: Arc<HomeManager>,
+	login_manager: Arc<LoginManager>,
+	settings_manager: SettingsManager,
 }
 
 impl MainAppWindow {
@@ -22,41 +23,41 @@ impl MainAppWindow {
 	pub fn new() -> Result<Self, slint::PlatformError> {
 		let ui = Rc::new(SlintMainApp::new().unwrap());
 		let wallet = Arc::clone(&WALLET);
-		let home_manager = HomeManager::new(wallet.clone());
-		let pin_manager = LoginManager::new(wallet);
 
-		Ok(Self { ui, home_manager, pin_manager })
+		// Create managers
+		let login_manager = Arc::new(LoginManager::new(wallet.clone()));
+		let home_manager = Arc::new(HomeManager::new(wallet.clone()));
+		let settings_manager = SettingsManager::new(wallet);
+
+		Ok(Self { ui, home_manager, login_manager, settings_manager })
 	}
 
 	/// Initialize the window and set up event handlers
-	pub fn init(&self) {
+	pub fn init(&mut self) {
 		// Set up PIN verification handler
-		self.pin_manager
+		self.login_manager
 			.setup_pin_handler(&self.ui);
 
-		// Set up main screen button handlers
-		let wallet_ref = Arc::clone(&WALLET);
+		// Set up settings button handler
+		let ui_weak = self
+			.ui
+			.as_weak();
+
+		// Set up settings navigation - entering settings screen
+		self.ui
+			.on_settings_clicked(move || {
+				// Switch to settings state
+				let ui = ui_weak.unwrap();
+				ui.set_current_state(AppState::Settings);
+			});
+
+		// Set up settings navigation - returning from settings screen
 		let ui_weak = self
 			.ui
 			.as_weak();
 		self.ui
-			.on_settings_clicked(move || {
-				// Initialize settings manager
-				let wallet_ref = Arc::clone(&wallet_ref);
-				let settings_manager = SettingsManager::new(wallet_ref);
-
-				// Create UI component
-				let settings_ui = SlintSettings::new().unwrap();
-
-				// Initialize settings screen handlers
-				settings_manager.setup(&settings_ui);
-
-				// Switch to settings app
-				if let Err(e) = settings_manager.run(&settings_ui) {
-					log::error!("Error running settings app: {}", e);
-				}
-
-				// Explicitly set the state back to Home after settings app is closed
+			.on_settings_back_clicked(move || {
+				// Switch back to home state
 				let ui = ui_weak.unwrap();
 				ui.set_current_state(AppState::Home);
 			});
@@ -81,12 +82,14 @@ impl MainAppWindow {
 				// TODO: Implement receive screen
 			});
 
-		// Set up home screen handlers
+		// Set up all screen handlers
 		self.home_manager
+			.setup(&self.ui);
+		self.settings_manager
 			.setup(&self.ui);
 
 		// Check wallet existence and set appropriate state
-		self.pin_manager
+		self.login_manager
 			.check_wallet_existence(&self.ui);
 		self.home_manager
 			.init_home_screen(&self.ui);

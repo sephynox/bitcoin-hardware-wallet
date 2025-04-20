@@ -319,7 +319,7 @@ pub extern "C" fn system_loop() -> i32 {
 					log::info!("Setup is complete, running main app UI");
 
 					match MainAppWindow::new() {
-						Ok(app) => {
+						Ok(mut app) => {
 							// Initialize the app
 							app.init();
 

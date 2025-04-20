@@ -8,7 +8,7 @@ export component ExportXpubScreen {
     // Properties
     in-out property <string> selected-format: "Standard";
     in-out property <string> xpub-data: "";
-    in-out property <image> qr-code-image;
+    in-out property <image> qr-code-export;
     in-out property <string> format-description: "";
     in-out property <string> format-details: "";
 
@@ -87,11 +87,11 @@ export component ExportXpubScreen {
                     size: qr-size;
                     
                     // Center the QR code horizontally and vertically
-                    x: (parent.width - qr-size) / 2;
+                    x: ((parent.width - qr-size) / 2) + 10px;
                     y: (parent.height - qr-size) / 2;
                     
                     data: root.xpub-data;
-                    qr-image: root.qr-code-image;
+                    qr-image: root.qr-code-export;
                     
                     qr-code-generated(data) => {
                         root.generate-qr-code(data);

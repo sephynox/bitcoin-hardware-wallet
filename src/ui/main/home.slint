@@ -96,12 +96,15 @@ component HomeButton {
 }
 
 // Main home component
-export component SlintHome inherits Rectangle {
+export component SlintHome inherits Window {
+    // Set the default font family
+    default-font-family: Palette.default-font-family;
+    
     // Properties
     in property <bool> is-logged-in: false;
     in-out property <string> bitcoin-address: "";
     in-out property <int> bitcoin-address-chars: 0;
-    in-out property <image> qr-code-image;
+    in-out property <image> qr-code-address;
     in-out property <bool> flashlight-on: false;
 
     // Callbacks
@@ -185,7 +188,7 @@ export component SlintHome inherits Rectangle {
                             background-color: transparent;
                             foreground-color: Palette.text;
                             size: qr-size;
-                            qr-image: root.qr-code-image;
+                            qr-image: root.qr-code-address;
                             qr-code-generated(data) => {
                                 root.generate-qr-code(data);
                             }

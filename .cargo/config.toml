@@ -30,7 +30,6 @@ build-std = ["core", "alloc", "std", "panic_abort"]
 
 [env]
 MCU = "esp32s3"
-ESP_IDF_VERSION = "v5.4.1"
 
 [profile.dev]
 codegen-units = 1
