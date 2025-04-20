@@ -31,6 +31,10 @@ build:
 # Clean build artifacts
 clean:
 	cargo clean
+	rm -rf .pio/build/
+	rm -rf .embuild/
+	rm -rf target/
+	rm -rf build/
 
 # Lint code
 lint:

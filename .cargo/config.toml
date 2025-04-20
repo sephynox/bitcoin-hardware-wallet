@@ -1,4 +1,5 @@
 [build]
+rustflags = ["-Z", "threads=8"]
 target = "xtensa-esp32s3-espidf"
 
 [target.xtensa-esp32s3-espidf]
@@ -32,18 +33,18 @@ build-std = ["core", "alloc", "std", "panic_abort"]
 MCU = "esp32s3"
 
 [profile.dev]
-codegen-units = 1
-debug = 2
-debug-assertions = true
-incremental = false
-opt-level = 's'
-overflow-checks = true
+panic = "unwind"
+opt-level = "s"
+lto = true
+incremental = true
 
 [profile.release]
+panic = "unwind"
 codegen-units = 1
-debug = 2
+debug = 0
 debug-assertions = false
 incremental = false
-lto = 'fat'
-opt-level = 's'
+lto = true
+opt-level = 3
 overflow-checks = false
+strip = true

@@ -9,24 +9,6 @@ path = "src/lib.rs"
 name = "bitcoin_hardware_wallet"
 crate-type = ["staticlib"]
 
-[profile.dev]
-# Use panic_abort to match .cargo/config.toml
-panic = "unwind"
-opt-level = "s"
-lto = true
-incremental = true
-
-[profile.release]
-# Use the standard library's panic handler
-panic = "unwind"
-opt-level = "s"
-lto = true
-codegen-units = 1
-strip = true
-
-[profile.test]
-opt-level = "z"
-
 [features]
 std = [
     "hex/std",
@@ -41,7 +23,6 @@ std = [
     "snafu/std",
     "zeroize/std",
     "rand_chacha/std",
-    "regex/std",
     "serde/std",
     "serde_json/std",
 ]
@@ -114,10 +95,6 @@ features = ["derive"]
 [dependencies.secrecy]
 version = "0.10.3"
 features = ["serde"]
-
-[dependencies.regex]
-version = "1.11.1"
-default-features = false
 
 [dependencies.slint]
 version = "1.10.0"

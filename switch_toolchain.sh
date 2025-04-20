@@ -6,6 +6,6 @@ if [ "$1" == "esp32" ]; then
     echo "Now using ESP toolchain for Xtensa architecture"
 else
     echo "Switching to standard toolchain"
-    rustup default nightly-2023-08-08
+    rustup default stable
     echo "Now using standard nightly toolchain"
 fi
