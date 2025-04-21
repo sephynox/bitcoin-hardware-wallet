@@ -3,6 +3,7 @@ import { Palette, Icons } from "../theme.slint";
 import { Button, LineEdit } from "std-widgets.slint";
 import { QRCode } from "../components/qr_code.slint";
 import { VirtualKeyboard } from "../components/keyboard.slint";
+import { VirtualNumberpad } from "../components/numberpad.slint";
 
 // BIP21 QR code modal component
 component BIP21QRModal {
@@ -18,7 +19,7 @@ component BIP21QRModal {
     callback close-clicked();
 
     // Layout
-    z: 1000; // Ensure the modal is on top of everything
+    z: 100; // Ensure the modal is on top of everything
 
     // Full-screen overlay with dimmed background
     Rectangle {
@@ -250,26 +251,32 @@ export component SlintReceive inherits Window {
     // Active input tracking
     in-out property <string> active-input: "none"; // "none", "amount", "label", "message"
     in-out property <bool> keyboard-visible: false;
+    in-out property <bool> numberpad-visible: false;
 
     // Callbacks
     callback back-clicked();
     callback generate-qr-code();
     callback backspace-pressed(string);
     callback generate-new-address();
-    
+    callback show-error(string);
+
+    // Callback to validate and update the amount
+    callback validate-and-update-amount(string, string);
+
     // Function to reset the component state when becoming visible
     public function reset-component-state() {
         // Generate a new address if we've shown the QR code
         if (root.show-qr-modal) {
             root.generate-new-address();
         }
-        
+
         root.show-qr-modal = false;
         root.amount = "";
         root.label = "";
         root.message = "";
         root.active-input = "none";
         root.keyboard-visible = false;
+        root.numberpad-visible = false;
     }
 
     width: Palette.screen-width;
@@ -329,7 +336,7 @@ export component SlintReceive inherits Window {
     // Main content
     content := Rectangle {
         y: header.height;
-        height: parent.height - header.height - (root.keyboard-visible ? keyboard.height : 0);
+        height: parent.height - header.height - (root.keyboard-visible ? keyboard.height : (root.numberpad-visible ? numberpad.height : 0px));
 
         // Content area with adaptive spacing
         VerticalLayout {
@@ -337,7 +344,7 @@ export component SlintReceive inherits Window {
             padding-right: 16px;
             padding-top: 8px;
             padding-bottom: 16px;
-            spacing: root.keyboard-visible ? 12px : 20px;
+            spacing: 12px;
 
             // Address card
             Rectangle {
@@ -350,7 +357,7 @@ export component SlintReceive inherits Window {
                 vertical-stretch: 0;
 
                 VerticalLayout {
-                    padding: root.keyboard-visible ? 12px : 16px;
+                    padding: 12px;
                     spacing: 12px;
 
                     // Address section title
@@ -393,8 +400,8 @@ export component SlintReceive inherits Window {
                 vertical-stretch: 0;
 
                 VerticalLayout {
-                    padding: root.keyboard-visible ? 12px : 20px;
-                    spacing: root.keyboard-visible ? 12px : 16px;
+                    padding: 12px;
+                    spacing: 12px;
 
                     // Payment details section title
                     Text {
@@ -416,7 +423,8 @@ export component SlintReceive inherits Window {
 
                             clicked => {
                                 root.active-input = "amount";
-                                root.keyboard-visible = true;
+                                root.numberpad-visible = true;
+                                root.keyboard-visible = false;
                             }
                         }
 
@@ -430,6 +438,7 @@ export component SlintReceive inherits Window {
                             clicked => {
                                 root.active-input = "label";
                                 root.keyboard-visible = true;
+                                root.numberpad-visible = false;
                             }
                         }
 
@@ -443,6 +452,7 @@ export component SlintReceive inherits Window {
                             clicked => {
                                 root.active-input = "message";
                                 root.keyboard-visible = true;
+                                root.numberpad-visible = false;
                             }
                         }
                     }
@@ -456,10 +466,11 @@ export component SlintReceive inherits Window {
                 height: 50px;
 
                 clicked => {
-                    // Clear any keyboard state
+                    // Clear any keyboard/numberpad state
                     root.keyboard-visible = false;
+                    root.numberpad-visible = false;
                     root.active-input = "none";
-                    
+
                     // Call to generate QR code
                     root.generate-qr-code();
 
@@ -494,18 +505,23 @@ export component SlintReceive inherits Window {
             is-visible <=> root.keyboard-visible;
 
             text-entered(txt) => {
-                if (root.active-input == "amount") {
-                    root.amount += txt;
-                } else if (root.active-input == "label") {
-                    root.label += txt;
+                if (root.active-input == "label") {
+                    // Update the label property directly
+                    root.label = root.label + txt;
                 } else if (root.active-input == "message") {
-                    root.message += txt;
+                    // Update the message property directly
+                    root.message = root.message + txt;
                 }
             }
 
             backspace-pressed => {
-                if (root.active-input != "none") {
-                    root.backspace-pressed(root.active-input);
+                // Handle backspace for keyboard
+                if (root.active-input == "amount") {
+                    root.backspace-pressed("amount");
+                } else if (root.active-input == "label") {
+                    root.backspace-pressed("label");
+                } else if (root.active-input == "message") {
+                    root.backspace-pressed("message");
                 }
             }
 
@@ -516,11 +532,54 @@ export component SlintReceive inherits Window {
         }
     }
 
+    // Virtual numberpad
+    numberpad := Rectangle {
+        width: parent.width;
+        height: 240px;
+        x: 0px;
+        y: parent.height - self.height;
+        visible: root.numberpad-visible;
+        z: 10;
+
+        // Visual separator
+        Rectangle {
+            height: 1px;
+            width: 100%;
+            background: Palette.secondary;
+        }
+
+        VirtualNumberpad {
+            x: 0px;
+            y: 0px;
+            width: 100%;
+            height: 100%;
+            is-visible <=> root.numberpad-visible;
+
+            text-entered(txt) => {
+                if (root.active-input == "amount") {
+                    // For amount, we'll validate in Rust
+                    root.validate-and-update-amount(root.amount, txt);
+                }
+            }
+
+            backspace-pressed => {
+                if (root.active-input == "amount") {
+                    root.backspace-pressed("amount");
+                }
+            }
+
+            keyboard-closed => {
+                root.numberpad-visible = false;
+                root.active-input = "none";
+            }
+        }
+    }
+
     // QR code modal - positioned as an overlay
     Rectangle {
         width: 100%;
         height: 100%;
-        z: 1000;
+        z: 100;
         visible: root.show-qr-modal;
 
         BIP21QRModal {

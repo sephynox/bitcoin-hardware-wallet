@@ -80,22 +80,17 @@ pub fn generate_bip21_qr_code(address: &str, size: Option<usize>) -> QrCodeResul
 	generate_qr_code(&bip21_uri, size)
 }
 
-/// Generate a Bitcoin QR code with the Bitcoin logo
+/// Generate a Bitcoin logo image buffer with the specified size and color
 ///
 /// # Arguments
-/// * `address` - The Bitcoin address
-/// * `size` - Optional size of the QR code in pixels (default: 350)
+/// * `logo_size` - The desired size of the logo in pixels
+/// * `color` - Optional RGB color tuple (r, g, b). If None, Bitcoin orange
+///   (#f7931a) is used
 ///
 /// # Returns
-/// * `QrCodeResult<Vec<u8>>` - The QR code buffer with logo, or an error if
-///   generation failed
-pub fn generate_bitcoin_logo_qr_code(address: &str, size: Option<usize>) -> QrCodeResult<Vec<u8>> {
-	// Use default size if not specified
-	let size = size.unwrap_or(350);
-	// Generate the QR code buffer
-	let qr_buffer = generate_bip21_qr_code(address, Some(size))?;
-	// Calculate logo size (1/5 of QR code size)
-	let logo_size = size / 5;
+/// * `QrCodeResult<(Vec<u8>, u32, u32)>` - A tuple containing the logo buffer,
+///   width, and height
+pub fn generate_bitcoin_logo(logo_size: usize, color: Option<(u8, u8, u8)>) -> QrCodeResult<(Vec<u8>, u32, u32)> {
 	// Bitcoin logo SVG data
 	let btc_logo_data = include_bytes!("../ui/assets/icons/btc-brands.svg");
 
@@ -139,20 +134,42 @@ pub fn generate_bitcoin_logo_qr_code(address: &str, size: Option<usize>) -> QrCo
 		.ok_or_else(|| QrCodeError::ImageError { message: "Failed to convert SVG pixmap to image".to_string() })?;
 	let logo_img = DynamicImage::ImageRgba8(logo_img);
 
-	// Colorize the logo with Bitcoin orange (#f7931a)
-	let bitcoin_orange = (0xf7, 0x93, 0x1a);
-	let colored_logo = colorize_image(&logo_img, bitcoin_orange);
+	// Apply color if specified, otherwise use default Bitcoin orange (#f7931a)
+	let color = color.unwrap_or((0xf7, 0x93, 0x1a));
+	let colored_logo = colorize_image(&logo_img, color);
 
 	// Get the dimensions of the colored logo
 	let colored_img = colored_logo.to_rgba8();
 	let colored_width = colored_img.width();
 	let colored_height = colored_img.height();
 
-	// Convert the colored logo back to a buffer for watermarking
+	// Convert the colored logo back to a buffer
 	let colored_buffer = colored_img.into_raw();
 
-	// Add the colored Bitcoin logo to the QR code
-	watermark_qr_code(&qr_buffer, size, &colored_buffer, colored_width, colored_height)
+	// Return the logo buffer and dimensions
+	Ok((colored_buffer, colored_width, colored_height))
+}
+
+/// Generate a QR code with the Bitcoin logo for a Bitcoin address
+///
+/// # Arguments
+/// * `address` - The Bitcoin address to encode in the QR code
+/// * `size` - Optional size of the QR code in pixels. Default is 350px
+///
+/// # Returns
+/// * `QrCodeResult<Vec<u8>>` - The QR code buffer with the Bitcoin logo
+pub fn generate_bitcoin_logo_qr_code(address: &str, size: Option<usize>) -> QrCodeResult<Vec<u8>> {
+	// Use default size if not specified
+	let size = size.unwrap_or(350);
+	// Generate the QR code buffer
+	let qr_buffer = generate_bip21_qr_code(address, Some(size))?;
+	// Calculate logo size (1/5 of QR code size)
+	let logo_size = size / 5;
+	// Generate the Bitcoin logo
+	let (logo_buffer, logo_width, logo_height) = generate_bitcoin_logo(logo_size, None)?;
+
+	// Add the logo to the QR code
+	watermark_qr_code(&qr_buffer, size, &logo_buffer, logo_width, logo_height)
 }
 
 /// Add a watermark/logo to a QR code buffer

@@ -1,7 +1,9 @@
+import { Palette } from "../theme.slint";
+
 // Custom button component with touch feedback
 export component CustomButton {
     in property <string> text;
-    in property <color> button-color;
+    in property <color> button-color: Palette.default-button-color;
     in property <length> button-width: 400px;
     in property <length> button-height: 80px;
     in property <length> button-radius: 8px;
@@ -10,8 +12,9 @@ export component CustomButton {
     Rectangle {
         width: root.button-width;
         height: root.button-height;
-        background: root.button-color;
+        background: ta.pressed && root.button-color == Palette.default-button-color ? Palette.primary : root.button-color;
         border-radius: root.button-radius;
+        animate background { duration: 150ms; }
 
         Text {
             text: root.text;
@@ -23,12 +26,12 @@ export component CustomButton {
             height: 100%;
         }
 
-        // Overlay for visual feedback
+        // Overlay for visual feedback - only show when not using default button color
         overlay := Rectangle {
             width: 100%;
             height: 100%;
             border-radius: 8px;
-            background: ta.pressed ? #00000040 : #00000000; // Transparent black when pressed
+            background: ta.pressed && root.button-color != Palette.default-button-color ? #00000040 : #00000000; // Transparent black when pressed
             animate background { duration: 150ms; }
         }
 

@@ -1,0 +1,263 @@
+// Virtual numberpad component for numeric input
+import { Palette } from "../theme.slint";
+
+// Number key component for the virtual numberpad
+component NumberKey {
+    in property <string> text;
+    in property <bool> is-special: false;
+    in property <brush> special-color: #404040;
+    in property <length> custom-width: 0px;
+    in property <length> custom-height: 45px;
+
+    callback clicked;
+
+    // Use custom dimensions if provided, otherwise use default
+    width: custom-width != 0px ? custom-width : 0px; // Will be calculated by parent
+    height: custom-height;
+    horizontal-stretch: 1;
+
+    Rectangle {
+        border-radius: 8px;
+        background: ta.pressed ? #007bff : (root.is-special ? root.special-color : #202020);
+        animate background { duration: 100ms; }
+
+        Text {
+            text: root.text;
+            color: white;
+            font-size: 24px;
+            font-weight: 600;
+            horizontal-alignment: center;
+            vertical-alignment: center;
+        }
+
+        ta := TouchArea {
+            clicked => { root.clicked(); }
+        }
+    }
+}
+
+// Virtual numberpad component
+export component VirtualNumberpad {
+    in-out property <bool> is-visible: false;
+
+    callback text-entered(string);
+    callback backspace-pressed();
+    callback keyboard-closed();
+
+    width: 480px;
+    height: 200px;
+
+    // Background container
+    Rectangle {
+        x: 0px;
+        y: 0px;
+        width: 100%;
+        height: 100%;
+        background: Palette.background;
+        visible: root.is-visible;
+        padding: 16px;
+
+        // Prevent clicks from passing through
+        TouchArea { }
+
+        // Main container with 16px padding
+        Rectangle {
+            x: 16px;
+            y: 16px;
+            width: parent.width - 32px; // 16px padding on each side
+            height: parent.height - 32px; // 16px padding on top and bottom
+
+            // Numberpad layout
+            VerticalLayout {
+                spacing: 4px; // Consistent spacing
+
+                // Row 1 - 1, 2, 3
+                HorizontalLayout {
+                    height: parent.height / 4;
+                    spacing: 8px; // Match vertical spacing
+
+                    NumberKey {
+                        text: "1";
+                        custom-width: 143px; 
+                        clicked => { root.text-entered(self.text); }
+                    }
+
+                    NumberKey {
+                        text: "2";
+                        custom-width: 143px; 
+                        clicked => { root.text-entered(self.text); }
+                    }
+
+                    NumberKey {
+                        text: "3";
+                        custom-width: 143px; 
+                        clicked => { root.text-entered(self.text); }
+                    }
+                }
+
+                // Row 2 - 4, 5, 6
+                HorizontalLayout {
+                    height: parent.height / 4;
+                    spacing: 8px; // Match vertical spacing
+
+                    NumberKey {
+                        text: "4";
+                        custom-width: 143px; 
+                        clicked => { root.text-entered(self.text); }
+                    }
+
+                    NumberKey {
+                        text: "5";
+                        custom-width: 143px; 
+                        clicked => { root.text-entered(self.text); }
+                    }
+
+                    NumberKey {
+                        text: "6";
+                        custom-width: 143px; 
+                        clicked => { root.text-entered(self.text); }
+                    }
+                }
+
+                // Row 3 - 7, 8, 9
+                HorizontalLayout {
+                    height: parent.height / 4;
+                    spacing: 8px; // Match vertical spacing
+
+                    NumberKey {
+                        text: "7";
+                        custom-width: 143px; 
+                        clicked => { root.text-entered(self.text); }
+                    }
+
+                    NumberKey {
+                        text: "8";
+                        custom-width: 143px; 
+                        clicked => { root.text-entered(self.text); }
+                    }
+
+                    NumberKey {
+                        text: "9";
+                        custom-width: 143px; 
+                        clicked => { root.text-entered(self.text); }
+                    }
+                }
+
+                // Row 4 - ., 0, ⌫, ✓
+                HorizontalLayout {
+                    height: parent.height / 4;
+                    spacing: 8px; // Match vertical spacing
+
+                    NumberKey {
+                        text: "⌫";
+                        custom-width: 102px; 
+                        is-special: true;
+                        clicked => { root.backspace-pressed(); }
+                    }
+
+                    NumberKey {
+                        text: ".";
+                        custom-width: 102px; 
+                        clicked => { root.text-entered(self.text); }
+                    }
+
+                    NumberKey {
+                        text: "0";
+                        custom-width: 102px;
+                        clicked => { root.text-entered(self.text); }
+                    }
+
+                    NumberKey {
+                        text: "✓";
+                        custom-width: 102px; 
+                        is-special: true;
+                        special-color: #007bff;
+                        clicked => {
+                            root.is-visible = false;
+                            root.keyboard-closed();
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+// Helper component to connect a TextInput to the virtual numberpad
+export component TextInputWithNumberpad {
+    in property <string> placeholder: "";
+    in-out property <string> text: "";
+
+    property <bool> numberpad-visible: false;
+    property <bool> has-focus: false;
+
+    // Helper function to simulate string operations
+    callback append-text(string);
+    callback delete-last-char();
+
+    VerticalLayout {
+        alignment: start;
+
+        // Custom input field with placeholder support
+        input-container := Rectangle {
+            height: 36px;
+            border-radius: 4px;
+            border-width: 1px;
+            background: white;
+
+            HorizontalLayout {
+                padding-left: 8px;
+                padding-right: 8px;
+
+                Text {
+                    text: root.text != "" ? root.text : root.placeholder;
+                    color: root.text != "" ? #000 : #999;
+                    vertical-alignment: center;
+                }
+            }
+
+            // Actual TextInput (invisible, just for focus and keyboard handling)
+            input := TextInput {
+                width: 0px; // Make it invisible
+                height: 0px;
+                text <=> root.text;
+                input-type: InputType.number;
+
+                accepted => {
+                    root.numberpad-visible = false;
+                }
+            }
+        }
+
+        // Touch area to show numberpad when clicking on the input
+        TouchArea {
+            width: 100%;
+            height: input-container.height;
+            y: 0px;
+            clicked => {
+                input.focus();
+                root.numberpad-visible = true;
+            }
+        }
+
+        VirtualNumberpad {
+            is-visible: root.numberpad-visible;
+
+            text-entered(txt) => {
+                // Simply append text for now (simplified approach)
+                root.text += txt;
+                input.focus();
+            }
+
+            backspace-pressed => {
+                // Call the delete-last-char callback to handle backspace
+                root.delete-last-char();
+                input.focus();
+            }
+
+            keyboard-closed => {
+                root.numberpad-visible = false;
+            }
+        }
+    }
+}

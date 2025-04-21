@@ -37,6 +37,7 @@ export component SlintMainApp inherits Window {
     in-out property <bool> show-receive-qr-modal: false;
     in-out property <string> active-input: "none"; // "none", "amount", "label", "message"
     in-out property <bool> keyboard-visible: false;
+    in-out property <bool> numberpad-visible: false;
 
     // Settings properties
     in property <[Section]> device-info-sections: [];
@@ -68,6 +69,7 @@ export component SlintMainApp inherits Window {
     // Receive screen callbacks
     callback receive-back-clicked();
     callback generate-bip21-qr-code(string, string, string, string);
+    callback validate-and-update-amount(string, string);
 
     // Public functions
     public function show-error(message: string) {
@@ -250,13 +252,14 @@ export component SlintMainApp inherits Window {
         receive-screen := SlintReceive {
             is-visible: true;
             address: root.bitcoin-address;
-            amount: root.receive-amount;
-            label: root.receive-label;
-            message: root.receive-message;
+            amount <=> root.receive-amount;
+            label <=> root.receive-label;
+            message <=> root.receive-message;
             qr-image: root.receive-qr-code;
             show-qr-modal: root.show-receive-qr-modal;
             active-input <=> root.active-input;
             keyboard-visible <=> root.keyboard-visible;
+            numberpad-visible <=> root.numberpad-visible;
 
             back-clicked => {
                 // Forward back button click to parent
@@ -275,6 +278,16 @@ export component SlintMainApp inherits Window {
             generate-new-address => {
                 // Generate a new address and refresh the home screen
                 root.next-receive-address();
+            }
+
+            validate-and-update-amount(current-amount, new-char) => {
+                // Forward to Rust for validation
+                root.validate-and-update-amount(current-amount, new-char);
+            }
+
+            show-error(message) => {
+                // Show error message
+                root.show-error(message);
             }
         }
     }
