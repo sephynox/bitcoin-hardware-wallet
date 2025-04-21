@@ -4,13 +4,14 @@ export component CustomButton {
     in property <color> button-color;
     in property <length> button-width: 400px;
     in property <length> button-height: 80px;
+    in property <length> button-radius: 8px;
     callback clicked();
 
     Rectangle {
         width: root.button-width;
         height: root.button-height;
         background: root.button-color;
-        border-radius: 8px;
+        border-radius: root.button-radius;
 
         Text {
             text: root.text;

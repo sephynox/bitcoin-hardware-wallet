@@ -8,7 +8,7 @@ pub(crate) const DEVICE_NAME: &str = "Alloy-PROTO";
 /// Enable SD card support
 pub(crate) const SD_CARD_ENABLED: bool = cfg!(feature = "sd_card");
 /// Size of the heap in bytes
-pub(crate) const HEAP_SIZE: usize = 3 * 1024 * 1024;
+pub(crate) const HEAP_SIZE: usize = 4 * 1024 * 1024;
 /// Stack size for the UI thread in bytes
 pub(crate) const UI_THREAD_STACK_SIZE: usize = 256 * 1024;
 /// Run diagnostics on startup

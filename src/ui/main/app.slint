@@ -271,6 +271,11 @@ export component SlintMainApp inherits Window {
             backspace-pressed(field) => {
                 root.backspace-pressed(field);
             }
+
+            generate-new-address => {
+                // Generate a new address and refresh the home screen
+                root.next-receive-address();
+            }
         }
     }
 

@@ -352,37 +352,39 @@ export component SlintSeedPhraseDisplay {
             }
         }
 
-        // Button section - positioned at the bottom
-        Rectangle {
-            height: 100px;
-            y: parent.height - self.height - 20px; // 20px from the bottom
+        // Navigation buttons
+        HorizontalLayout {
+            y: parent.height - 80px;
+            width: parent.width - 100px; // TODO Hack
+            height: 60px;
+            padding-left: 40px;
+            padding-right: 25px;
+            spacing: 10px;
 
-            HorizontalLayout {
-                spacing: 30px;
-                padding: 10px;
-
-                // Back button
-                CustomButton {
-                    text: "Back";
-                    button-color: #333333;
-                    button-width: 200px;
-                    button-height: 60px;
-                    clicked => {
-                        root.event-occurred(EventType.PreviousScreen, "");
-                    }
+            // Back button
+            CustomButton {
+                text: "Back";
+                button-color: #333333;
+                button-width: 180px;
+                button-height: 60px;
+                clicked => {
+                    root.event-occurred(EventType.PreviousScreen, "");
                 }
+            }
 
-                // Continue button
-                CustomButton {
-                    text: "Continue";
-                    button-color: #007bff;
-                    button-width: 200px;
-                    button-height: 60px;
-                    clicked => {
-                        // Store the mnemonic in the root component
-                        // We can't use join in Slint, so we'll pass the event and let Rust handle it
-                        root.event-occurred(EventType.SeedGenerated, "");
-                    }
+            // Spacer to push continue button to the right
+            Rectangle { }
+
+            // Continue button
+            CustomButton {
+                text: "Continue";
+                button-color: #007bff;
+                button-width: 180px;
+                button-height: 60px;
+                clicked => {
+                    // Store the mnemonic in the root component
+                    // We can't use join in Slint, so we'll pass the event and let Rust handle it
+                    root.event-occurred(EventType.SeedGenerated, "");
                 }
             }
         }
