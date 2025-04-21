@@ -153,7 +153,7 @@ impl ReceiveManager {
 			let ui = ui_weak.unwrap();
 
 			// Validate the amount before generating the QR code
-			if !amount.is_empty() && !Self::validate_amount(&amount.to_string()) {
+			if !amount.is_empty() && !Self::validate_amount(amount.as_ref()) {
 				// Show error message for invalid amount
 				ui.invoke_show_error(
 					"Invalid amount. Please enter a valid decimal number with up to 8 decimal places.".into(),
@@ -364,7 +364,7 @@ impl ReceiveManager {
 
 			// Log the result for debugging
 			log::debug!("Backspace on amount field: '{}' -> '{}'", value, result);
-			return result;
+			result
 		} else {
 			// For other fields, just remove the last character
 			let mut chars = value.chars();
@@ -373,7 +373,7 @@ impl ReceiveManager {
 
 			// Log the result for debugging
 			log::debug!("Backspace on {} field: '{}' -> '{}'", field_name, value, result);
-			return result;
+			result
 		}
 	}
 }
