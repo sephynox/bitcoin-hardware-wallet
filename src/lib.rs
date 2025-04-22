@@ -66,6 +66,10 @@ lazy_static! {
 		log::debug!("Initializing global TouchScreen instance");
 		Arc::new(Mutex::new(drivers::touch::TouchScreen::new()))
 	};
+	pub static ref CAMERA: Arc<Mutex<drivers::camera::Camera>> = {
+		log::debug!("Initializing global Camera instance");
+		Arc::new(Mutex::new(drivers::camera::Camera::new()))
+	};
 	pub static ref FLASH_LED: Arc<Mutex<drivers::flash::FlashLED>> = {
 		log::debug!("Initializing global FlashLED instance");
 		Arc::new(Mutex::new(drivers::flash::FlashLED::new()))
@@ -229,7 +233,9 @@ extern "C" fn system_setup() {
 	let flash_led = FLASH_LED
 		.lock()
 		.expect("Failed to lock FlashLED driver");
-	// let camera = drivers::camera::Camera::new();
+	let camera = CAMERA
+		.lock()
+		.expect("Failed to lock Camera driver");
 
 	if constants::RUN_DIAGNOSTICS {
 		// Run PSRAM test
@@ -241,8 +247,8 @@ extern "C" fn system_setup() {
 		// Run display test
 		tft.test_display();
 
-		// TODO Run camera test
-		// camera.test_camera();
+		// Run camera test
+		camera.test_camera();
 
 		// Run flash LED test
 		flash_led.test_flash();

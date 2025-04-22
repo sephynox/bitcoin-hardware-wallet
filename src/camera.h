@@ -7,10 +7,10 @@
 #include <TJpg_Decoder.h>
 
 // Define pins
-#define CAM_MOSI 6
-#define CAM_MISO 4
-#define CAM_SCK 5
-#define CAM_CS 20
+#define CAM_MOSI 20
+#define CAM_MISO 19
+#define CAM_SCK 43
+#define CAM_CS 44
 
 // Camera command constants
 #define RESET_CAMERA 0XFF
@@ -45,14 +45,29 @@ bool init_camera();
 bool start_camera_stream();
 bool camera_stream_to_display(uint32_t duration_ms);
 void test_camera_pins();
+bool test_spi_hardware(); // Extended hardware test
+bool test_spi_communication(); // Basic SPI test
+bool test_all_spi_modes(); // Test all SPI modes and frequencies 
 bool test_camera_detailed();
 bool test_camera();
+bool test_camera_uart(); // New UART test based on ArduCAM example
 void stop_camera_stream();
 bool capture_and_save_image(const char *filename);
+
+// Advanced diagnostic functions
+bool run_full_diagnostic(); // Run complete camera diagnostic suite
+void diagnose_camera_problem(); // Specific diagnostic for camera issues
+
+// Hardware connectivity check functions
+bool check_pin_connection(int pin); // Check if device is connected to a specific pin
+bool check_camera_connected(); // Test if camera is physically connected to SPI pins
+void report_pin_states(); // Read and report all pin states with pullup/pulldown tests
 
 // Callback functions
 uint8_t process_image_data(uint8_t *imagebuf, uint8_t length);
 bool tft_output(int16_t x, int16_t y, uint16_t w, uint16_t h, uint16_t *bitmap);
+uint8_t readBuffer(uint8_t* imagebuf, uint8_t length);
+void stop_preview();
 
 // External declarations
 extern Arducam_Mega myCAM;

@@ -39,7 +39,7 @@ impl Camera {
 		log::debug!("Testing camera...");
 
 		// Stream camera to display for 5 seconds
-		let success = unsafe { camera_stream_to_lcd(5000) };
+		let success = unsafe { camera_stream_to_lcd(6000000) };
 
 		if success {
 			log::debug!("Camera test completed successfully");

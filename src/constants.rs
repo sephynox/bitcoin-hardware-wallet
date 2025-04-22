@@ -12,7 +12,7 @@ pub(crate) const HEAP_SIZE: usize = 4 * 1024 * 1024;
 /// Stack size for the UI thread in bytes
 pub(crate) const UI_THREAD_STACK_SIZE: usize = 256 * 1024;
 /// Run diagnostics on startup
-pub(crate) const RUN_DIAGNOSTICS: bool = false;
+pub(crate) const RUN_DIAGNOSTICS: bool = true;
 /// Setup completion marker file
 pub(crate) const SETUP_FILE: &str = "/.setup_completed";
 /// Encrypted seed file
