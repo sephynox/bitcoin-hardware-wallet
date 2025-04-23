@@ -1,14 +1,18 @@
 #ifndef __ARDUCAM_UART_H
 #define __ARDUCAM_UART_H
 #include <Arduino.h>
+#include "freertos/FreeRTOS.h"
+#include "freertos/queue.h"
+#include "freertos/task.h"
+#include "uart.h"
 
 // Define UART functions for our environment
-#define SerialBegin(baudRate)     Serial.begin(baudRate)
-#define SerialWrite(ch)           Serial.write(ch)
-#define SerialWriteBuff(buf, len) Serial.write(buf, len)
-#define SerialPrintf(str)         Serial.print(str)
-#define SerialAvailable()         Serial.available()
-#define SerialRead()              Serial.read()
-#define delayUs(us)               delayMicroseconds(us)
+#define SerialBegin(baudRate)     uartBegin(baudRate)
+#define SerialWrite(ch)           uartWrite(ch)
+#define SerialWriteBuff(buf, len) uartWriteBuffer(buf, len)
+#define SerialPrintf(str)         print(str)
+#define SerialAvailable()         uartAvailable()
+#define SerialRead()              uartRead()
+#define delayUs(us)               vTaskDelay((us) / portTICK_PERIOD_MS / 1000)
 
 #endif // __ARDUCAM_UART_H

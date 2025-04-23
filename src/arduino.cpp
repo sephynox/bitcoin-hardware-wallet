@@ -221,7 +221,7 @@ extern "C"
 	{
 		// Initialize serial first for debugging
 		Serial.begin(115200);
-		delay(100); // Give serial time to initialize
+		delayMs(100); // Give serial time to initialize
 	}
 
 	void delay_ms(uint32_t ms)

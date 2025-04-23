@@ -2,9 +2,9 @@
 #define LED_H
 
 #include <Arduino.h>
-
+//Tested Pins 2, 5, 4, 6
 // Define pins
-#define FLASH_LED_PIN 44
+#define FLASH_LED_PIN 0
 
 // Function declarations
 void init_flash_led();

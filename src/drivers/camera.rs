@@ -1,12 +1,15 @@
 //! Camera driver module
 //!
 //! This module provides a safe Rust interface to the camera hardware.
+use core::sync::atomic::{AtomicBool, Ordering};
 
 extern "C" {
 	// Camera functions
 	fn setup_camera() -> bool;
 	fn camera_stream_to_lcd(duration_ms: u32) -> bool;
 }
+
+static CAMERA_SETUP: AtomicBool = AtomicBool::new(false);
 
 /// Safe wrapper for Camera functionality
 pub struct Camera;
@@ -20,15 +23,19 @@ impl Default for Camera {
 impl Camera {
 	/// Creates a new Camera instance
 	pub fn new() -> Self {
-		Camera
-	}
+		// Only initialize once
+		if !CAMERA_SETUP.load(Ordering::Relaxed) {
+			unsafe {
+				if setup_camera() {
+					CAMERA_SETUP.store(true, Ordering::Relaxed);
+					log::debug!("Camera initialized successfully");
+				} else {
+					log::error!("Failed to initialize camera");
+				}
+			}
+		}
 
-	/// Initializes the camera hardware
-	///
-	/// # Returns
-	/// `true` if initialization was successful, `false` otherwise
-	pub fn initialize(&self) -> bool {
-		unsafe { setup_camera() }
+		Camera
 	}
 
 	/// Tests the camera by streaming to the LCD for a specified duration
