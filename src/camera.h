@@ -16,8 +16,12 @@
 bool init_camera();
 // Camera task function
 void camera_task(void* parameter);
-// Stream camera to display for specified duration
-bool camera_stream_to_display(uint32_t duration_ms);
+// Start camera streaming
+bool camera_start_stream(uint8_t resolution);
+// End camera streaming
+bool camera_end_stream();
+// Get current camera frame
+bool camera_get_current_frame(uint8_t** buffer, uint32_t* size);
 // Take a photo and save to buffer
 bool take_photo(uint8_t* buffer, size_t* size, size_t max_size);
 // Set camera resolution

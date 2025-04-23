@@ -75,6 +75,11 @@ extern "C"
 		tft_draw_rgb_bitmap(x, y, bitmap, w, h);
 	}
 
+	void lcd_draw_jpg(int16_t x, int16_t y, const uint8_t *jpg_data, size_t jpg_size)
+	{
+		tft_draw_jpg(x, y, jpg_data, jpg_size);
+	}
+
 	void setup_flash()
 	{
 		init_flash_led();
@@ -173,11 +178,6 @@ extern "C"
 	void setup_camera()
 	{
 		init_camera();
-	}
-
-	void camera_stream_to_lcd(uint32_t duration_ms)
-	{
-		camera_stream_to_display(duration_ms);
 	}
 
 	void serial_println(const char *msg)
@@ -307,5 +307,20 @@ extern "C"
 	int touch_screen_get_points(int *x_array, int *y_array, int max_points)
 	{
 		return touch_get_points(x_array, y_array, max_points);
+	}
+
+	void camera_start_streaming(uint8_t resolution)
+	{
+		camera_start_stream(resolution);
+	}
+
+	void camera_stop_streaming()
+	{
+		camera_end_stream();
+	}
+
+	bool camera_get_frame(uint8_t **buffer, uint32_t *size)
+	{
+		return camera_get_current_frame(buffer, size);
 	}
 }

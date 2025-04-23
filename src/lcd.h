@@ -47,6 +47,7 @@ void tft_fill_rect(int16_t x, int16_t y, int16_t w, int16_t h, uint32_t color);
 void tft_draw_circle(int16_t x, int16_t y, int16_t r, uint32_t color);
 void tft_fill_circle(int16_t x, int16_t y, int16_t r, uint32_t color);
 void tft_draw_rgb_bitmap(int16_t x, int16_t y, const uint16_t *bitmap, int16_t w, int16_t h);
+void tft_draw_jpg(int16_t x, int16_t y, const uint8_t *jpg_data, size_t jpg_size);
 void draw_transaction(void (*callback)());
 
 extern "C"

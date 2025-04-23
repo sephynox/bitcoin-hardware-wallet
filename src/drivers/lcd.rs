@@ -15,6 +15,7 @@ extern "C" {
 	fn lcd_begin_transaction();
 	fn lcd_end_transaction();
 	fn lcd_draw_rgb_bitmap(x: i16, y: i16, bitmap: *const u16, w: i16, h: i16);
+	fn lcd_draw_jpg(x: i16, y: i16, buffer: *const u8, size: u32);
 	fn lcd_get_width() -> u32;
 	fn lcd_get_height() -> u32;
 	fn lcd_draw_rect(x: i16, y: i16, w: i16, h: i16, color: u32);
@@ -298,6 +299,13 @@ impl TFT {
 	pub fn draw_rgb_bitmap(&self, x: i16, y: i16, bitmap: &[u16], width: i16, height: i16) {
 		unsafe {
 			lcd_draw_rgb_bitmap(x, y, bitmap.as_ptr(), width, height);
+		}
+	}
+
+	/// Displays a JPEG image at the specified coordinates
+	pub fn display_jpeg(&self, buffer: *const u8, size: u32, x: i16, y: i16) {
+		unsafe {
+			lcd_draw_jpg(x, y, buffer, size);
 		}
 	}
 

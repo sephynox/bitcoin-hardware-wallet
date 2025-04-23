@@ -227,6 +227,16 @@ void tft_draw_rgb_bitmap(int16_t x, int16_t y, const uint16_t *bitmap, int16_t w
     lcd.endTransaction();
 }
 
+void tft_draw_jpg(int16_t x, int16_t y, const uint8_t *jpg_data, size_t jpg_size)
+{
+    if (!jpg_data || jpg_size <= 0)
+        return;
+
+    lcd.beginTransaction();
+    lcd.drawJpg(jpg_data, jpg_size, x, y);
+    lcd.endTransaction();
+}
+
 // Draw transaction function that takes a callback function
 void draw_transaction(void (*callback)())
 {
