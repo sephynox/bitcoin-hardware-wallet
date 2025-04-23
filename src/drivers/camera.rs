@@ -73,10 +73,8 @@ impl Camera {
         let success = unsafe { camera_get_frame(&mut buffer, &mut size) };
         
         if success && !buffer.is_null() && size > 0 {
-			log::debug!("Got frame: {} bytes", size);
             Some((buffer, size))
         } else {
-			log::debug!("No frame available");
             None
         }
     }
@@ -109,15 +107,6 @@ impl Camera {
 		while unsafe { millis() } - start_time < duration {
 			// Get a frame from the camera
 			if let Some((buffer, size)) = self.get_frame() {
-				// Check if the data is valid
-				if size >= 2 && unsafe { *buffer.offset(0) == 0xFF && *buffer.offset(1) == 0xD8 } {
-					// Valid JPEG image (starts with JPEG SOI marker)
-					log::debug!("Valid JPEG image received");
-				} else {
-					log::error!("Invalid JPEG image received");
-					continue;
-				}
-
 				// Display the frame on the LCD
 				lcd.display_jpeg(
 					buffer, 

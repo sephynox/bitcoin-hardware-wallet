@@ -310,8 +310,7 @@ bool camera_get_current_frame(uint8_t** buffer, uint32_t* size)
     }
     
     // Check if a new frame is available
-    if (new_frame_available) {
-        debug_println(2, "New frame available flag!");
+    if (!new_frame_available) {
         return false;
     } 
     
