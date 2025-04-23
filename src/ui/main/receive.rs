@@ -307,9 +307,8 @@ impl ReceiveManager {
 			return true;
 		}
 
-		// Special case: Allow "0." as a valid intermediate state when entering a
-		// decimal
-		if amount == "0." {
+		// Special cases for valid intermediate states when entering a decimal
+		if amount == "." || amount == "0" || amount == "0." {
 			log::debug!("Amount validation passed: '{}' is a valid intermediate state", amount);
 			return true;
 		}
@@ -318,9 +317,9 @@ impl ReceiveManager {
 		let decimal_result = amount.parse::<Decimal>();
 		match decimal_result {
 			Ok(decimal) => {
-				// Check if the amount is positive
-				if decimal <= Decimal::ZERO {
-					log::debug!("Amount validation failed: '{}' is not positive", amount);
+				// Check if the amount is non-negative (allow zero)
+				if decimal < Decimal::ZERO {
+					log::debug!("Amount validation failed: '{}' is negative", amount);
 					return false;
 				}
 

@@ -5,10 +5,10 @@
 #include "driver/spi_master.h"
 #include "driver/gpio.h"
 
-#define PIN_NUM_CS   6
-#define PIN_NUM_MISO 2
-#define PIN_NUM_MOSI 5 
-#define PIN_NUM_CLK  4
+#define PIN_NUM_CS   0
+#define PIN_NUM_MISO 5
+#define PIN_NUM_MOSI 4
+#define PIN_NUM_CLK  6
 
 #define CAMERA_HOST  HSPI
 #define CAMERA_SPI_CLK_FREQ (100*1000)

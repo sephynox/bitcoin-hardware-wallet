@@ -150,26 +150,26 @@ export component VirtualNumberpad {
 
                     NumberKey {
                         text: "⌫";
-                        custom-width: 102px; 
+                        custom-width: 100px; 
                         is-special: true;
                         clicked => { root.backspace-pressed(); }
                     }
 
                     NumberKey {
                         text: ".";
-                        custom-width: 102px; 
+                        custom-width: 108px; 
                         clicked => { root.text-entered(self.text); }
                     }
 
                     NumberKey {
                         text: "0";
-                        custom-width: 102px;
+                        custom-width: 108px;
                         clicked => { root.text-entered(self.text); }
                     }
 
                     NumberKey {
                         text: "✓";
-                        custom-width: 102px; 
+                        custom-width: 100px; 
                         is-special: true;
                         special-color: #007bff;
                         clicked => {

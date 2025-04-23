@@ -68,10 +68,6 @@ uint8_t readBuffer(uint8_t* imagebuf, uint8_t length)
         readImageLength = 0;
         accumulatedLength = 0;
         
-        char debug_msg[100];
-        sprintf(debug_msg, "Starting new JPEG frame, expected total length: %lu", (unsigned long)myCAM.totalLength);
-        debug_println(1, debug_msg);
-        
         // Reset frame buffer
         if (frame_buffer != NULL) {
             clearBuffer();
@@ -99,21 +95,10 @@ uint8_t readBuffer(uint8_t* imagebuf, uint8_t length)
         arducamUartWrite((uint8_t)((myCAM.totalLength >> 16) & 0xff));
         arducamUartWrite((uint8_t)((myCAM.receivedLength >> 24) & 0xff));
         arducamUartWrite(myCAM.currentPixelFormat);
-    }
-    else if (jpegHeadFlag == 1) {
+    } else if (jpegHeadFlag == 1) {
         // Continue receiving frame data
         readImageLength += length;
         accumulatedLength += length;
-        
-        // Log progress every ~600 bytes to avoid flooding logs
-        if (accumulatedLength % 600 < length) {
-            char debug_msg[100];
-            sprintf(debug_msg, "Progress: %lu/%lu bytes (%.1f%%)", 
-                    (unsigned long)accumulatedLength, 
-                    (unsigned long)myCAM.totalLength,
-                    (float)accumulatedLength * 100.0f / myCAM.totalLength);
-            debug_println(2, debug_msg);
-        }
         
         // Append to frame buffer if there's space
         if (frame_buffer != NULL && frame_buffer_length + length <= frame_buffer_capacity) {
