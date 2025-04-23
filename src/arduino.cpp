@@ -309,14 +309,14 @@ extern "C"
 		return touch_get_points(x_array, y_array, max_points);
 	}
 
-	void camera_start_streaming(uint8_t resolution)
+	bool camera_start_streaming(uint8_t resolution)
 	{
-		camera_start_stream(resolution);
+		return camera_start_stream(resolution);
 	}
 
-	void camera_stop_streaming()
+	bool camera_stop_streaming()
 	{
-		camera_end_stream();
+		return camera_end_stream();
 	}
 
 	bool camera_get_frame(uint8_t **buffer, uint32_t *size)

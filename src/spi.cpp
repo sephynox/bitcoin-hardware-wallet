@@ -4,6 +4,8 @@
 
 // SPI device handle
 spi_device_handle_t spi; 
+// Mutex for SPI access
+SemaphoreHandle_t spi_mutex = NULL;
 
 extern "C" {
     void debug_println(uint8_t level, const char *msg);
@@ -28,6 +30,11 @@ void spiBegin() {
 
     spi_bus_initialize((spi_host_device_t)CAMERA_HOST, &buscfg, SPI_DMA_DISABLED);
     spi_bus_add_device((spi_host_device_t)CAMERA_HOST, &devcfg, &spi);
+
+    // Create mutex if it doesn't exist
+    if (spi_mutex == NULL) {
+        spi_mutex = xSemaphoreCreateMutex();
+    }
 
     debug_println(2, "SPI initialized.");
 }
@@ -57,19 +64,29 @@ void spiCsHigh(int cs) {
 
 uint8_t spiReadWriteByte(uint8_t val) {
     uint8_t rt = 0;
-    spi_transaction_t t;
 
-    memset(&t, 0, sizeof(t));       //Zero out the transaction
+    // Take mutex with timeout
+    if (spi_mutex != NULL && xSemaphoreTake(spi_mutex, pdMS_TO_TICKS(100)) == pdTRUE) {
+        spi_transaction_t t;
 
-    t.length=8;                     //Command is 8 bits
-    t.tx_buffer=&val;               //The data is the cmd itself
-    t.user=(void*)0;                //D/C needs to be set to 0
-    t.rxlength = 8;
+        memset(&t, 0, sizeof(t));       //Zero out the transaction
 
-    t.flags = SPI_TRANS_USE_RXDATA;
-    spi_device_polling_transmit(spi, &t);  //Transmit!
+        t.length=8;                     //Command is 8 bits
+        t.tx_buffer=&val;               //The data is the cmd itself
+        t.user=(void*)0;                //D/C needs to be set to 0
+        t.rxlength = 8;
 
-    rt = t.rx_data[0];
+        t.flags = SPI_TRANS_USE_RXDATA;
+
+        esp_err_t ret = spi_device_polling_transmit(spi, &t);
+        if (ret == ESP_OK) {
+            rt = t.rx_data[0];
+        }
+        
+        // Release mutex
+        xSemaphoreGive(spi_mutex);
+    }
+
     return rt;
 }
 
