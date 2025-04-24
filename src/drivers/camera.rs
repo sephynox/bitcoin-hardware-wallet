@@ -17,7 +17,6 @@ extern "C" {
 	fn camera_close() -> bool;
 
 	// Utilities
-	fn millis() -> u32;
 	fn delay_ms(ms: u32);
 }
 
@@ -91,7 +90,7 @@ impl Camera {
 		}
 	}
 
-	/// Tests the camera by streaming to the LCD for 60 seconds
+	/// Tests the camera by streaming to the LCD until the user presses Continue
 	///
 	/// This function streams a low-resolution camera feed to a 300x300 area
 	/// on the LCD display for testing purposes.
@@ -99,6 +98,8 @@ impl Camera {
 		log::debug!("Testing camera streaming...");
 
 		let mut flash_enabled = false;
+		let mut streaming_enabled = true;
+		let mut test_complete = false;
 
 		// Start the camera
 		if !self.start_camera() {
@@ -130,41 +131,73 @@ impl Camera {
 		// Add a title for the test
 		lcd.draw_string_center(title, title_x, title_y, 2, 0xFFFF, 0x0000);
 
-		// Draw flash toggle button
+		// Button dimensions and positions
 		let button_width = 160;
 		let button_height = 50;
-		let button_x = (screen_width - button_width) / 2;
-		let button_y = screen_height - button_height - 50;
+		let button_spacing = 10;
 
-		// Draw initial button state
+		// Calculate positions for three buttons stacked vertically
+		let flash_button_x = (screen_width - button_width) / 2;
+		let flash_button_y = screen_height - 3 * button_height - 2 * button_spacing - 50;
+
+		let stream_button_x = (screen_width - button_width) / 2;
+		let stream_button_y = flash_button_y + button_height + button_spacing;
+
+		let continue_button_x = (screen_width - button_width) / 2;
+		let continue_button_y = stream_button_y + button_height + button_spacing;
+
+		// Draw initial button states
 		Self::draw_flash_button(
 			lcd,
-			button_x as i16,
-			button_y as i16,
+			flash_button_x as i16,
+			flash_button_y as i16,
 			button_width as i16,
 			button_height as i16,
 			flash_enabled,
 		);
 
-		// Stream for a short while
-		let start_time = unsafe { millis() };
-		let duration = 10 * 1000;
+		Self::draw_stream_button(
+			lcd,
+			stream_button_x as i16,
+			stream_button_y as i16,
+			button_width as i16,
+			button_height as i16,
+			streaming_enabled,
+		);
 
-		while unsafe { millis() } - start_time < duration {
-			// Get a frame from the camera
-			if let Some((buffer, size)) = self.get_frame() {
-				// Display the frame on the LCD
-				unsafe {
-					lcd.display_jpeg(buffer, size, display_x, display_y);
+		Self::draw_continue_button(
+			lcd,
+			continue_button_x as i16,
+			continue_button_y as i16,
+			button_width as i16,
+			button_height as i16,
+		);
+
+		// Stream until user presses continue
+		while !test_complete {
+			// Only get frames if streaming is enabled
+			if streaming_enabled {
+				if let Some((buffer, size)) = self.get_frame() {
+					// Display the frame on the LCD
+					unsafe {
+						lcd.display_jpeg(buffer, size, display_x, display_y);
+					}
 				}
 			}
 
-			// Check for touch input on the flash button
+			// Check for touch input
 			let mut touch_x = 0;
 			let mut touch_y = 0;
 			if touch.touched(&mut touch_x, &mut touch_y) {
-				// Check if touch is within button bounds
-				if touch.is_button_pressed(button_x, button_y, button_width, button_height, touch_x, touch_y) {
+				// Check if touch is within flash button bounds
+				if touch.is_button_pressed(
+					flash_button_x,
+					flash_button_y,
+					button_width,
+					button_height,
+					touch_x,
+					touch_y,
+				) {
 					// Toggle flash state
 					flash_enabled = !flash_enabled;
 
@@ -174,11 +207,11 @@ impl Camera {
 						flash.turn_off();
 					}
 
-					// Redraw button with new state
+					// Redraw flash button with new state
 					Self::draw_flash_button(
 						lcd,
-						button_x as i16,
-						button_y as i16,
+						flash_button_x as i16,
+						flash_button_y as i16,
 						button_width as i16,
 						button_height as i16,
 						flash_enabled,
@@ -186,6 +219,97 @@ impl Camera {
 
 					// Small debounce delay
 					unsafe { delay_ms(200) };
+				}
+				// Check if touch is within stream button bounds
+				else if touch.is_button_pressed(
+					stream_button_x,
+					stream_button_y,
+					button_width,
+					button_height,
+					touch_x,
+					touch_y,
+				) {
+					// Toggle streaming state
+					streaming_enabled = !streaming_enabled;
+
+					// Small delay to show the button press
+					unsafe { delay_ms(200) };
+
+					// Actually start or stop the camera streaming
+					if streaming_enabled {
+						// Clear the camera area
+						lcd.fill_rect(display_x, display_y, 300, 300, 0x0000);
+
+						// Start streaming
+						if !self.start_streaming(0) {
+							log::error!("Failed to restart camera streaming");
+							// Show error message on screen
+							lcd.draw_string_center(
+								"Failed to start stream",
+								(screen_width / 2) as i16,
+								(screen_height / 2) as i16,
+								1,
+								0xF800, // Red
+								0x0000, // Black background
+							);
+						} else {
+							log::debug!("Camera streaming restarted");
+						}
+					} else {
+						// Stop streaming
+						if !self.stop_streaming() {
+							log::error!("Failed to stop camera streaming");
+							// Show error message on screen
+							lcd.draw_string_center(
+								"Failed to stop stream",
+								(screen_width / 2) as i16,
+								(screen_height / 2) as i16,
+								1,
+								0xF800, // Red
+								0x0000, // Black background
+							);
+						} else {
+							log::debug!("Camera streaming stopped");
+							// Clear the camera area and show a message
+							lcd.fill_rect(display_x, display_y, 300, 300, 0x0000);
+							lcd.draw_string_center(
+								"Camera Stopped",
+								(screen_width / 2) as i16,
+								(screen_height / 2) as i16,
+								1,
+								0xFFFF, // White
+								0x0000, // Black background
+							);
+						}
+					}
+
+					// Redraw stream button with new state
+					Self::draw_stream_button(
+						lcd,
+						stream_button_x as i16,
+						stream_button_y as i16,
+						button_width as i16,
+						button_height as i16,
+						streaming_enabled,
+					);
+
+					// Small debounce delay
+					unsafe { delay_ms(200) };
+				}
+				// Check if touch is within continue button bounds
+				else if touch.is_button_pressed(
+					continue_button_x,
+					continue_button_y,
+					button_width,
+					button_height,
+					touch_x,
+					touch_y,
+				) {
+					// Small delay to show the button press
+					unsafe { delay_ms(200) };
+
+					// Set flag to exit the loop
+					test_complete = true;
 				}
 			}
 
@@ -198,9 +322,12 @@ impl Camera {
 			flash.turn_off();
 		}
 
-		// Stop streaming
-		if !self.stop_streaming() {
-			log::error!("Failed to stop camera streaming");
+		// Make sure streaming is stopped
+		if streaming_enabled {
+			// Stop streaming
+			if !self.stop_streaming() {
+				log::error!("Failed to stop camera streaming");
+			}
 		}
 
 		// Close the camera
@@ -230,6 +357,48 @@ impl Camera {
 			"Flash: ON"
 		} else {
 			"Flash: OFF"
+		};
+		let text_x = x + (width / 2);
+		let text_y = y + (height / 2) - 8;
+		lcd.draw_string_center(text, text_x, text_y, 1, text_color, bg_color);
+	}
+
+	/// Helper function to draw the continue button
+	fn draw_continue_button(lcd: &MutexGuard<TFT>, x: i16, y: i16, width: i16, height: i16) {
+		// Button colors
+		let bg_color = 0x07E0; // Green
+		let text_color = 0x0000; // Black text
+
+		// Draw button background
+		lcd.fill_rect(x, y, width, height, bg_color);
+		lcd.draw_rect(x, y, width, height, 0x0000); // Black border
+
+		// Draw button text
+		let text = "Continue";
+		let text_x = x + (width / 2);
+		let text_y = y + (height / 2) - 8;
+		lcd.draw_string_center(text, text_x, text_y, 1, text_color, bg_color);
+	}
+
+	/// Helper function to draw the stream toggle button
+	fn draw_stream_button(lcd: &MutexGuard<TFT>, x: i16, y: i16, width: i16, height: i16, enabled: bool) {
+		// Button colors
+		let bg_color = if enabled {
+			0x001F // Blue when streaming
+		} else {
+			0xF800 // Red when stopped
+		};
+		let text_color = 0xFFFF; // White text
+
+		// Draw button background
+		lcd.fill_rect(x, y, width, height, bg_color);
+		lcd.draw_rect(x, y, width, height, 0x0000); // Black border
+
+		// Draw button text
+		let text = if enabled {
+			"Stop Stream"
+		} else {
+			"Start Stream"
 		};
 		let text_x = x + (width / 2);
 		let text_y = y + (height / 2) - 8;

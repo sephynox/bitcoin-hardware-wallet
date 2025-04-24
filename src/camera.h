@@ -26,6 +26,8 @@ bool camera_get_current_frame(uint8_t** buffer, uint32_t* size);
 bool take_photo(uint8_t* buffer, size_t* size, size_t max_size);
 // Set camera resolution
 bool set_camera_resolution(uint8_t resolution);
+// Send a command to the camera task via the shared buffer
+bool send_camera_command(uint8_t* command_data, uint8_t length);
 // Close camera and release resources
 void close_camera();
 

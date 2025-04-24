@@ -247,14 +247,14 @@ extern "C" fn system_setup() {
 		// Run display test
 		tft.test_display();
 
-		// Run camera test
-		camera.test_camera(&tft, &touch_screen, &flash_led);
-
 		// Run flash LED test
 		flash_led.test_flash();
 
 		// Run touch screen test
 		touch_screen.test_touch();
+
+		// Run camera test
+		camera.test_camera(&tft, &touch_screen, &flash_led);
 
 		log::debug!("Diagnostics completed.");
 	}

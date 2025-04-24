@@ -5,7 +5,7 @@ use slint::{ComponentHandle, Timer};
 
 use crate::drivers::camera::Camera;
 use crate::drivers::flash::FlashLED;
-use crate::ui::utils::slint_buffer_to_image;
+use crate::drivers::lcd::TFT;
 use crate::ui::{AppState, SlintMainApp};
 use crate::utils::mutex::Mutex;
 
@@ -18,6 +18,8 @@ pub struct SendManager {
 	camera: Arc<Mutex<Camera>>,
 	/// Flash LED instance
 	flash: Arc<Mutex<FlashLED>>,
+	/// LCD display instance
+	lcd: Arc<Mutex<TFT>>,
 	/// Flag to track if camera is streaming
 	is_streaming: Arc<Mutex<bool>>,
 }
@@ -28,8 +30,9 @@ impl SendManager {
 		wallet: Arc<Mutex<Option<Box<dyn crate::core::Wallet>>>>,
 		camera: Arc<Mutex<Camera>>,
 		flash: Arc<Mutex<FlashLED>>,
+		lcd: Arc<Mutex<TFT>>,
 	) -> Self {
-		Self { wallet, camera, flash, is_streaming: Arc::new(Mutex::new(false)) }
+		Self { wallet, camera, flash, lcd, is_streaming: Arc::new(Mutex::new(false)) }
 	}
 
 	/// Set up send screen handlers
@@ -42,6 +45,7 @@ impl SendManager {
 	/// Set up the send button handler
 	fn setup_send_clicked(&self, ui: &SlintMainApp) {
 		let ui_weak = ui.as_weak();
+		let lcd = Arc::clone(&self.lcd);
 		let camera = Arc::clone(&self.camera);
 		let is_streaming = Arc::clone(&self.is_streaming);
 
@@ -55,20 +59,34 @@ impl SendManager {
 			// Use a timer to allow the loading screen to render
 			let ui_weak = ui.as_weak();
 			let camera_clone = Arc::clone(&camera);
+			let lcd_clone = Arc::clone(&lcd);
 			let is_streaming_clone = Arc::clone(&is_streaming);
 
 			Timer::single_shot(Duration::from_millis(500), move || {
 				let ui = ui_weak.unwrap();
 
-				// Start camera streaming with low resolution (QQVGA - 0)
+				// Start camera streaming with low resolution (QVGA - 1)
 				let camera_guard = camera_clone
 					.lock()
 					.unwrap();
 
+				// First make sure camera is initialized
+				if !camera_guard.start_camera() {
+					log::error!("Failed to initialize camera");
+					ui.invoke_show_error("Camera Error".into());
+					ui.invoke_hide_loading();
+					return;
+				}
+				log::debug!("Camera initialized successfully");
+
 				// Try to start streaming
 				if !camera_guard.start_streaming(1) {
-					log::error!("Failed to start camera streaming, attempting reset");
+					log::error!("Failed to start camera streaming");
+					ui.invoke_show_error("Camera Error".into());
+					ui.invoke_hide_loading();
+					return;
 				}
+				log::debug!("Camera streaming started successfully");
 
 				drop(camera_guard);
 
@@ -78,11 +96,16 @@ impl SendManager {
 					.unwrap() = true;
 
 				// Start the camera frame update timer
-				Self::start_camera_updates(&ui, Arc::clone(&camera_clone));
+				let camera_for_timer = Arc::clone(&camera_clone);
+				let lcd_for_timer = Arc::clone(&lcd_clone);
+				let ui_clone = ui.as_weak();
+				Timer::single_shot(Duration::from_millis(100), move || {
+					let ui = ui_clone.unwrap();
+					Self::start_camera_updates(&ui, camera_for_timer, lcd_for_timer);
+				});
 
 				// Switch to send screen
 				ui.set_current_state(AppState::Send);
-
 				// Hide the loading screen
 				ui.invoke_hide_loading();
 			});
@@ -166,9 +189,18 @@ impl SendManager {
 	}
 
 	/// Start camera frame updates
-	fn start_camera_updates(ui: &SlintMainApp, camera: Arc<Mutex<Camera>>) {
+	fn start_camera_updates(ui: &SlintMainApp, camera: Arc<Mutex<Camera>>, lcd: Arc<Mutex<TFT>>) {
 		let ui_weak = ui.as_weak();
-		let camera_clone = Arc::clone(&camera);
+
+		// Calculate position for camera feed to match the overlay in the UI
+		// The overlay is 320x240 and centered in the camera area
+		let display_width = 320;
+		let display_height = 240;
+
+		// Calculate the position to center the feed in the screen
+		// The camera area is at y=60 (header height) and takes the full width
+		let display_x = (480 - display_width) / 2; // Center on a 480px wide screen
+		let display_y = 60 + (400 - display_height) / 2; // 60px header + centered in 400px height area
 
 		// Create a timer to update camera frames
 		let _timer = Timer::default();
@@ -184,19 +216,31 @@ impl SendManager {
 			}
 
 			// Get a frame from the camera
-			let camera_guard = camera_clone
+			let camera_guard = camera
 				.lock()
 				.unwrap();
-			if let Some((buffer_ptr, size)) = camera_guard.get_frame() {
-				// Convert the raw buffer to a slice
-				let buffer = unsafe { core::slice::from_raw_parts(buffer_ptr, size as usize) };
-				// Convert the JPEG buffer to a Slint image
-				let image = slint_buffer_to_image(buffer, size as usize);
+			let lcd_guard = lcd
+				.lock()
+				.unwrap();
 
-				// Update the UI with the new camera feed
-				ui.set_camera_feed(image);
+			if let Some((buffer_ptr, size)) = camera_guard.get_frame() {
+				log::debug!("Received camera frame: {} bytes", size);
+
+				// Check if the buffer looks like a valid JPEG
+				if size > 2 {
+					// Display the frame directly on the LCD
+					unsafe {
+						lcd_guard.display_jpeg(buffer_ptr, size, display_x as i16, display_y as i16);
+					}
+					log::debug!("Displayed frame on LCD");
+				} else {
+					log::error!("Invalid frame data: size too small");
+				}
+			} else {
+				log::debug!("No camera frame available");
 			}
 
+			drop(lcd_guard);
 			drop(camera_guard);
 		});
 	}

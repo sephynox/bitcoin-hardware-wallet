@@ -43,7 +43,6 @@ export component SlintMainApp inherits Window {
 
     // Send screen properties
     in-out property <bool> flashlight-on: false;
-    in-out property <image> camera-feed;
 
     // Settings properties
     in property <[Section]> device-info-sections: [];
@@ -320,7 +319,6 @@ export component SlintMainApp inherits Window {
         send-screen := SlintSend {
             is-visible: true;
             flashlight-on <=> root.flashlight-on;
-            camera-feed: root.camera-feed;
 
             back-clicked => {
                 // Forward back button click to parent

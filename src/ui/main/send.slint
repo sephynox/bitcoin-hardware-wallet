@@ -7,41 +7,40 @@ export component SlintSend inherits Window {
     // Properties
     in-out property <bool> is-visible: false;
     in-out property <bool> flashlight-on: false;
-    in-out property <image> camera-feed;
-    
+
     // Callbacks
     callback back-clicked();
     callback toggle-flash();
-    
+
     // Layout
     width: 100%;
     height: 100%;
-    
+
     // Main container
     VerticalLayout {
         width: 100%;
         height: 100%;
         spacing: 0px;
-        
+
         // Header with back button and centered title
         header := Rectangle {
             height: 60px;
             width: 100%;
             background: Palette.background;
-            
+
             // Back button (positioned at top left)
             TouchArea {
                 x: 8px;
                 y: 8px;
                 width: 44px;
                 height: 44px;
-                
+
                 Rectangle {
                     width: 40px;
                     height: 40px;
                     border-radius: 20px;
                     background: Palette.input-background;
-                    
+
                     // Back arrow icon
                     Text {
                         text: "←";
@@ -51,12 +50,12 @@ export component SlintSend inherits Window {
                         vertical-alignment: center;
                     }
                 }
-                
+
                 clicked => {
                     root.back-clicked();
                 }
             }
-            
+
             // Title (centered relative to screen width)
             Text {
                 text: "Scan QR Code";
@@ -68,27 +67,18 @@ export component SlintSend inherits Window {
                 width: parent.width;
             }
         }
-        
-        // Camera view area
-        Rectangle {
+
+        // Camera view area - this is a placeholder
+        // The actual camera feed is drawn directly to the LCD
+        camera-area := Rectangle {
             width: 100%;
             height: 400px;
             background: #000000;
-            
-            // Camera feed image
-            Image {
-                width: 400px;
-                height: 400px;
-                x: (parent.width - self.width) / 2;
-                y: (parent.height - self.height) / 2;
-                source: root.camera-feed;
-                image-fit: cover;
-            }
-            
-            // Scanning overlay (optional)
+
+            // Scanning overlay
             Rectangle {
-                width: 400px;
-                height: 400px;
+                width: 320px;
+                height: 240px;
                 x: (parent.width - self.width) / 2;
                 y: (parent.height - self.height) / 2;
                 border-width: 2px;
@@ -96,30 +86,30 @@ export component SlintSend inherits Window {
                 background: transparent;
             }
         }
-        
+
         // Spacer
         Rectangle {
             height: 1px;
             vertical-stretch: 1;
         }
-        
+
         // Bottom controls
         HorizontalLayout {
             height: 80px;
             padding: 16px;
             spacing: 16px;
-            
+
             // Flash toggle button
             TouchArea {
                 width: 48px;
                 height: 48px;
-                
+
                 Rectangle {
                     width: 100%;
                     height: 100%;
                     border-radius: 24px;
                     background: root.flashlight-on ? Palette.warning : Palette.input-background;
-                    
+
                     // Flash icon
                     Text {
                         text: "⚡";
@@ -129,25 +119,9 @@ export component SlintSend inherits Window {
                         vertical-alignment: center;
                     }
                 }
-                
+
                 clicked => {
                     root.toggle-flash();
-                }
-            }
-            
-            // Spacer
-            Rectangle {
-                horizontal-stretch: 1;
-            }
-            
-            // Back button
-            Button {
-                text: "Back";
-                height: 48px;
-                width: 100px;
-                
-                clicked => {
-                    root.back-clicked();
                 }
             }
         }

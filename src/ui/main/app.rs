@@ -11,6 +11,7 @@ use crate::ui::main::settings::SettingsManager;
 use crate::ui::{AppState, SlintMainApp};
 use crate::CAMERA;
 use crate::FLASH_LED;
+use crate::LCD;
 use crate::WALLET;
 
 /// Main application window manager
@@ -31,12 +32,13 @@ impl MainAppWindow {
 		let wallet = Arc::clone(&WALLET);
 		let camera = Arc::clone(&CAMERA);
 		let flash = Arc::clone(&FLASH_LED);
+		let lcd = Arc::clone(&LCD);
 
 		// Create managers
 		let login_manager = Arc::new(LoginManager::new(wallet.clone()));
 		let home_manager = Arc::new(HomeManager::new(wallet.clone()));
 		let receive_manager = Arc::new(ReceiveManager::new(wallet.clone()));
-		let send_manager = Arc::new(SendManager::new(wallet.clone(), camera, flash));
+		let send_manager = Arc::new(SendManager::new(wallet.clone(), camera, flash, lcd));
 		let settings_manager = SettingsManager::new(wallet);
 
 		Ok(Self { ui, home_manager, login_manager, settings_manager, receive_manager, send_manager })

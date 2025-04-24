@@ -10,9 +10,18 @@ extern "C" {
     void debug_println(uint8_t level, const char *msg);
 }
 
+// Command data structure for queue
+typedef struct {
+    uint8_t data[32];  // Command data
+    uint8_t length;    // Length of command data
+} CommandData;
+
+// Global queue handle
+static QueueHandle_t command_queue = NULL;
+
 // Global variables
 bool camera_initialized = false;
-bool camera_spi_initialized = false;
+bool camera_exists = false;
 bool any_spi_initialized = false;
 
 // Camera operations
@@ -61,18 +70,18 @@ void stopTask()
 uint8_t readBuffer(uint8_t* imagebuf, uint8_t length)
 {
     static uint32_t accumulatedLength = 0;
-    
+
     if (imagebuf[0] == 0xff && imagebuf[1] == 0xd8) {
         // Start of a new JPEG frame
         jpegHeadFlag = 1;
         readImageLength = 0;
         accumulatedLength = 0;
-        
+
         // Reset frame buffer
         if (frame_buffer != NULL) {
             clearBuffer();
         }
-        
+
         // Allocate buffer based on expected image size
         frame_buffer_capacity = myCAM.totalLength;
         frame_buffer = (uint8_t*)malloc(frame_buffer_capacity);
@@ -80,7 +89,7 @@ uint8_t readBuffer(uint8_t* imagebuf, uint8_t length)
             debug_println(0, "Failed to allocate frame buffer");
             return sendFlag;
         }
-        
+
         // Copy data to frame buffer
         memcpy(frame_buffer, imagebuf, length);
         frame_buffer_length = length;
@@ -89,72 +98,35 @@ uint8_t readBuffer(uint8_t* imagebuf, uint8_t length)
         // Continue receiving frame data
         readImageLength += length;
         accumulatedLength += length;
-        
+
+        // Send the data to ArducamLink
+        //uartWriteBuffer(imagebuf, length);
+
         // Append to frame buffer if there's space
         if (frame_buffer != NULL && frame_buffer_length + length <= frame_buffer_capacity) {
             memcpy(frame_buffer + frame_buffer_length, imagebuf, length);
             frame_buffer_length += length;
         }
-        
+
         // Check if we've received the complete frame or close to it (within 100 bytes)
-        if (accumulatedLength >= myCAM.totalLength || 
+        if (accumulatedLength >= myCAM.totalLength ||
             (myCAM.totalLength - accumulatedLength < 100 && accumulatedLength >= myCAM.totalLength * 0.95)) {
             // Frame complete or close enough
             jpegHeadFlag = 0;
             // Signal that a new frame is available for display
             new_frame_available = true;
+
+            debug_println(2, "Frame received");
         }
     }
-    
+
     return sendFlag;
 }
 
-// Stop preview callback - matches example exactly
-void stop_preview()
-{
-    readImageLength = 0;
-    jpegHeadFlag    = 0;
-    uint32_t len    = 9;
-
-    arducamUartWrite(0xff);
-    arducamUartWrite(0xBB);
-    arducamUartWrite(0xff);
-    arducamUartWrite(0xAA);
-    arducamUartWrite(0x06);
-    arducamUartWriteBuff((uint8_t*)&len, 4);
-    arducamUartWrite(0xff);
-    arducamUartWrite(0xBB);
-}
-
-bool init_camera()
-{
-    // Reset camera-related flags
-    camera_initialized = false;
-    camera_spi_initialized = false;
-
-    debug_println(2, "Initializing Camera...");
-    
-    // Create camera with CS pin - exactly like example
-    myCAM = createArducamCamera(PIN_NUM_CS);
-    
-    // Initialize camera - exactly like example
-    int result = begin(&myCAM);
-    if (result != 0) {
-        debug_println(0, "Camera initialization failed");
-        return false;
-    }
-    
-    debug_println(2, "Camera begin completed!");
-
-    // Register callbacks - exactly like example
-    registerCallback(&myCAM, readBuffer, 200, stop_preview);
-    debug_println(2, "Camera callbacks registered");
-
-    // Main camera loop - similar to example
-    camera_initialized = true;
-    any_spi_initialized = true;
-    
-    return true;
+// Stop Callback
+void stop_callback() {
+    debug_println(3, "Stop callback, resetting camera...");
+    reset(&myCAM);
 }
 
 // Camera task that runs the main camera loop
@@ -162,59 +134,63 @@ void camera_task(void* parameter)
 {
     debug_println(1, "Camera task started");
 
-    while (1) {
-        if (arducamUartAvailable()) {
-            temp = arducamUartRead();
-            if (temp == 0x55) {
-                while (arducamUartAvailable()) {
-                    commandBuff[commandLength] = arducamUartRead();
-                    if (commandBuff[commandLength] == 0xAA) {
-                        break;
-                    }
-                    commandLength++;
-                }
+    char msg[255] = {0};
 
-                uartCommandProcessing(&myCAM, commandBuff);
-                commandLength = 0;
-            }
+    // Command data for receiving from queue
+    CommandData received_cmd;
+
+    while (1) {
+        // Check for commands in the queue (non-blocking)
+        if (command_queue != NULL && xQueueReceive(command_queue, &received_cmd, 0) == pdTRUE) {
+            // Process the command
+            sprintf(msg, "Processing command from queue with length: %d", received_cmd.length);
+            debug_println(3, msg);
+
+            uartCommandProcessing(&myCAM, received_cmd.data);
         }
 
         captureThread(&myCAM);
+        vTaskDelay(10/portTICK_PERIOD_MS);
     }
 }
 
-// Start camera streaming
-bool camera_start_stream(uint8_t resolution)
+bool init_camera()
 {
-    if (!camera_initialized) {
-        debug_println(0, "Camera not initialized, cannot start stream");
+    if (camera_initialized) {
+        debug_println(1, "Camera already initialized");
+        return true;
+    }
+
+    if (!camera_exists) {
+        debug_println(3, "Initializing Camera...");
+        // Create camera with CS pin
+        myCAM = createArducamCamera(PIN_NUM_CS);
+
+        camera_exists = true;
+    }
+
+    // Initialize camera
+    int result = begin(&myCAM);
+    if (result != 0) {
+        debug_println(0, "Camera initialization failed");
         return false;
     }
-    
-    debug_println(3, "Starting camera stream...");
-    
-    // Map resolution value to camera mode
-    CAM_VIDEO_MODE mode;
-    
-    switch (resolution) {
-        case 0:
-            mode = CAM_VIDEO_MODE_0;  // QQVGA
-            break;
-        case 1:
-            mode = CAM_VIDEO_MODE_1;  // QVGA
-            break;
-        default:
-            mode = CAM_VIDEO_MODE_0;  // Default to QQVGA
-            break;
-    }
-    
-    // Set video mode and start preview
-    startPreview(&myCAM, mode);
-    
-    debug_println(3, "Preview started");
 
-    // Reset frame flags
-    new_frame_available = false;
+    // Initialize the command queue
+    if (command_queue == NULL) {
+        command_queue = xQueueCreate(5, sizeof(CommandData)); // Buffer for 5 commands
+        if (command_queue == NULL) {
+            debug_println(0, "Failed to create command queue");
+            return false;
+        }
+        debug_println(2, "Command queue created");
+    }
+
+    debug_println(2, "Camera begin completed!");
+
+    // Register callbacks
+    registerCallback(&myCAM, readBuffer, 200, stop_callback);
+    debug_println(2, "Camera callbacks registered");
 
     // Start the camera task if not already running
     if (camera_task_handle == NULL) {
@@ -226,64 +202,62 @@ bool camera_start_stream(uint8_t resolution)
             10,                   // Priority
             &camera_task_handle   // Task handle
         );
-        
+
         if (camera_task_handle == NULL) {
             debug_println(0, "Failed to create camera task");
             return false;
         }
     }
 
-    debug_println(1, "Camera stream started");
+    camera_initialized = true;
+    any_spi_initialized = true;
+
     return true;
 }
 
-// Sometimes stopPreview() can freeze the system, this is a workaround.
-bool camera_tasked_stop_preview() {
-    // Use a timeout approach to prevent freezing
-    uint32_t stop_timeout = 1000; // 1 second timeout
-    uint32_t start_time = millis();
-    
-    // Try to stop preview with timeout protection
-    bool stop_success = false;
-    
-    // Create a separate task to attempt the stop operation
-    TaskHandle_t stop_task_handle = NULL;
-    xTaskCreate(
-        [](void* param) {
-            ArducamCamera* cam = (ArducamCamera*)param;
-            stopPreview(cam);
-            vTaskDelete(NULL);
-        },
-        "stop_preview_task",
-        4096,
-        &myCAM,
-        10,
-        &stop_task_handle
-    );
-    
-    // Wait for task to complete or timeout
-    while (!stop_success && (millis() - start_time < stop_timeout)) {
-        // Check if task completed
-        if (eTaskGetState(stop_task_handle) == eDeleted) {
-            stop_success = true;
-        }
-        delay(10);
+// Start camera streaming
+bool camera_start_stream(uint8_t resolution)
+{
+    if (!camera_initialized) {
+        // Initialize camera if not already initialized
+        init_camera();
     }
-    
-    // If still running after timeout, delete the task
-    if (!stop_success) {
-        debug_println(1, "WARNING: stopPreview timed out, continuing anyway");
-        if (stop_task_handle != NULL) {
-            vTaskDelete(stop_task_handle);
-        }
 
-        // Force the CS pin high to deactivate the camera
-        digitalWrite(PIN_NUM_CS, HIGH);
-    } else {
-        debug_println(3, "stopPreview completed successfully");
+    debug_println(3, "Starting camera stream...");
+
+    // Map resolution value to camera mode
+    CAM_VIDEO_MODE mode;
+
+    switch (resolution) {
+        case 0:
+            mode = CAM_VIDEO_MODE_0;  // QQVGA
+            break;
+        case 1:
+            mode = CAM_VIDEO_MODE_1;  // QVGA
+            break;
+        default:
+            mode = CAM_VIDEO_MODE_0;  // Default to QQVGA
+            break;
     }
-    
-    return stop_success;
+
+    // Create command buffer for SET_VIDEO_RESOLUTION
+    uint8_t cmd_buffer[2] = {0};
+    cmd_buffer[0] = SET_VIDEO_RESOLUTION; // Command ID
+    cmd_buffer[1] = (uint8_t)mode;        // Mode parameter
+
+    // Send the command to the buffer
+    if (!send_camera_command(cmd_buffer, 2)) {
+        debug_println(0, "Failed to send start stream command");
+        return false;
+    }
+
+    debug_println(3, "Sent start preview command to buffer");
+
+    // Reset frame flags
+    new_frame_available = false;
+
+    debug_println(1, "Camera stream started.");
+    return true;
 }
 
 // End camera streaming
@@ -293,15 +267,23 @@ bool camera_end_stream()
         debug_println(0, "Camera not initialized");
         return false;
     }
-    
+
     debug_println(1, "Stopping camera stream...");
-    
-    // Stop the camera task if running
-    stopTask();
+
     // Clean up frame buffer
     clearBuffer();
-    // Stop preview
-    camera_tasked_stop_preview();
+
+    // Create command buffer for STOP_STREAM
+    uint8_t cmd_buffer[1] = {0};
+    cmd_buffer[0] = STOP_STREAM; // Command ID
+
+    // Send the command to the buffer
+    if (!send_camera_command(cmd_buffer, 1)) {
+        debug_println(0, "Failed to send stop stream command");
+        return false;
+    }
+
+    debug_println(3, "Sent stop preview command to buffer");
 
     debug_println(1, "Camera stream stopped");
     return true;
@@ -314,23 +296,23 @@ bool camera_get_current_frame(uint8_t** buffer, uint32_t* size)
         debug_println(0, "Camera not initialized");
         return false;
     }
-    
+
     // Check if a new frame is available
     if (!new_frame_available) {
         return false;
-    } 
-    
+    }
+
     if (frame_buffer == NULL) {
         debug_println(0, "Frame buffer is NULL");
         return false;
     }
-    
+
     // Return the current frame
     *buffer = frame_buffer;
     *size = frame_buffer_length;
     // Reset flag so we don't return the same frame multiple times
     new_frame_available = false;
-    
+
     return true;
 }
 
@@ -341,15 +323,24 @@ bool take_photo(uint8_t* buffer, size_t* size, size_t max_size)
         debug_println(0, "Camera not initialized, cannot take photo");
         return false;
     }
-    
+
     debug_println(1, "Taking photo...");
-    
-    // Take picture with VGA resolution in JPEG format
-    takePicture(&myCAM, CAM_IMAGE_MODE_VGA, CAM_IMAGE_PIX_FMT_JPG);
-    
+
+    // Create command buffer for TAKE_PICTURE
+    uint8_t cmd_buffer[1] = {0};
+    cmd_buffer[0] = TAKE_PICTURE; // Command ID
+
+    // Send the command to the buffer
+    if (!send_camera_command(cmd_buffer, 1)) {
+        debug_println(0, "Failed to send take picture command");
+        return false;
+    }
+
+    debug_println(3, "Sent take picture command to buffer");
+
     // Photo is handled by the callback
-    debug_println(1, "Photo taken");
-    
+    debug_println(1, "Photo taken.");
+
     return true;
 }
 
@@ -360,10 +351,10 @@ bool set_camera_resolution(uint8_t resolution)
         debug_println(0, "Camera not initialized, cannot set resolution");
         return false;
     }
-    
+
     // Map resolution value to camera mode
     CAM_IMAGE_MODE mode;
-    
+
     switch (resolution) {
         case 0:
             mode = CAM_IMAGE_MODE_QQVGA;
@@ -390,35 +381,75 @@ bool set_camera_resolution(uint8_t resolution)
             mode = CAM_IMAGE_MODE_VGA;
             break;
     }
-    
-    // Set resolution for both image and video modes
-    takePicture(&myCAM, mode, CAM_IMAGE_PIX_FMT_JPG);
-    
-    debug_println(1, "Camera resolution set");
+
+    // Create command buffer for SET_PICTURE_RESOLUTION
+    uint8_t cmd_buffer[2] = {0};
+    uint8_t format_mode = (uint8_t)mode | (CAM_IMAGE_PIX_FMT_JPG << 4); // Combine resolution and format
+
+    cmd_buffer[0] = SET_PICTURE_RESOLUTION; // Command ID
+    cmd_buffer[1] = format_mode;            // Combined mode and format
+
+    // Send the command to the buffer
+    if (!send_camera_command(cmd_buffer, 2)) {
+        debug_println(0, "Failed to send set resolution command");
+        return false;
+    }
+
+    debug_println(3, "Sent set resolution command to buffer");
+
+    debug_println(2, "Camera resolution set");
+    return true;
+}
+
+// Send a command to the camera task via the queue
+bool send_camera_command(uint8_t* command_data, uint8_t length) {
+    if (command_queue == NULL) {
+        debug_println(0, "Command queue not initialized");
+        return false;
+    }
+
+    if (length > sizeof(CommandData::data)) {
+        debug_println(0, "Command too long for queue");
+        return false;
+    }
+
+    // Create command data structure
+    CommandData cmd_data;
+    memcpy(cmd_data.data, command_data, length);
+    cmd_data.length = length;
+
+    // Send to queue with timeout
+    if (xQueueSend(command_queue, &cmd_data, pdMS_TO_TICKS(100)) != pdTRUE) {
+        debug_println(0, "Failed to send command to queue (queue might be full)");
+        return false;
+    }
+
+    debug_println(3, "Command sent to queue");
     return true;
 }
 
 // Close camera and release resources
 void close_camera()
 {
-    if (camera_initialized) {
-        camera_tasked_stop_preview();
-        camera_initialized = false;
+    if (!camera_initialized) {
+        debug_println(0, "Camera not initialized, cannot close");
+        return;
     }
 
+    // Stop the stream
+    camera_end_stream();
     // Stop the camera task if running
     stopTask();
-    // Clear the buffer
-    clearBuffer();
-    
-    debug_println(1, "Camera closed");
-}
 
-// Debug function to print camera status
-void print_camera_status()
-{
-    char status[100];
-    sprintf(status, "Camera Status: initialized=%d", 
-            camera_initialized ? 1 : 0);
-    debug_println(0, status);
+    // Delete the command queue if it exists
+    if (command_queue != NULL) {
+        vQueueDelete(command_queue);
+        command_queue = NULL;
+        debug_println(2, "Command queue deleted");
+    }
+
+    // Unset camera initialized flag
+    camera_initialized = false;
+
+    debug_println(1, "Camera closed");
 }
