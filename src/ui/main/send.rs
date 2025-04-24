@@ -1,5 +1,6 @@
 use alloc::sync::Arc;
 use alloc::time::Duration;
+use core::sync::atomic::{AtomicBool, Ordering};
 
 use slint::{ComponentHandle, Timer};
 
@@ -8,6 +9,7 @@ use crate::drivers::flash::FlashLED;
 use crate::drivers::lcd::TFT;
 use crate::ui::{AppState, SlintMainApp};
 use crate::utils::mutex::Mutex;
+use crate::utils::thread;
 
 /// Send screen manager for handling send screen functionality
 #[derive(Clone)]
@@ -21,7 +23,9 @@ pub struct SendManager {
 	/// LCD display instance
 	lcd: Arc<Mutex<TFT>>,
 	/// Flag to track if camera is streaming
-	is_streaming: Arc<Mutex<bool>>,
+	is_streaming: Arc<AtomicBool>,
+	/// Flag to control the camera thread
+	camera_thread_running: Arc<AtomicBool>,
 }
 
 impl SendManager {
@@ -32,7 +36,14 @@ impl SendManager {
 		flash: Arc<Mutex<FlashLED>>,
 		lcd: Arc<Mutex<TFT>>,
 	) -> Self {
-		Self { wallet, camera, flash, lcd, is_streaming: Arc::new(Mutex::new(false)) }
+		Self {
+			wallet,
+			camera,
+			flash,
+			lcd,
+			is_streaming: Arc::new(AtomicBool::new(false)),
+			camera_thread_running: Arc::new(AtomicBool::new(false)),
+		}
 	}
 
 	/// Set up send screen handlers
@@ -48,6 +59,7 @@ impl SendManager {
 		let lcd = Arc::clone(&self.lcd);
 		let camera = Arc::clone(&self.camera);
 		let is_streaming = Arc::clone(&self.is_streaming);
+		let camera_thread_running = Arc::clone(&self.camera_thread_running);
 
 		ui.on_send_clicked(move || {
 			log::debug!("Send button clicked");
@@ -61,11 +73,12 @@ impl SendManager {
 			let camera_clone = Arc::clone(&camera);
 			let lcd_clone = Arc::clone(&lcd);
 			let is_streaming_clone = Arc::clone(&is_streaming);
+			let thread_running_clone = Arc::clone(&camera_thread_running);
 
 			Timer::single_shot(Duration::from_millis(500), move || {
 				let ui = ui_weak.unwrap();
 
-				// Start camera streaming with low resolution (QVGA - 1)
+				// Start camera streaming
 				let camera_guard = camera_clone
 					.lock()
 					.unwrap();
@@ -77,7 +90,6 @@ impl SendManager {
 					ui.invoke_hide_loading();
 					return;
 				}
-				log::debug!("Camera initialized successfully");
 
 				// Try to start streaming
 				if !camera_guard.start_streaming(1) {
@@ -86,23 +98,16 @@ impl SendManager {
 					ui.invoke_hide_loading();
 					return;
 				}
-				log::debug!("Camera streaming started successfully");
 
 				drop(camera_guard);
 
 				// Set streaming flag
-				*is_streaming_clone
-					.lock()
-					.unwrap() = true;
+				is_streaming_clone.store(true, Ordering::SeqCst);
+				// Set thread running flag
+				thread_running_clone.store(true, Ordering::SeqCst);
 
-				// Start the camera frame update timer
-				let camera_for_timer = Arc::clone(&camera_clone);
-				let lcd_for_timer = Arc::clone(&lcd_clone);
-				let ui_clone = ui.as_weak();
-				Timer::single_shot(Duration::from_millis(100), move || {
-					let ui = ui_clone.unwrap();
-					Self::start_camera_updates(&ui, camera_for_timer, lcd_for_timer);
-				});
+				// Start the camera processing thread
+				Self::start_camera_thread(camera_clone, lcd_clone, thread_running_clone);
 
 				// Switch to send screen
 				ui.set_current_state(AppState::Send);
@@ -117,42 +122,65 @@ impl SendManager {
 		let ui_weak = ui.as_weak();
 		let camera = Arc::clone(&self.camera);
 		let is_streaming = Arc::clone(&self.is_streaming);
+		let camera_thread_running = Arc::clone(&self.camera_thread_running);
 		let flash = Arc::clone(&self.flash);
 
 		ui.on_send_back_clicked(move || {
 			log::debug!("Send back button clicked");
 			let ui = ui_weak.unwrap();
 
+			// Stop the camera thread first
+			camera_thread_running.store(false, Ordering::SeqCst);
+
+			// Give the thread a moment to exit
+			crate::utils::delay::sleep(Duration::from_millis(100));
+
 			// Stop camera streaming if active
-			if *is_streaming
-				.lock()
-				.unwrap()
-			{
-				let camera_guard = camera
-					.lock()
-					.unwrap();
+			if is_streaming.load(Ordering::SeqCst) {
+				// Try to get the camera mutex with a timeout
+				let camera_result = camera.try_lock();
 
-				// First try to stop streaming normally
-				if !camera_guard.stop_streaming() {
-					log::error!("Failed to stop camera streaming, attempting reset");
+				match camera_result {
+					Ok(camera_guard) => {
+						// First try to stop streaming normally
+						if !camera_guard.stop_streaming() {
+							log::error!("Failed to stop camera streaming, attempting reset");
+						}
+
+						if !camera_guard.stop_camera() {
+							log::error!("Failed to close camera, attempting reset");
+						}
+
+						// Guard is dropped here
+					}
+					Err(_) => {
+						log::error!("Could not acquire camera mutex to stop streaming");
+						// Try again with a longer timeout
+						for _ in 0..5 {
+							crate::utils::delay::sleep(Duration::from_millis(100));
+							if let Ok(camera_guard) = camera.try_lock() {
+								if !camera_guard.stop_streaming() {
+									log::error!("Failed to stop camera streaming on retry");
+								}
+								if !camera_guard.stop_camera() {
+									log::error!("Failed to close camera on retry");
+								}
+								break;
+							}
+						}
+					}
 				}
 
-				if !camera_guard.stop_camera() {
-					log::error!("Failed to close camera, attempting reset");
-				}
-
-				drop(camera_guard);
-				*is_streaming
-					.lock()
-					.unwrap() = false;
+				is_streaming.store(false, Ordering::SeqCst);
 			}
 
 			// Ensure flash is off when leaving
-			let flash_guard = flash
-				.lock()
-				.unwrap();
-			flash_guard.turn_off();
-			drop(flash_guard);
+			if let Ok(flash_guard) = flash.try_lock() {
+				flash_guard.turn_off();
+				// Guard is dropped here
+			} else {
+				log::warn!("Could not acquire flash mutex to turn off flash");
+			}
 
 			// Reset flashlight state in UI
 			ui.set_flashlight_on(false);
@@ -175,74 +203,83 @@ impl SendManager {
 			let current_state = ui.get_flashlight_on();
 
 			// Toggle flash state
-			let flash_guard = flash
-				.lock()
-				.unwrap();
-			if current_state {
-				flash_guard.turn_off();
-				ui.set_flashlight_on(false);
+			if let Ok(flash_guard) = flash.try_lock() {
+				if current_state {
+					flash_guard.turn_off();
+					ui.set_flashlight_on(false);
+				} else {
+					flash_guard.turn_on();
+					ui.set_flashlight_on(true);
+				}
 			} else {
-				flash_guard.turn_on();
-				ui.set_flashlight_on(true);
+				log::warn!("Could not acquire flash mutex to toggle flash");
 			}
 		});
 	}
 
-	/// Start camera frame updates
-	fn start_camera_updates(ui: &SlintMainApp, camera: Arc<Mutex<Camera>>, lcd: Arc<Mutex<TFT>>) {
-		let ui_weak = ui.as_weak();
+	/// Start camera processing thread
+	fn start_camera_thread(camera: Arc<Mutex<Camera>>, lcd: Arc<Mutex<TFT>>, running: Arc<AtomicBool>) {
+		// Camera feed dimensions (higher resolution)
+		let camera_width = 640;
+		let camera_height = 480;
 
-		// Calculate position for camera feed to match the overlay in the UI
-		// The overlay is 320x240 and centered in the camera area
-		let display_width = 320;
-		let display_height = 240;
+		// Use the full camera resolution for better QR code scanning
+		let display_width = camera_width;
+		let display_height = camera_height;
 
-		// Calculate the position to center the feed in the screen
-		// The camera area is at y=60 (header height) and takes the full width
-		let display_x = (480 - display_width) / 2; // Center on a 480px wide screen
-		let display_y = 60 + (400 - display_height) / 2; // 60px header + centered in 400px height area
+		// Screen and UI dimensions
+		let screen_width = 480;
+		let header_height = 60;
 
-		// Create a timer to update camera frames
-		let _timer = Timer::default();
-		_timer.start(slint::TimerMode::Repeated, Duration::from_millis(100), move || {
-			let ui = match ui_weak.upgrade() {
-				Some(ui) => ui,
-				None => return, // UI no longer exists, stop timer
-			};
+		// Horizontal position: center the 640px wide image on the 480px wide screen
+		// This will be -80, shifting the image left by 80px
+		let display_x = (screen_width - display_width) / 2;
+		// Vertical position: position the camera feed to align with the camera area
+		// The camera area starts at header_height (60px) and is now 480px tall
+		// Since the camera feed is exactly 480px tall, we position it at the top of the
+		// camera area
+		let display_y = header_height;
 
-			// Check if we're still on the send screen
-			if ui.get_current_state() != AppState::Send {
-				return; // Not on send screen, stop timer
-			}
+		// Spawn a new thread for camera processing with larger stack
+		thread::Builder::new()
+			.name("camera_thread".to_string())
+			.stack_size(32 * 1024) // 32KB stack size
+			.spawn(move || {
+				log::debug!("Camera thread started");
 
-			// Get a frame from the camera
-			let camera_guard = camera
-				.lock()
-				.unwrap();
-			let lcd_guard = lcd
-				.lock()
-				.unwrap();
+				let camera_guard = camera
+					.lock()
+					.expect("Failed to acquire camera mutex");
 
-			if let Some((buffer_ptr, size)) = camera_guard.get_frame() {
-				log::debug!("Received camera frame: {} bytes", size);
+				// Loop until the running flag is set to false
+				while running.load(Ordering::SeqCst) {
+					// Use a block to ensure mutex guards are dropped
+					{
+						// Get LCD guard with timeout
+						let lcd_guard = match lcd.try_lock() {
+							Ok(guard) => guard,
+							Err(_) => {
+								log::warn!("LCD mutex is locked, skipping frame");
 
-				// Check if the buffer looks like a valid JPEG
-				if size > 2 {
-					// Display the frame directly on the LCD
-					unsafe {
-						lcd_guard.display_jpeg(buffer_ptr, size, display_x as i16, display_y as i16);
+								// Sleep a bit and continue to next iteration
+								crate::utils::delay::sleep(Duration::from_millis(100));
+								continue;
+							}
+						};
+
+						// Try to get a frame from the camera and display it directly
+						if let Some((buffer_ptr, size)) = camera_guard.get_frame() {
+							unsafe {
+								lcd_guard.display_jpeg(buffer_ptr, size, display_x as i16, display_y as i16);
+							}
+						}
 					}
-					log::debug!("Displayed frame on LCD");
-				} else {
-					log::error!("Invalid frame data: size too small");
-				}
-			} else {
-				log::debug!("No camera frame available");
-			}
 
-			drop(lcd_guard);
-			drop(camera_guard);
-		});
+					// This helps maintain touch responsiveness
+					crate::utils::delay::sleep(Duration::from_millis(50));
+				}
+			})
+			.expect("Failed to spawn camera thread");
 	}
 
 	/// Process QR code from camera frame

@@ -140,18 +140,16 @@ impl Platform for ESP32Backend {
 		let window_scale_factor = self
 			.window
 			.scale_factor();
-		// Lock LCD and touch screen
-		let lcd_guard = LCD
-			.lock()
-			.unwrap();
-		let touch_guard = TOUCH
-			.lock()
-			.unwrap();
 		// Track time since last touch event
 		let mut last_touch_time: u64 = 0;
 
 		// Clear the screen to black
-		lcd_guard.fill_screen(0x0000);
+		{
+			let lcd_guard = LCD
+				.lock()
+				.unwrap();
+			lcd_guard.fill_screen(0x0000);
+		}
 
 		// Main event loop
 		loop {
@@ -172,7 +170,18 @@ impl Platform for ESP32Backend {
 			// unnecessary redraws, lowering the frequency of full-screen draws.
 			let current_time = (unsafe { esp_idf_sys::esp_timer_get_time() } / 1000) as u64;
 			if current_time - last_touch_time >= TOUCH_DEBOUNCE_MS {
-				if touch_guard.touched(&mut x, &mut y) {
+				let touch_result = {
+					let touch_guard = TOUCH
+						.lock()
+						.unwrap();
+					if touch_guard.touched(&mut x, &mut y) {
+						Some((x, y))
+					} else {
+						None
+					}
+				};
+
+				if let Some((x, y)) = touch_result {
 					// Convert touch coordinates to Slint position
 					let position = slint::PhysicalPosition::new(x as _, y as _).to_logical(window_scale_factor);
 
@@ -278,19 +287,24 @@ impl Platform for ESP32Backend {
 						}
 					}
 
-					crate::drivers::lcd::TFT::draw_transaction(|| {
-						if is_large_region {
-							lcd_guard.draw_rgb_bitmap(
-								0,
-								0,
-								drawing_buffer_slice,
-								DISPLAY_WIDTH as i16,
-								DISPLAY_HEIGHT as i16,
-							);
-						} else {
-							lcd_guard.draw_rgb_bitmap(x, y, &region_buffer[..region_size], width, height);
-						}
-					});
+					{
+						let lcd_guard = LCD
+							.lock()
+							.unwrap();
+						crate::drivers::lcd::TFT::draw_transaction(|| {
+							if is_large_region {
+								lcd_guard.draw_rgb_bitmap(
+									0,
+									0,
+									drawing_buffer_slice,
+									DISPLAY_WIDTH as i16,
+									DISPLAY_HEIGHT as i16,
+								);
+							} else {
+								lcd_guard.draw_rgb_bitmap(x, y, &region_buffer[..region_size], width, height);
+							}
+						});
+					}
 				});
 		}
 	}

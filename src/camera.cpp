@@ -115,8 +115,6 @@ uint8_t readBuffer(uint8_t* imagebuf, uint8_t length)
             jpegHeadFlag = 0;
             // Signal that a new frame is available for display
             new_frame_available = true;
-
-            debug_println(2, "Frame received");
         }
     }
 
@@ -251,12 +249,8 @@ bool camera_start_stream(uint8_t resolution)
         return false;
     }
 
-    debug_println(3, "Sent start preview command to buffer");
-
     // Reset frame flags
     new_frame_available = false;
-
-    debug_println(1, "Camera stream started.");
     return true;
 }
 
@@ -283,9 +277,6 @@ bool camera_end_stream()
         return false;
     }
 
-    debug_println(3, "Sent stop preview command to buffer");
-
-    debug_println(1, "Camera stream stopped");
     return true;
 }
 
@@ -335,11 +326,6 @@ bool take_photo(uint8_t* buffer, size_t* size, size_t max_size)
         debug_println(0, "Failed to send take picture command");
         return false;
     }
-
-    debug_println(3, "Sent take picture command to buffer");
-
-    // Photo is handled by the callback
-    debug_println(1, "Photo taken.");
 
     return true;
 }
@@ -395,9 +381,6 @@ bool set_camera_resolution(uint8_t resolution)
         return false;
     }
 
-    debug_println(3, "Sent set resolution command to buffer");
-
-    debug_println(2, "Camera resolution set");
     return true;
 }
 
@@ -424,7 +407,6 @@ bool send_camera_command(uint8_t* command_data, uint8_t length) {
         return false;
     }
 
-    debug_println(3, "Command sent to queue");
     return true;
 }
 
@@ -451,5 +433,5 @@ void close_camera()
     // Unset camera initialized flag
     camera_initialized = false;
 
-    debug_println(1, "Camera closed");
+    debug_println(1, "Camera closed.");
 }

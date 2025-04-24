@@ -249,3 +249,27 @@ impl std::error::Error for ThreadError {}
 // FreeRTOS constants
 #[cfg(not(feature = "std"))]
 const portTICK_PERIOD_MS: u32 = 10;
+
+/// Spawn a new thread with the given name and function
+///
+/// This is a convenience function that creates a thread with a default stack
+/// size and the specified name.
+///
+/// # Arguments
+///
+/// * `name` - The name of the thread
+/// * `f` - The function to run in the thread
+///
+/// # Returns
+///
+/// A `JoinHandle` that can be used to wait for the thread to finish
+pub fn spawn<F, T>(name: &str, f: F) -> Result<JoinHandle<T>, ThreadError>
+where
+	F: FnOnce() -> T,
+	F: Send + 'static,
+	T: Send + 'static,
+{
+	Builder::new()
+		.name(name.to_string())
+		.spawn(f)
+}

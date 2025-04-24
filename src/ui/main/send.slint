@@ -68,23 +68,12 @@ export component SlintSend inherits Window {
             }
         }
 
-        // Camera view area - this is a placeholder
-        // The actual camera feed is drawn directly to the LCD
+        // Camera view area - this is a placeholder as the camera feed will
+        // be drawn directly to the screen
         camera-area := Rectangle {
             width: 100%;
-            height: 400px;
+            height: 480px;
             background: #000000;
-
-            // Scanning overlay
-            Rectangle {
-                width: 320px;
-                height: 240px;
-                x: (parent.width - self.width) / 2;
-                y: (parent.height - self.height) / 2;
-                border-width: 2px;
-                border-color: Palette.primary;
-                background: transparent;
-            }
         }
 
         // Spacer
