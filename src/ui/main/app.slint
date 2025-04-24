@@ -5,6 +5,7 @@ import { SlintReceive } from "receive.slint";
 import { PopupDialog } from "../components/popup_dialog.slint";
 import { SlintLoadingScreen } from "../components/loading_screen.slint";
 import { SlintSettings } from "settings/mod.slint";
+import { SlintSend } from "send.slint";
 import { Section } from "settings/device.slint";
 import { Palette, Icons } from "../theme.slint";
 
@@ -14,6 +15,7 @@ export enum AppState {
     Home,
     Settings,
     Receive,
+    Send,
     SetupWizard
 }
 
@@ -38,6 +40,10 @@ export component SlintMainApp inherits Window {
     in-out property <string> active-input: "none"; // "none", "amount", "label", "message"
     in-out property <bool> keyboard-visible: false;
     in-out property <bool> numberpad-visible: false;
+
+    // Send screen properties
+    in-out property <bool> flashlight-on: false;
+    in-out property <image> camera-feed;
 
     // Settings properties
     in property <[Section]> device-info-sections: [];
@@ -70,6 +76,10 @@ export component SlintMainApp inherits Window {
     callback receive-back-clicked();
     callback generate-bip21-qr-code(string, string, string, string);
     callback validate-and-update-amount(string, string);
+
+    // Send screen callbacks
+    callback send-back-clicked();
+    callback toggle-flash();
 
     // Public functions
     public function show-error(message: string) {
@@ -126,24 +136,35 @@ export component SlintMainApp inherits Window {
             main-container.visible: false;
             settings-container.visible: false;
             receive-container.visible: false;
+            send-container.visible: false;
         }
         main when current-state == AppState.Home: {
             pin-login-container.visible: false;
             main-container.visible: true;
             settings-container.visible: false;
             receive-container.visible: false;
+            send-container.visible: false;
         }
         settings when current-state == AppState.Settings: {
             pin-login-container.visible: false;
             main-container.visible: false;
             settings-container.visible: true;
             receive-container.visible: false;
+            send-container.visible: false;
         }
         receive when current-state == AppState.Receive: {
             pin-login-container.visible: false;
             main-container.visible: false;
             settings-container.visible: false;
             receive-container.visible: true;
+            send-container.visible: false;
+        }
+        send when current-state == AppState.Send: {
+            pin-login-container.visible: false;
+            main-container.visible: false;
+            settings-container.visible: false;
+            receive-container.visible: false;
+            send-container.visible: true;
         }
     ]
 
@@ -285,6 +306,30 @@ export component SlintMainApp inherits Window {
             show-error(message) => {
                 // Show error message
                 root.show-error(message);
+            }
+        }
+    }
+
+    // Send screen container
+    send-container := Rectangle {
+        z: 0;
+        visible: false;
+        width: parent.width;
+        height: parent.height;
+
+        send-screen := SlintSend {
+            is-visible: true;
+            flashlight-on <=> root.flashlight-on;
+            camera-feed: root.camera-feed;
+
+            back-clicked => {
+                // Forward back button click to parent
+                root.send-back-clicked();
+            }
+
+            toggle-flash => {
+                // Toggle flashlight
+                root.toggle-flash();
             }
         }
     }

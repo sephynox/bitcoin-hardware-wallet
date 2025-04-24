@@ -25,8 +25,6 @@ void arducamUartWriteBuff(uint8_t* buff, uint16_t length)
 {
     SerialWriteBuff(buff, length);
     delayUs(12);
-    // for (uint16_t i = 0; i < length; i++)
-    //     arducamUartWrite(buff[i]);
 }
 
 uint32_t arducamUartAvailable(void)

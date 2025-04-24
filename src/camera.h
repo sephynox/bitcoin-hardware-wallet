@@ -28,7 +28,5 @@ bool take_photo(uint8_t* buffer, size_t* size, size_t max_size);
 bool set_camera_resolution(uint8_t resolution);
 // Close camera and release resources
 void close_camera();
-// Debug function to print camera status
-void print_camera_status();
 
 #endif // CAMERA_H

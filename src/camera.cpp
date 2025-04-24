@@ -35,7 +35,7 @@ uint32_t frame_buffer_capacity = 0;
 // Task
 TaskHandle_t camera_task_handle = NULL;
 
-// Clear buffer callback for camera 
+// Clear buffer callback for camera
 void clearBuffer()
 {
     // Clean up frame buffer
@@ -115,6 +115,15 @@ void stop_preview()
     readImageLength = 0;
     jpegHeadFlag    = 0;
     uint32_t len    = 9;
+
+    arducamUartWrite(0xff);
+    arducamUartWrite(0xBB);
+    arducamUartWrite(0xff);
+    arducamUartWrite(0xAA);
+    arducamUartWrite(0x06);
+    arducamUartWriteBuff((uint8_t*)&len, 4);
+    arducamUartWrite(0xff);
+    arducamUartWrite(0xBB);
 }
 
 bool init_camera()
@@ -182,7 +191,7 @@ bool camera_start_stream(uint8_t resolution)
         return false;
     }
     
-    debug_println(1, "Starting camera stream...");
+    debug_println(3, "Starting camera stream...");
     
     // Map resolution value to camera mode
     CAM_VIDEO_MODE mode;
@@ -202,6 +211,8 @@ bool camera_start_stream(uint8_t resolution)
     // Set video mode and start preview
     startPreview(&myCAM, mode);
     
+    debug_println(3, "Preview started");
+
     // Reset frame flags
     new_frame_available = false;
 

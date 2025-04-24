@@ -323,4 +323,10 @@ extern "C"
 	{
 		return camera_get_current_frame(buffer, size);
 	}
+
+	bool camera_close()
+	{
+		close_camera();
+		return true;
+	}
 }

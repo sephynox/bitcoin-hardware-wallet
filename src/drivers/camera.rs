@@ -14,6 +14,7 @@ extern "C" {
 	fn camera_start_streaming(resolution: u8) -> bool;
 	fn camera_stop_streaming() -> bool;
 	fn camera_get_frame(buffer: *mut *mut u8, size: *mut u32) -> bool;
+	fn camera_close() -> bool;
 
 	// Utilities
 	fn millis() -> u32;
@@ -23,6 +24,7 @@ extern "C" {
 static CAMERA_SETUP: AtomicBool = AtomicBool::new(false);
 
 /// Safe wrapper for Camera functionality
+#[derive(Clone)]
 pub struct Camera;
 
 impl Default for Camera {
@@ -36,17 +38,25 @@ impl Camera {
 	pub fn new() -> Self {
 		// Only initialize once
 		if !CAMERA_SETUP.load(Ordering::Relaxed) {
-			unsafe {
-				if setup_camera() {
-					CAMERA_SETUP.store(true, Ordering::Relaxed);
-					log::debug!("Camera initialized successfully");
-				} else {
-					log::error!("Failed to initialize camera");
-				}
-			}
+			// Any initializing if needed
+			CAMERA_SETUP.store(true, Ordering::Relaxed);
 		}
 
 		Camera
+	}
+
+	/// Start the camera.
+	///
+	/// This is required before streaming or taking photos.
+	pub fn start_camera(&self) -> bool {
+		unsafe { setup_camera() }
+	}
+
+	/// Stop the camera.
+	///
+	/// This should be called when the camera is no longer needed.
+	pub fn stop_camera(&self) -> bool {
+		unsafe { camera_close() }
 	}
 
 	/// Start camera streaming with specified resolution
@@ -89,6 +99,12 @@ impl Camera {
 		log::debug!("Testing camera streaming...");
 
 		let mut flash_enabled = false;
+
+		// Start the camera
+		if !self.start_camera() {
+			log::error!("Failed to start camera");
+			return;
+		}
 
 		// Start camera streaming with low resolution (QQVGA - 0)
 		if !self.start_streaming(0) {
@@ -185,6 +201,11 @@ impl Camera {
 		// Stop streaming
 		if !self.stop_streaming() {
 			log::error!("Failed to stop camera streaming");
+		}
+
+		// Close the camera
+		if !self.stop_camera() {
+			log::error!("Failed to close camera");
 		}
 
 		log::debug!("Camera test completed");

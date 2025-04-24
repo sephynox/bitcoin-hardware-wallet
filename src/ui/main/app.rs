@@ -6,8 +6,11 @@ use slint::ComponentHandle;
 use crate::ui::main::home::HomeManager;
 use crate::ui::main::login::LoginManager;
 use crate::ui::main::receive::ReceiveManager;
+use crate::ui::main::send::SendManager;
 use crate::ui::main::settings::SettingsManager;
 use crate::ui::{AppState, SlintMainApp};
+use crate::CAMERA;
+use crate::FLASH_LED;
 use crate::WALLET;
 
 /// Main application window manager
@@ -18,6 +21,7 @@ pub struct MainAppWindow {
 	login_manager: Arc<LoginManager>,
 	settings_manager: SettingsManager,
 	receive_manager: Arc<ReceiveManager>,
+	send_manager: Arc<SendManager>,
 }
 
 impl MainAppWindow {
@@ -25,14 +29,17 @@ impl MainAppWindow {
 	pub fn new() -> Result<Self, slint::PlatformError> {
 		let ui = Rc::new(SlintMainApp::new().unwrap());
 		let wallet = Arc::clone(&WALLET);
+		let camera = Arc::clone(&CAMERA);
+		let flash = Arc::clone(&FLASH_LED);
 
 		// Create managers
 		let login_manager = Arc::new(LoginManager::new(wallet.clone()));
 		let home_manager = Arc::new(HomeManager::new(wallet.clone()));
 		let receive_manager = Arc::new(ReceiveManager::new(wallet.clone()));
+		let send_manager = Arc::new(SendManager::new(wallet.clone(), camera, flash));
 		let settings_manager = SettingsManager::new(wallet);
 
-		Ok(Self { ui, home_manager, login_manager, settings_manager, receive_manager })
+		Ok(Self { ui, home_manager, login_manager, settings_manager, receive_manager, send_manager })
 	}
 
 	/// Initialize the window and set up event handlers
@@ -65,16 +72,7 @@ impl MainAppWindow {
 				ui.set_current_state(AppState::Home);
 			});
 
-		let ui_weak = self
-			.ui
-			.as_weak();
-		self.ui
-			.on_send_clicked(move || {
-				log::debug!("Send button clicked");
-				let _ui = ui_weak.unwrap();
-				// TODO: Implement send screen
-			});
-
+		// Note: Send button handler is set up in the send_manager
 		// Note: Receive button handler is set up in the receive_manager
 
 		// Set up all screen handlers
@@ -83,6 +81,8 @@ impl MainAppWindow {
 		self.settings_manager
 			.setup(&self.ui);
 		self.receive_manager
+			.setup(&self.ui);
+		self.send_manager
 			.setup(&self.ui);
 
 		// Check wallet existence and set appropriate state

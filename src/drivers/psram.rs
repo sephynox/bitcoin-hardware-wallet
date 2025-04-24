@@ -19,8 +19,6 @@ extern "C" {
 	pub fn ps_calloc(n: usize, size: usize) -> *mut u8;
 	pub fn psramInit() -> bool;
 	pub fn psramFound() -> bool;
-
-	pub fn debug_println(level: u8, msg: *const u8);
 }
 
 // SPIRAM capability flag for external RAM
