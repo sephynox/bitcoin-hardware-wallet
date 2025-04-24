@@ -1,3 +1,5 @@
+#![allow(unused)]
+
 use alloc::sync::Arc;
 use alloc::time::Duration;
 use core::sync::atomic::{AtomicBool, Ordering};
@@ -225,7 +227,6 @@ impl SendManager {
 
 		// Use the full camera resolution for better QR code scanning
 		let display_width = camera_width;
-		let display_height = camera_height;
 
 		// Screen and UI dimensions
 		let screen_width = 480;
