@@ -303,7 +303,7 @@ impl TFT {
 	}
 
 	/// Displays a JPEG image at the specified coordinates
-	pub fn display_jpeg(&self, buffer: *const u8, size: u32, x: i16, y: i16) {
+	pub unsafe fn display_jpeg(&self, buffer: *const u8, size: u32, x: i16, y: i16) {
 		unsafe {
 			lcd_draw_jpg(x, y, buffer, size);
 		}

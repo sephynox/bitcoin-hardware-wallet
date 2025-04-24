@@ -138,7 +138,9 @@ impl Camera {
 			// Get a frame from the camera
 			if let Some((buffer, size)) = self.get_frame() {
 				// Display the frame on the LCD
-				lcd.display_jpeg(buffer, size, display_x, display_y);
+				unsafe {
+					lcd.display_jpeg(buffer, size, display_x, display_y);
+				}
 			}
 
 			// Check for touch input on the flash button
