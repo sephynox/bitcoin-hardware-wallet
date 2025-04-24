@@ -85,16 +85,6 @@ uint8_t readBuffer(uint8_t* imagebuf, uint8_t length)
         memcpy(frame_buffer, imagebuf, length);
         frame_buffer_length = length;
         accumulatedLength = length;
-        
-        // Original ArduCAM protocol handling
-        arducamUartWrite(0xff);
-        arducamUartWrite(0xAA);
-        arducamUartWrite(0x01);
-        arducamUartWrite((uint8_t)(myCAM.totalLength & 0xff));
-        arducamUartWrite((uint8_t)((myCAM.totalLength >> 8) & 0xff));
-        arducamUartWrite((uint8_t)((myCAM.totalLength >> 16) & 0xff));
-        arducamUartWrite((uint8_t)((myCAM.receivedLength >> 24) & 0xff));
-        arducamUartWrite(myCAM.currentPixelFormat);
     } else if (jpegHeadFlag == 1) {
         // Continue receiving frame data
         readImageLength += length;
@@ -111,19 +101,8 @@ uint8_t readBuffer(uint8_t* imagebuf, uint8_t length)
             (myCAM.totalLength - accumulatedLength < 100 && accumulatedLength >= myCAM.totalLength * 0.95)) {
             // Frame complete or close enough
             jpegHeadFlag = 0;
-            
             // Signal that a new frame is available for display
             new_frame_available = true;
-
-            char debug_msg[100];
-            sprintf(debug_msg, "Frame complete: %lu/%lu bytes", 
-                    (unsigned long)frame_buffer_length, 
-                    (unsigned long)myCAM.totalLength);
-            debug_println(1, debug_msg);
-            
-            // Original ArduCAM protocol handling
-            arducamUartWrite(0xff);
-            arducamUartWrite(0xBB);
         }
     }
     
@@ -136,15 +115,6 @@ void stop_preview()
     readImageLength = 0;
     jpegHeadFlag    = 0;
     uint32_t len    = 9;
-
-    arducamUartWrite(0xff);
-    arducamUartWrite(0xBB);
-    arducamUartWrite(0xff);
-    arducamUartWrite(0xAA);
-    arducamUartWrite(0x06);
-    arducamUartWriteBuff((uint8_t*)&len, 4);
-    arducamUartWrite(0xff);
-    arducamUartWrite(0xBB);
 }
 
 bool init_camera()
@@ -200,15 +170,7 @@ void camera_task(void* parameter)
             }
         }
 
-        // Check if we have a complete frame
-        if (new_frame_available && frame_buffer != NULL) {
-            char debug_msg[50];
-            sprintf(debug_msg, "New frame ready: %lu bytes", (unsigned long)frame_buffer_length);
-            debug_println(1, debug_msg);
-        }
-
         captureThread(&myCAM);
-        vTaskDelay(20/portTICK_PERIOD_MS);
     }
 }
 
@@ -248,9 +210,9 @@ bool camera_start_stream(uint8_t resolution)
         xTaskCreate(
             camera_task,          // Task function
             "camera_task",        // Name
-            4096,                 // Stack size
+            8192,                 // Stack size
             NULL,                 // Parameters
-            5,                    // Priority
+            10,                   // Priority
             &camera_task_handle   // Task handle
         );
         
@@ -262,6 +224,55 @@ bool camera_start_stream(uint8_t resolution)
 
     debug_println(1, "Camera stream started");
     return true;
+}
+
+// Sometimes stopPreview() can freeze the system, this is a workaround.
+bool camera_tasked_stop_preview() {
+    // Use a timeout approach to prevent freezing
+    uint32_t stop_timeout = 1000; // 1 second timeout
+    uint32_t start_time = millis();
+    
+    // Try to stop preview with timeout protection
+    bool stop_success = false;
+    
+    // Create a separate task to attempt the stop operation
+    TaskHandle_t stop_task_handle = NULL;
+    xTaskCreate(
+        [](void* param) {
+            ArducamCamera* cam = (ArducamCamera*)param;
+            stopPreview(cam);
+            vTaskDelete(NULL);
+        },
+        "stop_preview_task",
+        4096,
+        &myCAM,
+        10,
+        &stop_task_handle
+    );
+    
+    // Wait for task to complete or timeout
+    while (!stop_success && (millis() - start_time < stop_timeout)) {
+        // Check if task completed
+        if (eTaskGetState(stop_task_handle) == eDeleted) {
+            stop_success = true;
+        }
+        delay(10);
+    }
+    
+    // If still running after timeout, delete the task
+    if (!stop_success) {
+        debug_println(1, "WARNING: stopPreview timed out, continuing anyway");
+        if (stop_task_handle != NULL) {
+            vTaskDelete(stop_task_handle);
+        }
+
+        // Force the CS pin high to deactivate the camera
+        digitalWrite(PIN_NUM_CS, HIGH);
+    } else {
+        debug_println(3, "stopPreview completed successfully");
+    }
+    
+    return stop_success;
 }
 
 // End camera streaming
@@ -278,9 +289,8 @@ bool camera_end_stream()
     stopTask();
     // Clean up frame buffer
     clearBuffer();
-    
     // Stop preview
-    stopPreview(&myCAM);
+    camera_tasked_stop_preview();
 
     debug_println(1, "Camera stream stopped");
     return true;
@@ -307,11 +317,6 @@ bool camera_get_current_frame(uint8_t** buffer, uint32_t* size)
     // Return the current frame
     *buffer = frame_buffer;
     *size = frame_buffer_length;
-    
-    char debug_msg[50];
-    sprintf(debug_msg, "Returning frame: %lu bytes", (unsigned long)frame_buffer_length);
-    debug_println(1, debug_msg);
-    
     // Reset flag so we don't return the same frame multiple times
     new_frame_available = false;
     
@@ -386,7 +391,7 @@ bool set_camera_resolution(uint8_t resolution)
 void close_camera()
 {
     if (camera_initialized) {
-        stopPreview(&myCAM);
+        camera_tasked_stop_preview();
         camera_initialized = false;
     }
 

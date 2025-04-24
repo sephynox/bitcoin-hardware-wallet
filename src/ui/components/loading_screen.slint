@@ -1,5 +1,5 @@
 // Loading screen component with custom simple animation
-// No external imports needed
+import { Palette } from "../theme.slint";
 
 /// Loading screen component with overlay, text and simple dots animation
 export component SlintLoadingScreen {
@@ -7,8 +7,8 @@ export component SlintLoadingScreen {
     in-out property <string> message: "Calculating thingamajigs...";
     in-out property <bool> is-visible: false;
 
-    in property <length> screen-width: 480px;
-    in property <length> screen-height: 800px;
+    in property <length> screen-width: Palette.screen-width;
+    in property <length> screen-height: Palette.screen-height;
 
     z: 1000; // Ensure the loading screen is on top
 

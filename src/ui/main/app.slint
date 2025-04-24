@@ -153,6 +153,7 @@ export component SlintMainApp inherits Window {
 
     // PIN login screen
     pin-login-container := Rectangle {
+        z: 0;
         visible: true;
         width: parent.width;
         height: parent.height;
@@ -166,6 +167,7 @@ export component SlintMainApp inherits Window {
 
     // Main application screen
     main-container := Rectangle {
+        z: 0;
         visible: false;
         width: parent.width;
         height: parent.height;
@@ -195,6 +197,7 @@ export component SlintMainApp inherits Window {
 
     // Settings screen container
     settings-container := Rectangle {
+        z: 0;
         visible: false;
         width: parent.width;
         height: parent.height;
@@ -236,15 +239,9 @@ export component SlintMainApp inherits Window {
         }
     }
 
-    // Loading screen overlay
-    loading-screen := SlintLoadingScreen {
-        screen-width: parent.width;
-        screen-height: parent.height;
-        is-visible: false;
-    }
-
     // Receive screen container
     receive-container := Rectangle {
+        z: 0;
         visible: false;
         width: parent.width;
         height: parent.height;
@@ -256,7 +253,7 @@ export component SlintMainApp inherits Window {
             label <=> root.receive-label;
             message <=> root.receive-message;
             qr-image: root.receive-qr-code;
-            show-qr-modal: root.show-receive-qr-modal;
+            show-qr-modal <=> root.show-receive-qr-modal;
             active-input <=> root.active-input;
             keyboard-visible <=> root.keyboard-visible;
             numberpad-visible <=> root.numberpad-visible;
@@ -292,8 +289,17 @@ export component SlintMainApp inherits Window {
         }
     }
 
+    // Loading screen overlay
+    loading-screen := SlintLoadingScreen {
+        z: 1000;
+        screen-width: parent.width;
+        screen-height: parent.height;
+        is-visible: false;
+    }
+
     // Error dialog for showing error messages
     error-dialog := PopupDialog {
+        z: 100;
         screen-width: parent.width;
         screen-height: parent.height;
         is-visible: false;

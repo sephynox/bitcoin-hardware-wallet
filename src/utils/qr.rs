@@ -1,5 +1,5 @@
 use image::{imageops, DynamicImage, Rgba, RgbaImage};
-use qrcodegen::{QrCode, QrCodeEcc};
+use qrcodegen_no_heap::{QrCode, QrCodeEcc, Version};
 use resvg::usvg::Tree;
 
 use crate::utils::errors::QrCodeError;
@@ -7,6 +7,9 @@ use crate::utils::image::colorize_image;
 
 /// Result type that uses the QrCodeError type
 pub type QrCodeResult<T = ()> = Result<T, QrCodeError>;
+
+/// Maximum buffer length for QR code generation
+const BUFFER_LEN_MAX: usize = Version::MAX.buffer_len();
 
 /// Generate a raw QR code buffer from input data
 ///
@@ -18,9 +21,23 @@ pub type QrCodeResult<T = ()> = Result<T, QrCodeError>;
 /// * `QrCodeResult<Vec<u8>>` - The QR code buffer, or an error if generation
 ///   failed
 pub fn generate_qr_code(data: &str, size: usize) -> QrCodeResult<Vec<u8>> {
-	// Create a QR code with medium error correction
-	let qr_code = QrCode::encode_text(data, QrCodeEcc::High)
-		.map_err(|e| QrCodeError::GenerationError { message: e.to_string() })?;
+	// Create a QR code with high error correction
+	// qrcodegen_no_heap requires temp buffers and more parameters
+	let mut temp_buffer = [0u8; BUFFER_LEN_MAX];
+	let mut qr_buffer = [0u8; BUFFER_LEN_MAX];
+
+	// Use the new encode_text signature with all required parameters
+	let qr_code = QrCode::encode_text(
+		data,
+		&mut temp_buffer,
+		&mut qr_buffer,
+		QrCodeEcc::High,
+		qrcodegen_no_heap::Version::MIN,
+		qrcodegen_no_heap::Version::MAX,
+		None,
+		true,
+	)
+	.map_err(|e| QrCodeError::GenerationError { message: e.to_string() })?;
 
 	// Get the QR code dimensions
 	let module_count = qr_code.size() as usize;

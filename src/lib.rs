@@ -248,7 +248,7 @@ extern "C" fn system_setup() {
 		tft.test_display();
 
 		// Run camera test
-		camera.test_camera(&tft);
+		camera.test_camera(&tft, &touch_screen, &flash_led);
 
 		// Run flash LED test
 		flash_led.test_flash();
