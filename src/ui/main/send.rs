@@ -93,8 +93,8 @@ impl SendManager {
 					return;
 				}
 
-				// Try to start streaming
-				if !camera_guard.start_streaming(1) {
+				// Try to start streaming with QQVGA resolution (320x240)
+				if !camera_guard.start_streaming(0) {
 					log::error!("Failed to start camera streaming");
 					ui.invoke_show_error("Camera Error".into());
 					ui.invoke_hide_loading();
@@ -221,24 +221,22 @@ impl SendManager {
 
 	/// Start camera processing thread
 	fn start_camera_thread(camera: Arc<Mutex<Camera>>, lcd: Arc<Mutex<TFT>>, running: Arc<AtomicBool>) {
-		// Camera feed dimensions (higher resolution)
-		let camera_width = 640;
-		let camera_height = 480;
+		// Camera feed dimensions (QQVGA resolution)
+		let camera_width = 320;
+		let camera_height = 240;
 
-		// Use the full camera resolution for better QR code scanning
+		// Use the full camera resolution
 		let display_width = camera_width;
 
 		// Screen and UI dimensions
 		let screen_width = 480;
 		let header_height = 60;
 
-		// Horizontal position: center the 640px wide image on the 480px wide screen
-		// This will be -80, shifting the image left by 80px
+		// Horizontal position: center the 320px wide image on the 480px wide screen
+		// This will be 80, centering the image
 		let display_x = (screen_width - display_width) / 2;
 		// Vertical position: position the camera feed to align with the camera area
-		// The camera area starts at header_height (60px) and is now 480px tall
-		// Since the camera feed is exactly 480px tall, we position it at the top of the
-		// camera area
+		// The camera area starts at header_height (60px) and is now 240px tall
 		let display_y = header_height;
 
 		// Spawn a new thread for camera processing with larger stack
