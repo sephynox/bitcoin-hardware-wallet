@@ -3,7 +3,6 @@
 #include "camera.h"
 #include <string.h>
 #include "Arducam_Mega.h"
-#include "ArducamLink.h"
 
 // External function declarations
 extern "C"
@@ -27,9 +26,6 @@ bool camera_exists = false;
 bool any_spi_initialized = false;
 
 // Camera operations
-uint8_t temp = 0xff;
-uint8_t commandBuff[20] = {0};
-uint8_t commandLength = 0;
 uint8_t sendFlag = TRUE;
 uint32_t readImageLength = 0;
 uint8_t jpegHeadFlag = 0;
@@ -43,8 +39,107 @@ uint8_t *frame_buffer = NULL;
 uint32_t frame_buffer_length = 0;
 uint32_t frame_buffer_capacity = 0;
 
-// Task
-TaskHandle_t camera_task_handle = NULL;
+// Process a camera command - Consolidated from ArducamLink.cpp
+uint8_t process_camera_command(ArducamCamera *camera, uint8_t *commandBuff)
+{
+    CamStatus state;
+    uint16_t gainValue = 0;
+    uint32_t exposureValue = 0;
+    uint32_t exposureLen1 = 0;
+    uint32_t exposureLen2 = 0;
+    uint32_t exposureLen3 = 0;
+
+    uint8_t cameraResolution = camera->currentPictureMode;
+    uint8_t cameraFormat = camera->currentPixelFormat;
+
+    switch (commandBuff[0])
+    {
+    case SET_PICTURE_RESOLUTION: // Set Camera Resolution
+        cameraResolution = commandBuff[1] & 0x0f;
+        cameraFormat = (commandBuff[1] & 0x70) >> 4;
+        takePicture(camera, (CAM_IMAGE_MODE)cameraResolution, (CAM_IMAGE_PIX_FMT)cameraFormat);
+        break;
+    case SET_VIDEO_RESOLUTION: // Set Video Resolution
+        cameraResolution = commandBuff[1] & 0x0f;
+        state = startPreview(camera, (CAM_VIDEO_MODE)cameraResolution);
+        if (state == CAM_ERR_NO_CALLBACK)
+        {
+            debug_println(0, "Callback function is not registered");
+        }
+        break;
+    case SET_BRIGHTNESS: // Set brightness
+        setBrightness(camera, (CAM_BRIGHTNESS_LEVEL)commandBuff[1]);
+        break;
+    case SET_CONTRAST: // Set Contrast
+        setContrast(camera, (CAM_CONTRAST_LEVEL)commandBuff[1]);
+        break;
+    case SET_SATURATION: // Set saturation
+        setSaturation(camera, (CAM_STAURATION_LEVEL)commandBuff[1]);
+        break;
+    case SET_EV: // Set EV
+        setEV(camera, (CAM_EV_LEVEL)commandBuff[1]);
+        break;
+    case SET_WHITEBALANCE: // Set White balance
+        setAutoWhiteBalanceMode(camera, (CAM_WHITE_BALANCE)commandBuff[1]);
+        break;
+    case SET_SPECIAL_EFFECTS: // Set Special effects
+        setColorEffect(camera, (CAM_COLOR_FX)commandBuff[1]);
+        break;
+    case SET_FOCUS_CONTROL: // Focus Control
+        setAutoFocus(camera, commandBuff[1]);
+        if (commandBuff[1] == 0)
+        {
+            setAutoFocus(camera, 0x02);
+        }
+        break;
+    case SET_EXPOSUREANDGAIN_CONTROL: // exposure and Gain control
+        setAutoExposure(camera, commandBuff[1] & 0x01);
+        setAutoISOSensitive(camera, commandBuff[1] & 0x01);
+        break;
+    case SET_WHILEBALANCE_CONTROL: // white balance control
+        setAutoWhiteBalance(camera, commandBuff[1] & 0x01);
+        break;
+    case SET_SHARPNESS:
+        setSharpness(camera, (CAM_SHARPNESS_LEVEL)commandBuff[1]);
+        break;
+    case SET_MANUAL_GAIN: // manual gain control
+        gainValue = (commandBuff[1] << 8) | commandBuff[2];
+        setISOSensitivity(camera, gainValue);
+        break;
+    case SET_MANUAL_EXPOSURE: // manual exposure control
+        exposureLen1 = commandBuff[1];
+        exposureLen2 = commandBuff[2];
+        exposureLen3 = commandBuff[3];
+        exposureValue = (exposureLen1 << 16) | (exposureLen2 << 8) | exposureLen3;
+        setAbsoluteExposure(camera, exposureValue);
+        break;
+    case GET_CAMERA_INFO: // Get Camera info
+        debug_println(2, "Camera info requested");
+        break;
+    case TAKE_PICTURE:
+        takePicture(camera, (CAM_IMAGE_MODE)cameraResolution, (CAM_IMAGE_PIX_FMT)cameraFormat);
+        break;
+    case DEBUG_WRITE_REGISTER:
+        debugWriteRegister(camera, commandBuff + 1);
+        break;
+    case STOP_STREAM:
+        stopPreview(camera);
+        break;
+    case GET_FRM_VER_INFO: // Get Firmware version info
+        debug_println(2, "Firmware version requested");
+        break;
+    case GET_SDK_VER_INFO: // Get sdk version info
+        debug_println(2, "SDK version requested");
+        break;
+    case RESET_CAMERA:
+        reset(camera);
+        break;
+    case SET_IMAGE_QUALITY:
+        setImageQuality(camera, (IMAGE_QUALITY)commandBuff[1]);
+        break;
+    }
+    return CAM_ERR_SUCCESS;
+}
 
 // Clear buffer callback for camera
 void clearBuffer()
@@ -60,20 +155,11 @@ void clearBuffer()
     }
 }
 
-void stopTask()
-{
-    if (camera_task_handle != NULL)
-    {
-        debug_println(2, "Stopping camera task");
-        vTaskDelete(camera_task_handle);
-        camera_task_handle = NULL;
-    }
-}
-
 // Read buffer callback for camera
 uint8_t readBuffer(uint8_t *imagebuf, uint8_t length)
 {
     static uint32_t accumulatedLength = 0;
+    static uint32_t frameCount = 0;
 
     if (imagebuf[0] == 0xff && imagebuf[1] == 0xd8)
     {
@@ -81,6 +167,7 @@ uint8_t readBuffer(uint8_t *imagebuf, uint8_t length)
         jpegHeadFlag = 1;
         readImageLength = 0;
         accumulatedLength = 0;
+        frameCount++;
 
         // Reset frame buffer
         if (frame_buffer != NULL)
@@ -108,14 +195,15 @@ uint8_t readBuffer(uint8_t *imagebuf, uint8_t length)
         readImageLength += length;
         accumulatedLength += length;
 
-        // Send the data to ArducamLink
-        // uartWriteBuffer(imagebuf, length);
-
         // Append to frame buffer if there's space
         if (frame_buffer != NULL && frame_buffer_length + length <= frame_buffer_capacity)
         {
             memcpy(frame_buffer + frame_buffer_length, imagebuf, length);
             frame_buffer_length += length;
+        }
+        else if (frame_buffer != NULL)
+        {
+            debug_println(0, "Frame buffer overflow - chunk discarded");
         }
 
         // Check if we've received the complete frame or close to it (within 100 bytes)
@@ -135,366 +223,344 @@ uint8_t readBuffer(uint8_t *imagebuf, uint8_t length)
 // Stop Callback
 void stop_callback()
 {
-    debug_println(3, "Stop callback, resetting camera...");
     reset(&myCAM);
 }
 
-// Camera task that runs the main camera loop
-void camera_task(void *parameter)
+//
+// Extern "C" functions for Rust FFI interface
+//
+
+extern "C"
 {
-    debug_println(1, "Camera task started");
-
-    char msg[255] = {0};
-
-    // Command data for receiving from queue
-    CommandData received_cmd;
-
-    while (1)
+    // Setup the camera for use
+    bool setup_camera()
     {
-        // Check for commands in the queue (non-blocking)
-        if (command_queue != NULL && xQueueReceive(command_queue, &received_cmd, 0) == pdTRUE)
+        if (camera_initialized)
         {
-            // Process the command
-            sprintf(msg, "Processing command from queue with length: %d", received_cmd.length);
-            debug_println(3, msg);
-
-            uartCommandProcessing(&myCAM, received_cmd.data);
+            debug_println(1, "Camera already initialized");
+            return true;
         }
 
-        captureThread(&myCAM);
-        vTaskDelay(10 / portTICK_PERIOD_MS);
-    }
-}
+        if (!camera_exists)
+        {
+            debug_println(3, "Initializing Camera...");
+            // Create camera with CS pin
+            myCAM = createArducamCamera(PIN_NUM_CS);
 
-bool init_camera()
-{
-    if (camera_initialized)
-    {
-        debug_println(1, "Camera already initialized");
+            camera_exists = true;
+        }
+
+        // Initialize camera
+        int result = begin(&myCAM);
+        if (result != 0)
+        {
+            debug_println(0, "Camera initialization failed");
+            return false;
+        }
+
+        // Initialize the command queue
+        if (command_queue == NULL)
+        {
+            command_queue = xQueueCreate(5, sizeof(CommandData)); // Buffer for 5 commands
+            if (command_queue == NULL)
+            {
+                debug_println(0, "Failed to create command queue");
+                return false;
+            }
+        }
+
+        // Register callbacks - this is critical for frame processing
+        registerCallback(&myCAM, readBuffer, 200, stop_callback);
+
+        camera_initialized = true;
+        any_spi_initialized = true;
+
         return true;
     }
 
-    if (!camera_exists)
+    // Start camera streaming with specified resolution
+    bool camera_start_streaming(uint8_t resolution)
     {
-        debug_println(3, "Initializing Camera...");
-        // Create camera with CS pin
-        myCAM = createArducamCamera(PIN_NUM_CS);
+        if (!camera_initialized)
+        {
+            // Initialize camera if not already initialized
+            if (!setup_camera())
+            {
+                debug_println(0, "Failed to initialize camera");
+                return false;
+            }
+        }
 
-        camera_exists = true;
+        debug_println(3, "Starting camera stream...");
+
+        // Map resolution value to camera mode
+        CAM_VIDEO_MODE mode;
+
+        switch (resolution)
+        {
+        case 0:
+            mode = CAM_VIDEO_MODE_0; // QQVGA
+            break;
+        case 1:
+            mode = CAM_VIDEO_MODE_1; // QVGA
+            break;
+        default:
+            mode = CAM_VIDEO_MODE_0; // Default to QQVGA
+            break;
+        }
+
+        // Create command buffer for SET_VIDEO_RESOLUTION
+        uint8_t cmd_buffer[2] = {0};
+        cmd_buffer[0] = SET_VIDEO_RESOLUTION; // Command ID
+        cmd_buffer[1] = (uint8_t)mode;        // Mode parameter
+
+        // Send the command to the buffer
+        if (!send_camera_command(cmd_buffer, 2))
+        {
+            debug_println(0, "Failed to send start stream command");
+            return false;
+        }
+
+        // Reset frame flags
+        new_frame_available = false;
+        return true;
     }
 
-    // Initialize camera
-    int result = begin(&myCAM);
-    if (result != 0)
+    // Stop camera streaming
+    bool camera_stop_streaming()
     {
-        debug_println(0, "Camera initialization failed");
-        return false;
+        if (!camera_initialized)
+        {
+            debug_println(0, "Camera not initialized");
+            return false;
+        }
+
+        // Clean up frame buffer
+        clearBuffer();
+
+        // Create command buffer for STOP_STREAM
+        uint8_t cmd_buffer[1] = {0};
+        cmd_buffer[0] = STOP_STREAM; // Command ID
+
+        // Send the command to the buffer
+        if (!send_camera_command(cmd_buffer, 1))
+        {
+            debug_println(0, "Failed to send stop stream command");
+            return false;
+        }
+
+        return true;
     }
 
-    // Initialize the command queue
-    if (command_queue == NULL)
+    // Set camera autofocus mode
+    bool camera_set_autofocus_mode(uint8_t mode)
     {
-        command_queue = xQueueCreate(5, sizeof(CommandData)); // Buffer for 5 commands
+        if (!camera_initialized)
+        {
+            debug_println(0, "Camera not initialized, cannot set autofocus");
+            return false;
+        }
+
+        // Create command buffer for SET_FOCUS_CONTROL
+        uint8_t cmd_buffer[2] = {0};
+        cmd_buffer[0] = SET_FOCUS_CONTROL; // Command ID
+        cmd_buffer[1] = mode;              // Mode parameter
+
+        // Send the command to the buffer
+        if (!send_camera_command(cmd_buffer, 2))
+        {
+            debug_println(0, "Failed to send set autofocus command");
+            return false;
+        }
+
+        return true;
+    }
+
+    // Get current camera frame
+    bool camera_get_frame(uint8_t **buffer, uint32_t *size)
+    {
+        static uint32_t frame_request_count = 0;
+        static uint32_t frame_success_count = 0;
+        frame_request_count++;
+
+        if (!camera_initialized)
+        {
+            debug_println(0, "Camera not initialized when requesting frame");
+            return false;
+        }
+
+        // Check if a new frame is available
+        if (!new_frame_available)
+        {
+            return false;
+        }
+
+        if (frame_buffer == NULL)
+        {
+            debug_println(0, "Frame buffer is NULL despite new_frame_available=true");
+            new_frame_available = false; // Reset the flag since we can't return this frame
+            return false;
+        }
+
+        // Return the current frame
+        *buffer = frame_buffer;
+        *size = frame_buffer_length;
+        // Reset flag so we don't return the same frame multiple times
+        new_frame_available = false;
+
+        // Increment success counter and log
+        frame_success_count++;
+        return true;
+    }
+
+    // Send a command to the camera task via the queue
+    bool send_camera_command(uint8_t *command_data, uint8_t length)
+    {
         if (command_queue == NULL)
         {
-            debug_println(0, "Failed to create command queue");
+            debug_println(0, "Command queue not initialized");
             return false;
         }
-        debug_println(2, "Command queue created");
-    }
 
-    debug_println(2, "Camera begin completed!");
-
-    // Register callbacks
-    registerCallback(&myCAM, readBuffer, 200, stop_callback);
-    debug_println(2, "Camera callbacks registered");
-
-    // Start the camera task if not already running
-    if (camera_task_handle == NULL)
-    {
-        xTaskCreate(
-            camera_task,        // Task function
-            "camera_task",      // Name
-            8192,               // Stack size
-            NULL,               // Parameters
-            10,                 // Priority
-            &camera_task_handle // Task handle
-        );
-
-        if (camera_task_handle == NULL)
+        if (length > sizeof(CommandData::data))
         {
-            debug_println(0, "Failed to create camera task");
+            debug_println(0, "Command too long for queue");
             return false;
+        }
+
+        // Create command data structure
+        CommandData cmd_data;
+        memcpy(cmd_data.data, command_data, length);
+        cmd_data.length = length;
+
+        // Send to queue with timeout
+        if (xQueueSend(command_queue, &cmd_data, pdMS_TO_TICKS(100)) != pdTRUE)
+        {
+            debug_println(0, "Failed to send command to queue (queue might be full)");
+            return false;
+        }
+
+        return true;
+    }
+
+    // Set picture resolution and format
+    bool camera_set_picture_resolution(uint8_t resolution, uint8_t format)
+    {
+        if (!camera_initialized)
+        {
+            debug_println(0, "Camera not initialized");
+            return false;
+        }
+
+        // Format is in bits 6:4, resolution is in bits 3:0
+        uint8_t format_value = (format << 4);
+        uint8_t resolution_value = resolution & 0x0F;
+        uint8_t combined = format_value | resolution_value;
+
+        // Create command data
+        uint8_t cmd[2] = {SET_PICTURE_RESOLUTION, combined};
+
+        // Send the command
+        return send_camera_command(cmd, 2);
+    }
+
+    // Set camera brightness
+    bool camera_set_brightness(uint8_t brightness)
+    {
+        if (!camera_initialized)
+        {
+            debug_println(0, "Camera not initialized");
+            return false;
+        }
+
+        // Create command data
+        uint8_t cmd[2] = {SET_BRIGHTNESS, brightness};
+
+        // Send the command
+        return send_camera_command(cmd, 2);
+    }
+
+    // Take a picture
+    bool camera_take_picture()
+    {
+        if (!camera_initialized)
+        {
+            debug_println(0, "Camera not initialized");
+            return false;
+        }
+
+        // Create command data
+        uint8_t cmd[1] = {TAKE_PICTURE};
+
+        // Send the command
+        return send_camera_command(cmd, 1);
+    }
+
+    // Reset the camera
+    bool camera_reset()
+    {
+        if (!camera_initialized)
+        {
+            debug_println(0, "Camera not initialized");
+            return false;
+        }
+
+        // Create command data
+        uint8_t cmd[1] = {RESET_CAMERA};
+
+        // Send the command
+        return send_camera_command(cmd, 1);
+    }
+
+    // Process camera frames - can be called from Rust
+    void tick_camera_process(void *camera_ptr)
+    {
+        // If camera_ptr is NULL, use the global myCAM instance
+        ArducamCamera *camera = (camera_ptr == NULL) ? &myCAM : (ArducamCamera *)camera_ptr;
+
+        // Check if there are any commands in the queue
+        if (command_queue != NULL)
+        {
+            CommandData received_cmd;
+            if (xQueueReceive(command_queue, &received_cmd, 0) == pdTRUE)
+            {
+                // Process the command
+                debug_println(3, "Processing command from queue");
+                process_camera_command(camera, received_cmd.data);
+            }
+        }
+
+        // Capture a frame if the camera is initialized
+        if (camera_initialized)
+        {
+            // This will trigger the readBuffer callback when data is available
+            // Call the Arducam library function to capture a frame exactly as in the original working code
+            captureThread(camera);
         }
     }
 
-    camera_initialized = true;
-    any_spi_initialized = true;
-
-    return true;
-}
-
-// Start camera streaming
-bool camera_start_stream(uint8_t resolution)
-{
-    if (!camera_initialized)
+    // Close camera and release resources
+    bool camera_close()
     {
-        // Initialize camera if not already initialized
-        init_camera();
+        if (!camera_initialized)
+        {
+            debug_println(0, "Camera not initialized, cannot close");
+            return false;
+        }
+
+        // Stop the stream
+        camera_stop_streaming();
+
+        // Delete the command queue if it exists
+        if (command_queue != NULL)
+        {
+            vQueueDelete(command_queue);
+            command_queue = NULL;
+        }
+
+        // Unset camera initialized flag
+        camera_initialized = false;
+        return true;
     }
 
-    debug_println(3, "Starting camera stream...");
-
-    // Map resolution value to camera mode
-    CAM_VIDEO_MODE mode;
-
-    switch (resolution)
-    {
-    case 0:
-        mode = CAM_VIDEO_MODE_0; // QQVGA
-        break;
-    case 1:
-        mode = CAM_VIDEO_MODE_1; // QVGA
-        break;
-    default:
-        mode = CAM_VIDEO_MODE_0; // Default to QQVGA
-        break;
-    }
-
-    // Create command buffer for SET_VIDEO_RESOLUTION
-    uint8_t cmd_buffer[2] = {0};
-    cmd_buffer[0] = SET_VIDEO_RESOLUTION; // Command ID
-    cmd_buffer[1] = (uint8_t)mode;        // Mode parameter
-
-    // Send the command to the buffer
-    if (!send_camera_command(cmd_buffer, 2))
-    {
-        debug_println(0, "Failed to send start stream command");
-        return false;
-    }
-
-    // Reset frame flags
-    new_frame_available = false;
-    return true;
-}
-
-// End camera streaming
-bool camera_end_stream()
-{
-    if (!camera_initialized)
-    {
-        debug_println(0, "Camera not initialized");
-        return false;
-    }
-
-    debug_println(1, "Stopping camera stream...");
-
-    // Clean up frame buffer
-    clearBuffer();
-
-    // Create command buffer for STOP_STREAM
-    uint8_t cmd_buffer[1] = {0};
-    cmd_buffer[0] = STOP_STREAM; // Command ID
-
-    // Send the command to the buffer
-    if (!send_camera_command(cmd_buffer, 1))
-    {
-        debug_println(0, "Failed to send stop stream command");
-        return false;
-    }
-
-    return true;
-}
-
-// Get current camera frame
-bool camera_get_current_frame(uint8_t **buffer, uint32_t *size)
-{
-    if (!camera_initialized)
-    {
-        debug_println(0, "Camera not initialized");
-        return false;
-    }
-
-    // Check if a new frame is available
-    if (!new_frame_available)
-    {
-        return false;
-    }
-
-    if (frame_buffer == NULL)
-    {
-        debug_println(0, "Frame buffer is NULL");
-        return false;
-    }
-
-    // Return the current frame
-    *buffer = frame_buffer;
-    *size = frame_buffer_length;
-    // Reset flag so we don't return the same frame multiple times
-    new_frame_available = false;
-
-    return true;
-}
-
-// Take a photo and save to buffer
-bool take_photo(uint8_t *buffer, size_t *size, size_t max_size)
-{
-    if (!camera_initialized)
-    {
-        debug_println(0, "Camera not initialized, cannot take photo");
-        return false;
-    }
-
-    debug_println(1, "Taking photo...");
-
-    // Create command buffer for TAKE_PICTURE
-    uint8_t cmd_buffer[1] = {0};
-    cmd_buffer[0] = TAKE_PICTURE; // Command ID
-
-    // Send the command to the buffer
-    if (!send_camera_command(cmd_buffer, 1))
-    {
-        debug_println(0, "Failed to send take picture command");
-        return false;
-    }
-
-    return true;
-}
-
-// Set camera resolution
-bool set_camera_resolution(uint8_t resolution)
-{
-    if (!camera_initialized)
-    {
-        debug_println(0, "Camera not initialized, cannot set resolution");
-        return false;
-    }
-
-    // Map resolution value to camera mode
-    CAM_IMAGE_MODE mode;
-
-    switch (resolution)
-    {
-    case 0:
-        mode = CAM_IMAGE_MODE_QQVGA;
-        break;
-    case 1:
-        mode = CAM_IMAGE_MODE_QVGA;
-        break;
-    case 2:
-        mode = CAM_IMAGE_MODE_VGA;
-        break;
-    case 3:
-        mode = CAM_IMAGE_MODE_SVGA;
-        break;
-    case 4:
-        mode = CAM_IMAGE_MODE_HD;
-        break;
-    case 5:
-        mode = CAM_IMAGE_MODE_SXGAM;
-        break;
-    case 6:
-        mode = CAM_IMAGE_MODE_UXGA;
-        break;
-    default:
-        mode = CAM_IMAGE_MODE_VGA;
-        break;
-    }
-
-    // Create command buffer for SET_PICTURE_RESOLUTION
-    uint8_t cmd_buffer[2] = {0};
-    uint8_t format_mode = (uint8_t)mode | (CAM_IMAGE_PIX_FMT_JPG << 4); // Combine resolution and format
-
-    cmd_buffer[0] = SET_PICTURE_RESOLUTION; // Command ID
-    cmd_buffer[1] = format_mode;            // Combined mode and format
-
-    // Send the command to the buffer
-    if (!send_camera_command(cmd_buffer, 2))
-    {
-        debug_println(0, "Failed to send set resolution command");
-        return false;
-    }
-
-    return true;
-}
-
-bool camera_set_autofocus(uint8_t mode)
-{
-    if (!camera_initialized)
-    {
-        debug_println(0, "Camera not initialized, cannot set autofocus");
-        return false;
-    }
-
-    // Create command buffer for SET_FOCUS_CONTROL
-    uint8_t cmd_buffer[2] = {0};
-    cmd_buffer[0] = SET_FOCUS_CONTROL; // Command ID
-    cmd_buffer[1] = mode;              // Mode parameter
-
-    // Send the command to the buffer
-    if (!send_camera_command(cmd_buffer, 2))
-    {
-        debug_println(0, "Failed to send set autofocus command");
-        return false;
-    }
-
-    return true;
-}
-
-// Send a command to the camera task via the queue
-bool send_camera_command(uint8_t *command_data, uint8_t length)
-{
-    if (command_queue == NULL)
-    {
-        debug_println(0, "Command queue not initialized");
-        return false;
-    }
-
-    if (length > sizeof(CommandData::data))
-    {
-        debug_println(0, "Command too long for queue");
-        return false;
-    }
-
-    // Create command data structure
-    CommandData cmd_data;
-    memcpy(cmd_data.data, command_data, length);
-    cmd_data.length = length;
-
-    // Send to queue with timeout
-    if (xQueueSend(command_queue, &cmd_data, pdMS_TO_TICKS(100)) != pdTRUE)
-    {
-        debug_println(0, "Failed to send command to queue (queue might be full)");
-        return false;
-    }
-
-    return true;
-}
-
-// Close camera and release resources
-void close_camera()
-{
-    if (!camera_initialized)
-    {
-        debug_println(0, "Camera not initialized, cannot close");
-        return;
-    }
-
-    // Stop the stream
-    camera_end_stream();
-    // Stop the camera task if running
-    stopTask();
-
-    // Delete the command queue if it exists
-    if (command_queue != NULL)
-    {
-        vQueueDelete(command_queue);
-        command_queue = NULL;
-        debug_println(2, "Command queue deleted");
-    }
-
-    // Unset camera initialized flag
-    camera_initialized = false;
-
-    debug_println(1, "Camera closed.");
-}
+} // extern "C"

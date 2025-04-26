@@ -175,11 +175,6 @@ extern "C"
 		return spiffs_list_files(dirname, len, buffer, buffer_len);
 	}
 
-	void setup_camera()
-	{
-		init_camera();
-	}
-
 	void serial_println(const char *msg)
 	{
 		Serial.println(msg);
@@ -307,31 +302,5 @@ extern "C"
 	int touch_screen_get_points(int *x_array, int *y_array, int max_points)
 	{
 		return touch_get_points(x_array, y_array, max_points);
-	}
-
-	bool camera_start_streaming(uint8_t resolution)
-	{
-		return camera_start_stream(resolution);
-	}
-
-	bool camera_set_autofocus_mode(uint8_t mode)
-	{
-		return camera_set_autofocus(mode);
-	}
-
-	bool camera_stop_streaming()
-	{
-		return camera_end_stream();
-	}
-
-	bool camera_get_frame(uint8_t **buffer, uint32_t *size)
-	{
-		return camera_get_current_frame(buffer, size);
-	}
-
-	bool camera_close()
-	{
-		close_camera();
-		return true;
 	}
 }

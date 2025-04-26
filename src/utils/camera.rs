@@ -7,10 +7,10 @@ use alloc::sync::Arc;
 use alloc::time::Duration;
 use core::sync::atomic::{AtomicBool, Ordering};
 
-use crate::drivers::camera::{Camera, CameraAutofocusMode};
+use crate::drivers::camera::{Camera, CameraAutofocusMode, CameraResolution};
 use crate::drivers::lcd::TFT;
+use crate::drivers::touch::TouchScreen;
 use crate::utils::mutex::Mutex;
-use crate::utils::thread;
 
 /// Controller for camera operations
 #[derive(Clone)]
@@ -19,10 +19,14 @@ pub struct CameraController {
     camera: Arc<Mutex<Camera>>,
     /// LCD display instance
     lcd: Arc<Mutex<TFT>>,
+    /// Touch screen instance
+    touch: Arc<Mutex<TouchScreen>>,
     /// Flag to track if camera is streaming
     is_streaming: Arc<AtomicBool>,
     /// Flag to control the camera thread
     camera_thread_running: Arc<AtomicBool>,
+    /// Camera resolution
+    resolution: CameraResolution,
 }
 
 impl CameraController {
@@ -30,10 +34,14 @@ impl CameraController {
     pub fn new(
         camera: Arc<Mutex<Camera>>,
         lcd: Arc<Mutex<TFT>>,
+        touch: Arc<Mutex<TouchScreen>>,
+        resolution: CameraResolution,
     ) -> Self {
         Self {
             camera,
             lcd,
+            touch,
+            resolution,
             is_streaming: Arc::new(AtomicBool::new(false)),
             camera_thread_running: Arc::new(AtomicBool::new(false)),
         }
@@ -93,11 +101,6 @@ impl CameraController {
 
             match camera_result {
                 Ok(camera_guard) => {
-                    // First try to stop streaming normally
-                    if !camera_guard.stop_streaming() {
-                        log::error!("Failed to stop camera streaming, attempting reset");
-                    }
-
                     if !camera_guard.stop_camera() {
                         log::error!("Failed to close camera, attempting reset");
                     }
@@ -132,85 +135,56 @@ impl CameraController {
     }
 
     /// Start camera processing thread with a callback for frame processing
-    pub fn start_camera_thread<F>(&self, frame_processor: F)
+    ///
+    /// # Arguments
+    ///
+    /// * `display_x` - X position to display the camera feed
+    /// * `display_y` - Y position to display the camera feed
+    /// * `frame_processor` - Callback function to process each frame
+    pub fn start_camera_thread<F>(&self, display_x: i16, display_y: i16, frame_processor: F)
     where
         F: Fn(*mut u8, u32, &TFT) + Send + 'static,
     {
-        let camera = Arc::clone(&self.camera);
-        let lcd = Arc::clone(&self.lcd);
-        let running = Arc::clone(&self.camera_thread_running);
 
-        // Camera feed dimensions (QQVGA resolution)
-        let camera_width = 320;
-        let camera_height = 240;
+        // Get the camera mutex
+        let camera_guard = match self.camera.lock() {
+            Ok(guard) => guard,
+            Err(_) => {
+                log::error!("Failed to acquire camera mutex");
+                return;
+            }
+        };
 
-        // Use the full camera resolution
-        let display_width = camera_width;
-
-        // Screen and UI dimensions
-        let screen_width = 480;
-        let header_height = 60;
-
-        // Horizontal position: center the 320px wide image on the 480px wide screen
-        // This will be 80, centering the image
-        let display_x = (screen_width - display_width) / 2;
-        // Vertical position: position the camera feed to align with the camera area
-        // The camera area starts at header_height (60px) and is now 240px tall
-        let display_y = header_height;
-
-        // Import TouchScreen
-        use crate::drivers::touch::TouchScreen;
-
-        // Create a touch screen instance
-        let touch = TouchScreen::new();
-
-        // Track last autofocus time to prevent too frequent refocusing
-        let mut last_autofocus_time = 0;
-        // Minimum time between autofocus operations in milliseconds
-        let autofocus_cooldown_ms = 1000;
-
-        // Spawn a new thread for camera processing with a larger stack
-        thread::Builder::new()
-            .name("camera_thread".to_string())
-            .stack_size(64 * 1024) // 64KB stack
-            .spawn(move || {
-                log::debug!("Camera thread started");
-
-                // Try to acquire the camera mutex with a timeout and retry logic
-                let camera_guard = camera.lock().expect("Failed to acquire camera mutex");
-                // Counter for mutex retry attempts
-                let mut mutex_retry_count = 0;
-
-                // Loop until the running flag is set to false
-                while running.load(Ordering::SeqCst) {
-                    // Process touch events first
-                    Self::handle_touch_events(
-                        &touch,
-                        &camera_guard,
-                        &lcd,
-                        display_x,
-                        display_y,
-                        camera_width,
-                        camera_height,
-                        &mut last_autofocus_time,
-                        autofocus_cooldown_ms
-                    );
-
-                    // Process camera frame
-                    Self::process_camera_frame(
-                        &camera_guard,
-                        &lcd,
-                        &mut mutex_retry_count,
-                        display_x,
-                        display_y,
-                        &frame_processor
-                    );
-
-                    // This helps maintain touch responsiveness
-                    crate::utils::delay::sleep(Duration::from_millis(50));
+        // Create a wrapper for the frame processor that handles LCD access and display
+        let lcd_clone = Arc::clone(&self.lcd);
+        let processor_wrapper = move |buffer_ptr: *mut u8, size: u32| {
+            // Try to get LCD guard with timeout and retry logic
+            let lcd_guard = match lcd_clone.try_lock() {
+                Ok(guard) => guard,
+                Err(_) => {
+                    log::warn!("LCD mutex is locked, skipping frame processing");
+                    return;
                 }
-            })
-            .expect("Failed to spawn camera thread");
+            };
+
+            // Always display the frame on the LCD
+            unsafe {
+                lcd_guard.display_jpeg(buffer_ptr, size, display_x as i16, display_y as i16);
+            }
+
+            // Call the user's frame processor with the buffer and LCD
+            frame_processor(buffer_ptr, size, &lcd_guard);
+        };
+
+        // Start the camera task with our processor wrapper
+        if !camera_guard.start_camera_task_with_processor(self.resolution, processor_wrapper) {
+            log::error!("Failed to start camera task with processor");
+        } else {
+            log::info!("Camera task with processor started successfully");
+        }
+
+        // Set thread running flag
+        self.camera_thread_running.store(true, Ordering::SeqCst);
     }
 
     /// Handle touch events for the camera feed

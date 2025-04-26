@@ -6,16 +6,20 @@ use alloc::time::Duration;
 use slint::{ComponentHandle, Timer};
 
 use crate::drivers::flash::FlashLED;
+use crate::drivers::touch::TouchScreen;
 use crate::ui::{AppState, SlintMainApp};
 use crate::utils::camera::CameraController;
 use crate::utils::mutex::Mutex;
 use crate::utils::qr;
+use crate::drivers::camera::{Camera, CameraResolution};
+use crate::drivers::lcd::TFT;
+use crate::core::Wallet;
 
 /// Send screen manager for handling send screen functionality
 #[derive(Clone)]
 pub struct SendManager {
     /// Thread-safe reference to the wallet
-    wallet: Arc<Mutex<Option<Box<dyn crate::core::Wallet>>>>,
+    wallet: Arc<Mutex<Option<Box<dyn Wallet>>>>,
     /// Camera controller for handling camera operations
     camera_controller: CameraController,
     /// Flash LED instance
@@ -25,15 +29,17 @@ pub struct SendManager {
 impl SendManager {
     /// Create a new send screen manager
     pub fn new(
-        wallet: Arc<Mutex<Option<Box<dyn crate::core::Wallet>>>>,
-        camera: Arc<Mutex<crate::drivers::camera::Camera>>,
+        wallet: Arc<Mutex<Option<Box<dyn Wallet>>>>,
+        camera: Arc<Mutex<Camera>>,
         flash: Arc<Mutex<FlashLED>>,
-        lcd: Arc<Mutex<crate::drivers::lcd::TFT>>,
+        lcd: Arc<Mutex<TFT>>,
+        touch: Arc<Mutex<TouchScreen>>,
     ) -> Self {
+        let resolution = CameraResolution::QQVGA;
         Self {
             wallet,
             // Create a CameraController instance to manage camera operations
-            camera_controller: CameraController::new(camera, lcd),
+            camera_controller: CameraController::new(camera, lcd, touch, resolution),
             flash: Arc::clone(&flash),
         }
     }
@@ -55,7 +61,7 @@ impl SendManager {
             let ui = ui_weak.unwrap();
 
             // Show loading screen
-            ui.invoke_show_loading("Starting Camera".into(), "Initializing camera...".into());
+            ui.invoke_show_loading("Please Wait".into(), "Initializing camera...".into());
 
             // Use a timer to allow the loading screen to render
             let ui_weak = ui.as_weak();
@@ -72,26 +78,36 @@ impl SendManager {
                     return;
                 }
 
+                // Calculate display position for camera feed
+                let screen_width = 480;
+                let header_height = 60;
+                let camera_width = 160; // QQVGA width
+
+                // Center the camera feed horizontally
+                let display_x = ((screen_width - camera_width) / 2) as i16;
+                let display_y = header_height as i16;
+
                 // Start the camera processing thread with a frame processor closure
-                camera_controller_clone.start_camera_thread(|buffer_ptr, size, lcd| {
-                    // Create QR detection state if needed (only used once per frame)
-                    let mut qr_state = qr::QrDetectionState::new();
-                    
-                    // Use the screen dimensions for QR code display
-                    let screen_width = 480;
-                    let header_height = 60;
-                    let camera_height = 240;
-                    
-                    // Process the frame with the QR detection state
-                    qr_state.process_frame(
-                        buffer_ptr, 
-                        size, 
-                        lcd, 
-                        screen_width, 
-                        header_height, 
-                        camera_height
-                    );
-                });
+                camera_controller_clone.start_camera_thread(
+                    display_x,
+                    display_y,
+                    move |buffer_ptr, size, lcd| {
+                        // Create QR detection state if needed (only used once per frame)
+                        let mut qr_state = qr::QrDetectionState::new();
+                        // Use the screen dimensions for QR code display
+                        let camera_height = 120; // QQVGA height
+
+                        // Process the frame with the QR detection state
+                        qr_state.process_frame(
+                            buffer_ptr,
+                            size,
+                            lcd,
+                            screen_width,
+                            header_height,
+                            camera_height
+                        );
+                    }
+                );
 
                 // Switch to send screen
                 ui.set_current_state(AppState::Send);
