@@ -314,6 +314,11 @@ extern "C"
 		return camera_start_stream(resolution);
 	}
 
+	bool camera_set_autofocus_mode(uint8_t mode)
+	{
+		return camera_set_autofocus(mode);
+	}
+
 	bool camera_stop_streaming()
 	{
 		return camera_end_stream();

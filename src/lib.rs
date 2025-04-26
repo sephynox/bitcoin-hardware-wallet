@@ -285,218 +285,145 @@ extern "C" fn system_setup() {
 	log::info!("Setup process completed.");
 }
 
-#[no_mangle]
-pub extern "C" fn system_loop() -> i32 {
-	// Reset the watchdog timer
-	unsafe {
-		esp_twdt_reset();
-	}
-
-	// This function runs in a loop to handle restarts
-	let mut should_continue = true;
-	while should_continue {
-		// Reset the watchdog timer for each iteration
-		unsafe {
-			esp_twdt_reset();
-		}
-
-		log::info!("Starting UI system loop");
-
-		// Configure a thread with a larger stack size - important for complex UIs
-		let builder = thread::Builder::new()
-			.name("ui_thread".to_string())
-			.stack_size(constants::UI_THREAD_STACK_SIZE);
-
-		// Use a std::sync::mpsc channel to communicate status from the thread
-		let (sender, receiver) = std::sync::mpsc::channel::<UiThreadStatus>();
-
-		// Create the thread with the large stack
-		let handle = builder
-			.spawn(move || {
-				// Function to report status back to the main thread
-				let report_status = |status: UiThreadStatus| {
-					// Try to send the status, but don't panic if receiver is gone
-					let _ = sender.send(status);
-				};
-
-				// First, check if setup is complete
-				if ui::setup_wizard::utils::is_setup_complete() {
-					// Setup is complete, run the main app
-					log::info!("Setup is complete, running main app UI");
-
-					match MainAppWindow::new() {
-						Ok(mut app) => {
-							// Initialize the app
-							app.init();
-
-							// Start the main app's event loop
-							log::info!("Starting Slint main app - this will block");
-							match app.run() {
-								Ok(_) => {
-									log::info!("Main app UI exited successfully");
-									// Report success but allow restart
-									report_status(UiThreadStatus::Restart);
-								}
-								Err(e) => {
-									log::error!("Main app UI exited with error: {:?}", e);
-									// Report error but allow restart
-									report_status(UiThreadStatus::Error);
-								}
-							}
-						}
-						Err(e) => {
-							log::error!("Failed to create MainAppWindow: {:?}", e);
-							// Report error but allow restart
-							report_status(UiThreadStatus::Error);
-						}
-					}
-				} else {
-					// Setup is not complete, run the setup wizard
-					log::info!("Setup not complete, running setup wizard");
-
-					// Create and run the setup wizard
-					let mut setup_wizard = crate::ui::setup_wizard::SetupWizardWindow::new();
-					match setup_wizard.run() {
-						crate::ui::setup_wizard::SetupResult::Complete(setup_data) => {
-							log::debug!("Setup Wizard completed successfully");
-							log::debug!("Saving encrypted seed to file...");
-
-							let SetupData { export_data, standard_export, .. } = setup_data;
-
-							let export_data = match export_data {
-								crate::core::export::ExportData::Bip39(data) => data,
-								_ => {
-									log::error!("Unsupported export format");
-									// Report error but allow restart
-									report_status(UiThreadStatus::Error);
-									return;
-								}
-							};
-
-							// Store the encrypted seed to file
-							if let Err(e) = export_data.save_mnemonic_to_file(constants::ENCRYPTED_SEED_FILE) {
-								log::error!("Failed to write encrypted seed to file: {}", e);
-								// Report error but allow restart
-								report_status(UiThreadStatus::Error);
-							}
-
-							// Store the XPUB to file
-							if let Err(e) = standard_export.save_to_file(constants::XPUB_FILE) {
-								log::error!("Failed to write XPUB to file: {}", e);
-								// Report error but allow restart
-								report_status(UiThreadStatus::Error);
-							}
-
-							// Create the .setup_completed file
-							if let Err(e) = set_setup_complete() {
-								log::error!("Failed to mark setup as complete: {}", e);
-								// Report error but allow restart
-								report_status(UiThreadStatus::Error);
-							}
-
-							log::info!("Setup completed successfully, restarting system loop");
-							report_status(UiThreadStatus::SetupCompleted);
-						}
-						_ => {
-							// Setup was not completed but didn't error
-							log::info!("Setup not completed but no error, restarting system loop");
-							report_status(UiThreadStatus::Restart);
-						}
-					}
-				}
-
-				// Thread function properly returns unit type ()
-			})
-			.unwrap();
-
-		// Process status messages from the UI thread
-		let mut thread_status = UiThreadStatus::Running;
-
-		// Wait for any status updates from the thread
-		// Using platform millis() for timing instead of std::time
-		let start_time = unsafe { millis() };
-		let timeout_ms = 100; // Same timeout as before but using platform time
-
-		// Non-blocking polling loop with timeout
-		loop {
-			// Try to receive a message without blocking
-			match receiver.try_recv() {
-				Ok(status) => {
-					thread_status = status;
-					log::debug!("Received thread status: {:?}", thread_status);
-					break; // Got a message, exit the loop
-				}
-				Err(std::sync::mpsc::TryRecvError::Empty) => {
-					// Channel is empty, check if we've reached the timeout
-					let current_time = unsafe { millis() };
-					if current_time.wrapping_sub(start_time) >= timeout_ms {
-						// Timeout reached, exit the loop
-						break;
-					}
-
-					// Short delay to prevent CPU spinning
-					unsafe {
-						delay_ms(10);
-					}
-				}
-				Err(e) => {
-					log::warn!("Error receiving thread status: {:?}", e);
-					// Don't change thread_status in case of error
-					break; // Exit the loop on error
-				}
-			}
-		}
-
-		// Wait for the UI thread to finish
-		match handle.join() {
-			Ok(_) => {
-				log::info!("UI thread completed normally");
-
-				// Decide what to do based on thread status
-				match thread_status {
-					UiThreadStatus::SetupCompleted => {
-						log::info!("Setup completed, restarting system loop");
-						// Continue the outer loop to restart with setup complete
-						should_continue = true;
-					}
-					UiThreadStatus::Restart => {
-						log::info!("UI requested restart");
-						// Continue the outer loop to restart
-						should_continue = true;
-					}
-					UiThreadStatus::Error => {
-						log::warn!("UI thread reported error, restarting");
-						// Continue the outer loop to restart despite error
-						should_continue = true;
-					}
-					UiThreadStatus::Running => {
-						log::info!("UI thread exited without status update, restarting");
-						// Continue the outer loop to restart
-						should_continue = true;
-					}
-				}
-			}
-			Err(e) => {
-				log::error!("UI thread panicked: {:?}", e);
-				// Even on panic, we'll restart
-				should_continue = true;
-			}
-		}
-
-		// Small delay before restarting
-		unsafe {
-			delay_ms(500);
-		}
-	}
-
-	0
-}
-
 /// Status of the UI thread, used for signaling between threads
 #[derive(Debug, Clone, Copy, PartialEq)]
-enum UiThreadStatus {
-	Running,
+enum ApplicationStatus {
 	Error,
 	SetupCompleted,
 	Restart,
+}
+
+
+// Internal implementation of system_loop with the actual logic
+fn system_loop_impl() -> i32 {
+	loop {
+		// Reset watchdog timer
+		unsafe { esp_twdt_reset(); }
+
+		log::info!("Starting UI system");
+
+		// Run either main app or setup wizard based on setup status
+		let status = if ui::setup_wizard::utils::is_setup_complete() {
+			run_main_app()
+		} else {
+			run_setup_wizard()
+		};
+
+		// Log status (all paths restart the loop)
+		match status {
+			ApplicationStatus::SetupCompleted => log::info!("Setup completed, restarting"),
+			ApplicationStatus::Restart => log::info!("UI requested restart"),
+			ApplicationStatus::Error => log::warn!("UI reported error, restarting"),
+		}
+
+		// Small delay before restarting
+		unsafe { delay_ms(500); }
+	}
+}
+
+// Wrapper function that creates a thread with a larger stack
+#[no_mangle]
+pub extern "C" fn system_loop() -> i32 {
+	// Create a thread with a larger stack size
+	use std::thread;
+
+	// Create a thread builder with a larger stack.
+	let builder = thread::Builder::new()
+		.name("system_loop_thread".to_string())
+		.stack_size(constants::UI_THREAD_STACK_SIZE);
+
+	// Spawn the thread and wait for it to complete
+	match builder.spawn(|| {
+		// Call the actual implementation
+		system_loop_impl()
+	}) {
+		Ok(handle) => {
+			// Wait for the thread to complete (it shouldn't unless there's an error)
+			match handle.join() {
+				Ok(result) => result,
+				Err(_) => {
+					log::error!("system_loop_thread panicked");
+					-1
+				}
+			}
+		}
+		Err(e) => {
+			log::error!("Failed to spawn system_loop_thread: {:?}", e);
+			-1
+		}
+	}
+}
+
+
+// Function to run the main app
+fn run_main_app() -> ApplicationStatus {
+	log::info!("Running main app UI");
+
+	match MainAppWindow::new() {
+		Ok(mut app) => {
+			app.init();
+			unsafe { esp_twdt_reset(); }
+
+			match app.run() {
+				Ok(_) => ApplicationStatus::Restart,
+				Err(e) => {
+					log::error!("Main app error: {:?}", e);
+					ApplicationStatus::Error
+				}
+			}
+		}
+		Err(e) => {
+			log::error!("Failed to create MainAppWindow: {:?}", e);
+			ApplicationStatus::Error
+		}
+	}
+}
+
+// Function to run the setup wizard
+fn run_setup_wizard() -> ApplicationStatus {
+	log::info!("Running setup wizard");
+	unsafe { esp_twdt_reset(); }
+
+	let mut wizard = crate::ui::setup_wizard::SetupWizardWindow::new();
+
+	match wizard.run() {
+		crate::ui::setup_wizard::SetupResult::Complete(setup_data) => {
+			log::debug!("Setup completed, saving data");
+
+			// Process export data
+			let SetupData { export_data, standard_export, .. } = setup_data;
+
+			let bip39_data = match export_data {
+				crate::core::export::ExportData::Bip39(data) => data,
+				_ => {
+					log::error!("Unsupported export format");
+					return ApplicationStatus::Error;
+				}
+			};
+
+			unsafe { esp_twdt_reset(); }
+
+			// Save all data, return error status if any operation fails
+			if let Err(e) = bip39_data.save_mnemonic_to_file(constants::ENCRYPTED_SEED_FILE) {
+				log::error!("Failed to save encrypted seed: {}", e);
+				return ApplicationStatus::Error;
+			}
+
+			if let Err(e) = standard_export.save_to_file(constants::XPUB_FILE) {
+				log::error!("Failed to save XPUB: {}", e);
+				return ApplicationStatus::Error;
+			}
+
+			if let Err(e) = set_setup_complete() {
+				log::error!("Failed to mark setup as complete: {}", e);
+				return ApplicationStatus::Error;
+			}
+
+			ApplicationStatus::SetupCompleted
+		}
+		_ => {
+			log::info!("Setup not completed");
+			ApplicationStatus::Restart
+		}
+	}
 }

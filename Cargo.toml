@@ -143,7 +143,7 @@ version = "1.8.0"
 [dependencies.image]
 version = "0.25.6"
 default-features = false
-features = ["png"]
+features = ["png", "jpeg"]
 
 [dependencies.resvg]
 default-features = false

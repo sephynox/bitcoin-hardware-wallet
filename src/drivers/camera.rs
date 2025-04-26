@@ -13,6 +13,7 @@ extern "C" {
 	fn setup_camera() -> bool;
 	fn camera_start_streaming(resolution: u8) -> bool;
 	fn camera_stop_streaming() -> bool;
+	fn camera_set_autofocus_mode(mode: u8) -> bool;
 	fn camera_get_frame(buffer: *mut *mut u8, size: *mut u32) -> bool;
 	fn camera_close() -> bool;
 
@@ -21,6 +22,21 @@ extern "C" {
 }
 
 static CAMERA_SETUP: AtomicBool = AtomicBool::new(false);
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[repr(u8)]
+pub enum CameraAutofocusMode {
+	Open = 0,
+	Single = 1,
+	Persistent = 2,
+	Stop = 3,
+}
+
+impl From<CameraAutofocusMode> for u8 {
+	fn from(mode: CameraAutofocusMode) -> Self {
+		mode as u8
+	}
+}
 
 /// Safe wrapper for Camera functionality
 #[derive(Clone)]
@@ -71,6 +87,17 @@ impl Camera {
 	/// Stop camera streaming
 	pub fn stop_streaming(&self) -> bool {
 		unsafe { camera_stop_streaming() }
+	}
+
+	/// Set autofocus mode
+	///
+	/// Mode values:
+	/// 0 - Open
+	/// 1 - Single
+	/// 2 - Persistent
+	/// 3 - Stop
+	pub fn set_autofocus(&self, mode: CameraAutofocusMode) -> bool {
+		unsafe { camera_set_autofocus_mode(mode.into()) }
 	}
 
 	/// Get the current camera frame

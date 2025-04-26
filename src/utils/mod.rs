@@ -1,4 +1,5 @@
 pub mod buffer;
+pub mod camera;
 pub mod colors;
 pub mod delay;
 pub mod errors;
