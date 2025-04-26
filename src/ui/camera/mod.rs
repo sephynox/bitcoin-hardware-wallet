@@ -55,7 +55,7 @@ impl CameraManager {
             return false;
         }
 
-        // Try to start streaming with QQVGA resolution (320x240)
+        // Try to start streaming with QVGA resolution (320x240)
         if !camera_guard.start_streaming(0) {
             log::error!("Failed to start camera streaming");
             return false;
@@ -133,7 +133,7 @@ impl CameraManager {
         let lcd = Arc::clone(&self.lcd);
         let running = Arc::clone(&self.camera_thread_running);
 
-        // Camera feed dimensions (QQVGA resolution)
+        // Camera feed dimensions (QVGA resolution)
         let camera_width = 320;
         let camera_height = 240;
 

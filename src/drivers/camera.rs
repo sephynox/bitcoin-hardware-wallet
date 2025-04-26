@@ -44,16 +44,31 @@ pub enum CameraAutofocusMode {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 #[repr(u8)]
 pub enum CameraResolution {
-	QQVGA = 0,  // 160x120
-	QVGA = 1,   // 320x240
-	VGA = 2,    // 640x480
-	SVGA = 3,   // 800x600
-	HD = 4,     // 1280x720
-	SXGAM = 5,  // 1280x960
-	UXGA = 6,   // 1600x1200
-	FHD = 7,    // 1920x1080
-	QXGA = 8,   // 2048x1536
-	WQXGA = 9,  // 2592x1944
+	QVGA = 0,   // 320x240
+	VGA = 1,    // 640x480
+	SVGA = 2,   // 800x600
+	HD = 3,     // 1280x720
+	SXGAM = 4,  // 1280x960
+	UXGA = 5,   // 1600x1200
+	FHD = 6,    // 1920x1080
+	QXGA = 7,   // 2048x1536
+	WQXGA = 8,  // 2592x1944
+}
+
+impl From<CameraResolution> for (u32, u32) {
+	fn from(resolution: CameraResolution) -> Self {
+		match resolution {
+			CameraResolution::QVGA => (320, 240),
+			CameraResolution::VGA => (640, 480),
+			CameraResolution::SVGA => (800, 600),
+			CameraResolution::HD => (1280, 720),
+			CameraResolution::SXGAM => (1280, 960),
+			CameraResolution::UXGA => (1600, 1200),
+			CameraResolution::FHD => (1920, 1080),
+			CameraResolution::QXGA => (2048, 1536),
+			CameraResolution::WQXGA => (2592, 1944),
+		}
+	}
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -128,7 +143,7 @@ impl Camera {
 	/// Start camera streaming with specified resolution
 	///
 	/// Resolution values:
-	/// 0 - QQVGA (160x120)
+	/// 0 - QVGA (160x120)
 	/// 1 - QVGA (320x240)
 	pub fn start_streaming(&self, resolution: u8) -> bool {
 		// Call the C function directly
@@ -195,18 +210,18 @@ impl Camera {
 	///
 	/// This sets the resolution for video streaming.
 	pub fn set_video_resolution(&self, resolution: CameraResolution) -> bool {
-		// Only QQVGA and QVGA are supported for streaming
-		if resolution != CameraResolution::QQVGA && resolution != CameraResolution::QVGA {
-			log::warn!("Only QQVGA and QVGA resolutions are supported for streaming");
-			// Default to QQVGA
+		// Only QVGA and QVGA are supported for streaming
+		if resolution != CameraResolution::QVGA && resolution != CameraResolution::QVGA {
+			log::warn!("Only QVGA and VGA resolutions are supported for streaming");
+			// Default to QVGA
 			return self.start_streaming(0); // Use the C function directly
 		}
 
-		// Convert enum to u8 (0 for QQVGA, 1 for QVGA)
+		// Convert enum to u8 (0 for QVGA, 1 for QVGA)
 		let resolution_value = match resolution {
-			CameraResolution::QQVGA => 0,
-			CameraResolution::QVGA => 1,
-			_ => 0, // Default to QQVGA
+			CameraResolution::QVGA => 0,
+			CameraResolution::VGA => 1,
+			_ => 0, // Default to QVGA
 		};
 
 		// Use the start_streaming function which calls the C function
@@ -271,7 +286,7 @@ impl Camera {
 			.spawn(move || {
 				log::info!("Camera processor task started");
 
-				// Start streaming with QQVGA resolution (160x120)
+				// Start streaming with QVGA resolution (160x120)
 				if !camera.start_streaming(resolution as u8) {
 					log::error!("Failed to start streaming in camera processor task");
 					CAMERA_TASK_RUNNING.store(false, Ordering::SeqCst);
@@ -345,7 +360,7 @@ impl Camera {
 			return;
 		}
 
-		// Start camera streaming with low resolution (QQVGA - 0)
+		// Start camera streaming with low resolution (QVGA - 0)
 		if !self.start_streaming(0) {
 			log::error!("Failed to start camera streaming");
 			return;

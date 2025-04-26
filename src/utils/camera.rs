@@ -47,6 +47,11 @@ impl CameraController {
         }
     }
 
+    /// Get the camera resolution
+    pub fn get_resolution(&self) -> CameraResolution {
+        self.resolution
+    }
+
     /// Initialize the camera and start streaming
     pub fn start_camera(&self) -> bool {
         // Get the camera mutex
@@ -64,7 +69,7 @@ impl CameraController {
             return false;
         }
 
-        // Try to start streaming with QQVGA resolution (320x240)
+        // Try to start streaming with QGA resolution (320x240)
         if !camera_guard.start_streaming(0) {
             log::error!("Failed to start camera streaming");
             return false;
@@ -155,8 +160,13 @@ impl CameraController {
             }
         };
 
+        // Camera feed dimensions
+        let (camera_width, camera_height) = self.resolution.into();
+
         // Create a wrapper for the frame processor that handles LCD access and display
+        let touch_clone = Arc::clone(&self.touch);
         let lcd_clone = Arc::clone(&self.lcd);
+        let camera_clone = Arc::clone(&self.camera);
         let processor_wrapper = move |buffer_ptr: *mut u8, size: u32| {
             // Try to get LCD guard with timeout and retry logic
             let lcd_guard = match lcd_clone.try_lock() {
@@ -167,9 +177,22 @@ impl CameraController {
                 }
             };
 
-            // Always display the frame on the LCD
             unsafe {
+                // Display the frame on the LCD
                 lcd_guard.display_jpeg(buffer_ptr, size, display_x as i16, display_y as i16);
+            }
+
+            // Handle touch events for autofocus - pass the already locked LCD guard
+            if let Ok(camera_guard) = camera_clone.try_lock() {
+                Self::handle_touch_events(
+                    &touch_clone,
+                    &camera_guard,
+                    &lcd_guard,  // Pass the already locked LCD guard
+                    display_x as i32,
+                    display_y as i32,
+                    camera_width as i32,
+                    camera_height as i32,
+                );
             }
 
             // Call the user's frame processor with the buffer and LCD
@@ -180,29 +203,29 @@ impl CameraController {
         if !camera_guard.start_camera_task_with_processor(self.resolution, processor_wrapper) {
             log::error!("Failed to start camera task with processor");
         } else {
-            log::info!("Camera task with processor started successfully");
+            // Set thread running flag
+            self.camera_thread_running.store(true, Ordering::SeqCst);
         }
-
-        // Set thread running flag
-        self.camera_thread_running.store(true, Ordering::SeqCst);
     }
 
     /// Handle touch events for the camera feed
     fn handle_touch_events(
-        touch: &crate::drivers::touch::TouchScreen,
+        touch: &Arc<Mutex<TouchScreen>>,
         camera: &Camera,
-        lcd: &Arc<Mutex<TFT>>,
+        lcd_guard: &TFT,  // Already locked LCD guard
         display_x: i32,
         display_y: i32,
         camera_width: i32,
         camera_height: i32,
-        last_autofocus_time: &mut u64,
-        autofocus_cooldown_ms: u64,
     ) {
+        // Get touch guard. We can just unwrap here as the slint backend
+        // is designed to give priority to application tasks.
+        let touch_guard = touch.lock().unwrap();
+
         // Check for touch events
         let mut touch_x = 0;
         let mut touch_y = 0;
-        if touch.touched(&mut touch_x, &mut touch_y) {
+        if touch_guard.touched(&mut touch_x, &mut touch_y) {
             // Define the camera feed area boundaries
             let feed_x_min = display_x;
             let feed_x_max = display_x + camera_width;
@@ -213,83 +236,20 @@ impl CameraController {
             if touch_x >= feed_x_min as i32 && touch_x <= feed_x_max as i32 &&
                touch_y >= feed_y_min as i32 && touch_y <= feed_y_max as i32 {
 
-                // Get current time
-                let current_time = unsafe { crate::millis() as u64 };
+                // Log the touch event
+                log::info!("Touch detected on camera feed at ({}, {}), triggering autofocus", touch_x, touch_y);
 
-                // Check if enough time has passed since last autofocus
-                if current_time - *last_autofocus_time >= autofocus_cooldown_ms {
-                    // Update last autofocus time
-                    *last_autofocus_time = current_time;
-
-                    // Log the touch event
-                    log::info!("Touch detected on camera feed at ({}, {}), triggering autofocus", touch_x, touch_y);
-
-                    // Trigger single autofocus
-                    if !camera.set_autofocus(crate::drivers::camera::CameraAutofocusMode::Single) {
-                        log::error!("Failed to trigger autofocus");
-                    } else {
-                        log::debug!("Autofocus triggered successfully");
-
-                        // Draw a semi-transparent focus indicator
-                        if let Ok(lcd_guard) = lcd.try_lock() {
-                            Self::draw_focus_indicator(&lcd_guard, touch_x as i16, touch_y as i16);
-                        }
-                    }
+                // Trigger single autofocus immediately on every touch
+                if !camera.set_autofocus(crate::drivers::camera::CameraAutofocusMode::Single) {
+                    log::error!("Failed to trigger autofocus");
+                } else {
+                    // Draw focus indicator directly with the provided LCD guard
+                    Self::draw_focus_indicator(lcd_guard, touch_x as i16, touch_y as i16);
                 }
             }
         }
     }
 
-    /// Process a camera frame
-    fn process_camera_frame<F>(
-        camera_guard: &Camera,
-        lcd: &Arc<Mutex<TFT>>,
-        mutex_retry_count: &mut u32,
-        display_x: i32,
-        display_y: i32,
-        frame_processor: &F,
-    ) where
-        F: Fn(*mut u8, u32, &TFT) + Send + 'static,
-    {
-        // Use a block to ensure mutex guards are dropped
-        {
-            // Get LCD guard with timeout and retry logic
-            let lcd_guard = match lcd.try_lock() {
-                Ok(guard) => {
-                    // Reset retry counter on success
-                    *mutex_retry_count = 0;
-                    guard
-                },
-                Err(_) => {
-                    *mutex_retry_count += 1;
-                    log::warn!("LCD mutex is locked, skipping frame (retry: {})", mutex_retry_count);
-
-                    // If we've tried too many times, force a longer delay
-                    if *mutex_retry_count > 5 {
-                        log::warn!("Too many LCD mutex retries, taking a break");
-                        // Take a longer break to allow other threads to release the mutex
-                        crate::utils::delay::sleep(Duration::from_millis(500));
-                        *mutex_retry_count = 0;
-                    } else {
-                        // Normal short delay
-                        crate::utils::delay::sleep(Duration::from_millis(100));
-                    }
-                    return;
-                }
-            };
-
-            // Try to get a frame from the camera and display it directly
-            if let Some((buffer_ptr, size)) = camera_guard.get_frame() {
-                // Always display the frame on the LCD
-                unsafe {
-                    lcd_guard.display_jpeg(buffer_ptr, size, display_x as i16, display_y as i16);
-                }
-
-                // Call the frame processor with the buffer and LCD
-                frame_processor(buffer_ptr, size, &lcd_guard);
-            }
-        }
-    }
 
     /// Draw a semi-transparent focus indicator
     fn draw_focus_indicator(lcd: &TFT, x: i16, y: i16) {

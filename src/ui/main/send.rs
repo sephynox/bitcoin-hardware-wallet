@@ -35,7 +35,7 @@ impl SendManager {
         lcd: Arc<Mutex<TFT>>,
         touch: Arc<Mutex<TouchScreen>>,
     ) -> Self {
-        let resolution = CameraResolution::QQVGA;
+        let resolution = CameraResolution::QVGA;
         Self {
             wallet,
             // Create a CameraController instance to manage camera operations
@@ -55,6 +55,7 @@ impl SendManager {
     fn setup_send_clicked(&self, ui: &SlintMainApp) {
         let ui_weak = ui.as_weak();
         let camera_controller = self.camera_controller.clone();
+        let resolution = self.camera_controller.get_resolution();
 
         ui.on_send_clicked(move || {
             log::debug!("Send button clicked");
@@ -81,10 +82,10 @@ impl SendManager {
                 // Calculate display position for camera feed
                 let screen_width = 480;
                 let header_height = 60;
-                let camera_width = 160; // QQVGA width
+                let (camera_width, _) = resolution.into();
 
                 // Center the camera feed horizontally
-                let display_x = ((screen_width - camera_width) / 2) as i16;
+                let display_x = ((screen_width - camera_width as i32) / 2) as i16;
                 let display_y = header_height as i16;
 
                 // Start the camera processing thread with a frame processor closure
@@ -95,7 +96,7 @@ impl SendManager {
                         // Create QR detection state if needed (only used once per frame)
                         let mut qr_state = qr::QrDetectionState::new();
                         // Use the screen dimensions for QR code display
-                        let camera_height = 120; // QQVGA height
+                        let camera_height = 120; // QVGA height
 
                         // Process the frame with the QR detection state
                         qr_state.process_frame(

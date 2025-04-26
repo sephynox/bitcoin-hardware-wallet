@@ -171,11 +171,12 @@ impl Platform for ESP32Backend {
 			let current_time = (unsafe { esp_idf_sys::esp_timer_get_time() } / 1000) as u64;
 			if current_time - last_touch_time >= TOUCH_DEBOUNCE_MS {
 				let touch_result = {
-					let touch_guard = TOUCH
-						.lock()
-						.unwrap();
-					if touch_guard.touched(&mut x, &mut y) {
-						Some((x, y))
+					if let Ok(touch_guard) = TOUCH.try_lock() {
+						if touch_guard.touched(&mut x, &mut y) {
+							Some((x, y))
+						} else {
+							None
+						}
 					} else {
 						None
 					}
@@ -184,7 +185,6 @@ impl Platform for ESP32Backend {
 				if let Some((x, y)) = touch_result {
 					// Convert touch coordinates to Slint position
 					let position = slint::PhysicalPosition::new(x as _, y as _).to_logical(window_scale_factor);
-
 					// Get current time for debouncing
 					let current_time = unsafe { millis() as u64 };
 

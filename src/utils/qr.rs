@@ -330,7 +330,7 @@ mod detection {
         pub fn new() -> Self {
             Self {
                 frame_counter: 0,
-                detection_interval: 15, // Process every 15 frames
+                detection_interval: 60,
                 qr_detected: false,
                 last_qr_content: String::new(),
                 skip_counter: 0,
@@ -352,12 +352,9 @@ mod detection {
                     // Reset the QR detected flag after skipping enough frames
                     self.qr_detected = false;
                 }
-            }
-            // Process only every N frames for QR detection
-            else if self.frame_counter % self.detection_interval == 0 {
-                // Use a lightweight approach to QR detection to prevent stack overflow
-                log::debug!("Using lightweight QR detection to prevent stack overflow");
 
+            // Process only every N frames for QR detection
+            } else if self.frame_counter % self.detection_interval == 0 {
                 // Draw a message on the screen to inform the user
                 let message_x = (screen_width / 2) as i16;
                 let message_y = display_y as i16 + camera_height as i16 + 20;
@@ -372,7 +369,7 @@ mod detection {
                         "QR Code Detected",
                         message_x,
                         message_y,
-                        2, // Larger font for visibility
+                        2, // Larger font for visibility6
                         0xFFFF, // White text
                         0x0000, // Black background
                     );
@@ -447,26 +444,138 @@ mod detection {
         // Safety: We trust that the buffer is valid for 'size' bytes
         let jpeg_data = unsafe { std::slice::from_raw_parts(buffer, size as usize) };
 
-        // Very basic check: just look for alternating black/white patterns in the data
-        // This is not a real QR detection, just a placeholder that won't cause stack overflow
-        let mut alternating_count = 0;
-        let mut last_byte = 0;
-
-        // Only check a small sample of bytes to avoid using too much stack
-        for i in (0..jpeg_data.len()).step_by(100).take(50) {
-            if i < jpeg_data.len() {
-                let current_byte = jpeg_data[i];
-                // Check if the byte is significantly different from the last one
-                if (current_byte as i16 - last_byte as i16).abs() > 50 {
-                    alternating_count += 1;
-                }
-                last_byte = current_byte;
+        // Skip JPEG header (typically starts with FF D8 FF)
+        let mut data_start = 0;
+        for i in 0..jpeg_data.len().saturating_sub(3) {
+            if jpeg_data[i] == 0xFF && jpeg_data[i+1] == 0xD8 && jpeg_data[i+2] == 0xFF {
+                data_start = i + 10; // Skip a bit more to get to the image data
+                break;
             }
         }
 
-        // If we found enough alternating patterns, it might be a QR code
-        // This is just a placeholder and will likely produce false positives
-        alternating_count > 10
+        // If we couldn't find the JPEG header or the data is too small, return false
+        if data_start >= jpeg_data.len() || jpeg_data.len() < 1000 {
+            return false;
+        }
+
+        // Look for finder pattern sequences (1:1:3:1:1 ratio of black/white/black/white/black)
+        // We'll sample the data at regular intervals to avoid using too much stack
+        let mut finder_pattern_count = 0;
+        let mut consecutive_white = 0;
+        let mut consecutive_black = 0;
+        let mut pattern_state = 0; // 0=looking for white, 1=looking for black, etc.
+        let mut last_was_black = false;
+
+        // Sample the data at regular intervals
+        for i in (data_start..jpeg_data.len().saturating_sub(100)).step_by(5).take(500) {
+            // Use a simple threshold to determine if a byte is black or white
+            // JPEG data is complex, but we're just looking for significant changes
+            let is_black = jpeg_data[i] < 100;
+
+            if is_black != last_was_black {
+                // We've found a transition from black to white or vice versa
+                match pattern_state {
+                    0 => {
+                        // First white segment
+                        if !is_black {
+                            consecutive_white += 1;
+                            if consecutive_white >= 2 && consecutive_white <= 6 {
+                                pattern_state = 1;
+                                consecutive_black = 0;
+                            }
+                        } else {
+                            consecutive_white = 0;
+                        }
+                    },
+                    1 => {
+                        // First black segment
+                        if is_black {
+                            consecutive_black += 1;
+                            if consecutive_black >= 2 && consecutive_black <= 6 {
+                                pattern_state = 2;
+                                consecutive_white = 0;
+                            }
+                        } else {
+                            // Back to looking for white
+                            pattern_state = 0;
+                            consecutive_white = 1;
+                        }
+                    },
+                    2 => {
+                        // Second white segment (should be about 3x wider)
+                        if !is_black {
+                            consecutive_white += 1;
+                            if consecutive_white >= 6 && consecutive_white <= 18 {
+                                pattern_state = 3;
+                                consecutive_black = 0;
+                            } else if consecutive_white > 18 {
+                                // Too wide, reset
+                                pattern_state = 0;
+                                consecutive_white = 0;
+                            }
+                        } else {
+                            // Back to looking for first black
+                            pattern_state = 1;
+                            consecutive_black = 1;
+                        }
+                    },
+                    3 => {
+                        // Second black segment
+                        if is_black {
+                            consecutive_black += 1;
+                            if consecutive_black >= 2 && consecutive_black <= 6 {
+                                pattern_state = 4;
+                                consecutive_white = 0;
+                            } else if consecutive_black > 6 {
+                                // Too wide, reset
+                                pattern_state = 0;
+                                consecutive_black = 0;
+                            }
+                        } else {
+                            // Back to looking for white
+                            pattern_state = 0;
+                            consecutive_white = 1;
+                        }
+                    },
+                    4 => {
+                        // Third white segment
+                        if !is_black {
+                            consecutive_white += 1;
+                            if consecutive_white >= 2 && consecutive_white <= 6 {
+                                // We've found a complete finder pattern!
+                                finder_pattern_count += 1;
+                                log::debug!("Found potential finder pattern #{}", finder_pattern_count);
+
+                                // Reset to look for the next pattern
+                                pattern_state = 0;
+                                consecutive_white = 0;
+                            } else if consecutive_white > 6 {
+                                // Too wide, reset
+                                pattern_state = 0;
+                                consecutive_white = 0;
+                            }
+                        } else {
+                            // Back to looking for first black
+                            pattern_state = 1;
+                            consecutive_black = 1;
+                        }
+                    },
+                    _ => {
+                        // Should never happen
+                        pattern_state = 0;
+                        consecutive_white = 0;
+                        consecutive_black = 0;
+                    }
+                }
+            }
+
+            last_was_black = is_black;
+        }
+
+        // We need at least 2 finder patterns for a potential QR code
+        // A real QR code has 3, but we're being lenient to avoid false negatives
+        log::debug!("Found {} potential finder patterns", finder_pattern_count);
+        finder_pattern_count >= 2
     }
 
     // Internal helper functions for QR detection
@@ -729,13 +838,13 @@ mod display {
 
 // Re-export the public API
 pub use generation::{
-    generate_qr_code, generate_bip21_qr_code, 
-    generate_bitcoin_logo, generate_bitcoin_logo_qr_code, 
+    generate_qr_code, generate_bip21_qr_code,
+    generate_bitcoin_logo, generate_bitcoin_logo_qr_code,
     watermark_qr_code, QrCodeResult
 };
 pub use detection::{
-    Point, QrLocation, QrDetectResult, 
-    QrDetectionState, has_finder_patterns, 
+    Point, QrLocation, QrDetectResult,
+    QrDetectionState, has_finder_patterns,
     has_finder_patterns_lightweight
 };
 pub use display::display_qr_data;

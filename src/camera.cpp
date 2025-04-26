@@ -299,13 +299,13 @@ extern "C"
         switch (resolution)
         {
         case 0:
-            mode = CAM_VIDEO_MODE_0; // QQVGA
+            mode = CAM_VIDEO_MODE_0; // QVGA
             break;
         case 1:
             mode = CAM_VIDEO_MODE_1; // QVGA
             break;
         default:
-            mode = CAM_VIDEO_MODE_0; // Default to QQVGA
+            mode = CAM_VIDEO_MODE_0; // Default to QVGA
             break;
         }
 
