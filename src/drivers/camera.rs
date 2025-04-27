@@ -7,9 +7,9 @@ use core::time::Duration;
 use crate::drivers::flash::FlashLED;
 use crate::drivers::lcd::TFT;
 use crate::drivers::touch::TouchScreen;
+use crate::utils::delay::sleep;
 use crate::utils::mutex::MutexGuard;
 use crate::utils::thread;
-use crate::utils::delay::sleep;
 
 extern "C" {
 	// Camera functions
@@ -44,15 +44,15 @@ pub enum CameraAutofocusMode {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 #[repr(u8)]
 pub enum CameraResolution {
-	QVGA = 0,   // 320x240
-	VGA = 1,    // 640x480
-	SVGA = 2,   // 800x600
-	HD = 3,     // 1280x720
-	SXGAM = 4,  // 1280x960
-	UXGA = 5,   // 1600x1200
-	FHD = 6,    // 1920x1080
-	QXGA = 7,   // 2048x1536
-	WQXGA = 8,  // 2592x1944
+	QVGA = 0,  // 320x240
+	VGA = 1,   // 640x480
+	SVGA = 2,  // 800x600
+	HD = 3,    // 1280x720
+	SXGAM = 4, // 1280x960
+	UXGA = 5,  // 1600x1200
+	FHD = 6,   // 1920x1080
+	QXGA = 7,  // 2048x1536
+	WQXGA = 8, // 2592x1944
 }
 
 impl From<CameraResolution> for (u32, u32) {
@@ -190,8 +190,9 @@ impl Camera {
 		}
 	}
 
-	// We're now using the C functions directly (camera_start_streaming, camera_stop_streaming, etc.)
-	// instead of sending commands through a common interface.
+	// We're now using the C functions directly (camera_start_streaming,
+	// camera_stop_streaming, etc.) instead of sending commands through a common
+	// interface.
 
 	/// Set the camera picture resolution and format
 	///
@@ -251,15 +252,16 @@ impl Camera {
 		unsafe { camera_reset() }
 	}
 
-	// We're now using the C functions directly (camera_start_streaming, camera_stop_streaming, etc.)
-	// instead of sending commands through a common interface.
+	// We're now using the C functions directly (camera_start_streaming,
+	// camera_stop_streaming, etc.) instead of sending commands through a common
+	// interface.
 
 	/// Start the camera task with a custom frame processor
 	///
 	/// This allows providing a custom function to process each frame
 	pub fn start_camera_task_with_processor<F>(&self, resolution: CameraResolution, frame_processor: F) -> bool
 	where
-		F: Fn(*mut u8, u32) + Send + 'static
+		F: Fn(*mut u8, u32) + Send + 'static,
 	{
 		// Don't start if already running
 		if CAMERA_TASK_RUNNING.load(Ordering::SeqCst) {
@@ -657,6 +659,4 @@ impl Camera {
 		let text_y = y + (height / 2) - 8;
 		lcd.draw_string_center(text, text_x, text_y, 1, text_color, bg_color);
 	}
-
-
 }

@@ -9,7 +9,7 @@ use crate::ui::main::receive::ReceiveManager;
 use crate::ui::main::send::SendManager;
 use crate::ui::main::settings::SettingsManager;
 use crate::ui::{AppState, SlintMainApp};
-use crate::{CAMERA, TOUCH, FLASH_LED, LCD, WALLET};
+use crate::{CAMERA, FLASH_LED, LCD, TOUCH, WALLET};
 
 /// Main application window manager
 pub struct MainAppWindow {

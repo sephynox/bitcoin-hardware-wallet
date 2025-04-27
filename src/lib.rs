@@ -293,12 +293,13 @@ enum ApplicationStatus {
 	Restart,
 }
 
-
 // Internal implementation of system_loop with the actual logic
 fn system_loop_impl() -> i32 {
 	loop {
 		// Reset watchdog timer
-		unsafe { esp_twdt_reset(); }
+		unsafe {
+			esp_twdt_reset();
+		}
 
 		log::info!("Starting UI system");
 
@@ -317,7 +318,9 @@ fn system_loop_impl() -> i32 {
 		}
 
 		// Small delay before restarting
-		unsafe { delay_ms(500); }
+		unsafe {
+			delay_ms(500);
+		}
 	}
 }
 
@@ -354,7 +357,6 @@ pub extern "C" fn system_loop() -> i32 {
 	}
 }
 
-
 // Function to run the main app
 fn run_main_app() -> ApplicationStatus {
 	log::info!("Running main app UI");
@@ -362,7 +364,9 @@ fn run_main_app() -> ApplicationStatus {
 	match MainAppWindow::new() {
 		Ok(mut app) => {
 			app.init();
-			unsafe { esp_twdt_reset(); }
+			unsafe {
+				esp_twdt_reset();
+			}
 
 			match app.run() {
 				Ok(_) => ApplicationStatus::Restart,
@@ -382,7 +386,9 @@ fn run_main_app() -> ApplicationStatus {
 // Function to run the setup wizard
 fn run_setup_wizard() -> ApplicationStatus {
 	log::info!("Running setup wizard");
-	unsafe { esp_twdt_reset(); }
+	unsafe {
+		esp_twdt_reset();
+	}
 
 	let mut wizard = crate::ui::setup_wizard::SetupWizardWindow::new();
 
@@ -401,7 +407,9 @@ fn run_setup_wizard() -> ApplicationStatus {
 				}
 			};
 
-			unsafe { esp_twdt_reset(); }
+			unsafe {
+				esp_twdt_reset();
+			}
 
 			// Save all data, return error status if any operation fails
 			if let Err(e) = bip39_data.save_mnemonic_to_file(constants::ENCRYPTED_SEED_FILE) {
