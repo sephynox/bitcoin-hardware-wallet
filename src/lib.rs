@@ -327,9 +327,6 @@ fn system_loop_impl() -> i32 {
 // Wrapper function that creates a thread with a larger stack
 #[no_mangle]
 pub extern "C" fn system_loop() -> i32 {
-	// Create a thread with a larger stack size
-	use std::thread;
-
 	// Create a thread builder with a larger stack.
 	let builder = thread::Builder::new()
 		.name("system_loop_thread".to_string())

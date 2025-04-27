@@ -211,7 +211,7 @@ mod tests {
 			|| {
 				// Sleep for longer than the time limit
 				#[cfg(feature = "std")]
-				std::thread::sleep(Duration::from_micros(2000));
+				sleep(Duration::from_micros(2000));
 
 				#[cfg(not(feature = "std"))]
 				{

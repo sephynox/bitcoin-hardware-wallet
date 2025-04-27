@@ -311,12 +311,12 @@ impl CameraController {
 		let segments = 20;
 		let angle_step = (end_angle - start_angle) / segments as f32;
 
-		let mut prev_x = x + (radius as f32 * (start_angle * std::f32::consts::PI / 180.0).cos()) as i16;
-		let mut prev_y = y + (radius as f32 * (start_angle * std::f32::consts::PI / 180.0).sin()) as i16;
+		let mut prev_x = x + (radius as f32 * (start_angle * core::f32::consts::PI / 180.0).cos()) as i16;
+		let mut prev_y = y + (radius as f32 * (start_angle * core::f32::consts::PI / 180.0).sin()) as i16;
 
 		for i in 1..=segments {
 			let angle = start_angle + i as f32 * angle_step;
-			let rad_angle = angle * std::f32::consts::PI / 180.0;
+			let rad_angle = angle * core::f32::consts::PI / 180.0;
 
 			let curr_x = x + (radius as f32 * rad_angle.cos()) as i16;
 			let curr_y = y + (radius as f32 * rad_angle.sin()) as i16;

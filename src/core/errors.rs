@@ -1,3 +1,5 @@
+use alloc::string::FromUtf8Error;
+
 use snafu::prelude::*;
 
 use crate::drivers::errors::DriverError;
@@ -65,8 +67,8 @@ pub enum WalletError {
 	#[snafu(whatever, display("{message}"))]
 	Whatever {
 		message: String,
-		#[snafu(source(from(Box<dyn std::error::Error>, Some)))]
-		source: Option<Box<dyn std::error::Error>>,
+		#[snafu(source(from(Box<dyn core::error::Error>, Some)))]
+		source: Option<Box<dyn core::error::Error>>,
 	},
 }
 
@@ -151,7 +153,7 @@ pub enum CryptoError {
 	InvalidLength { message: String },
 
 	#[snafu(display("Failed to convert decrypted data to string: {source}"))]
-	Utf8Conversion { source: std::string::FromUtf8Error },
+	Utf8Conversion { source: FromUtf8Error },
 }
 
 pub type CryptoResult<T = ()> = Result<T, CryptoError>;

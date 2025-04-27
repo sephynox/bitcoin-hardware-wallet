@@ -51,7 +51,7 @@ impl Crypto {
 
 		// Encrypt the data using AES-CBC with hardware acceleration
 		let encrypted = unsafe {
-			let mut ctx: esp_aes_context = std::mem::zeroed();
+			let mut ctx: esp_aes_context = core::mem::zeroed();
 			esp_aes_init(&mut ctx);
 			esp_aes_setkey(&mut ctx, key.as_ptr(), 256);
 
@@ -109,7 +109,7 @@ impl Crypto {
 
 		// Decrypt the data using AES-CBC with hardware acceleration
 		let decrypted = unsafe {
-			let mut ctx: esp_aes_context = std::mem::zeroed();
+			let mut ctx: esp_aes_context = core::mem::zeroed();
 			esp_aes_init(&mut ctx);
 			esp_aes_setkey(&mut ctx, key.as_ptr(), 256);
 
@@ -141,7 +141,7 @@ impl Crypto {
 
 		let mut padded_data = Vec::with_capacity(data.len() + padding_len);
 		padded_data.extend_from_slice(data);
-		padded_data.extend(std::iter::repeat(padding_len as u8).take(padding_len));
+		padded_data.extend(alloc::iter::repeat(padding_len as u8).take(padding_len));
 
 		padded_data
 	}
