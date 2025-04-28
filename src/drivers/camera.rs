@@ -284,7 +284,7 @@ impl Camera {
 		// Start camera task thread with larger stack size
 		thread::Builder::new()
 			.name("camera_processor".to_string())
-			.stack_size(64 * 1024) // 64KB stack for more complex processing
+			.stack_size(128 * 1024)
 			.spawn(move || {
 				log::info!("Camera processor task started");
 
