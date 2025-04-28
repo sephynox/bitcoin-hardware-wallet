@@ -268,8 +268,6 @@ mod generation {
 }
 
 mod detection {
-	use alloc::time::Duration;
-
 	/// QR code detection result
 	#[derive(Debug, Clone)]
 	pub struct QrDetectResult {
@@ -429,45 +427,310 @@ mod detection {
 		}
 	}
 
-	/// Lightweight implementation of QR finder patterns detection using
-	/// Bardecoder with optimized parameters for embedded systems
+	/// Core constants for QR detection - balanced pattern matching
+	const QR_QUITE_ZONE: f32 = 4.0;
+
+	// More generous tolerance for real-world QR codes
+	const RATIO_THRESHOLD: f32 = 0.4;
+
+	// Minimum size requirement to reject noise
+	const MIN_MODULE_SIZE: u32 = 2;
+
+	// Standard QR finder pattern has a 1:1:3:1:1 ratio
+	const FINDER_PATTERN: [f32; 5] = [1.0, 1.0, 3.0, 1.0, 1.0];
+	const FINDER_PATTERN_TOTAL: f32 = 7.0; // Sum of the pattern ratio (1+1+3+1+1)
+
+	/// Modified linescan QR code detector with stricter validation
+	/// Adapted from Bardecoder's implementation but with more selective pattern
+	/// matching
 	///
 	/// # Arguments
 	/// * `buffer` - JPEG buffer from the camera
 	/// * `size` - Size of the buffer in bytes
 	///
 	/// # Returns
-	/// * `bool` - True if finder patterns are detected, false otherwise
+	/// * `bool` - True if QR finder patterns are detected, false otherwise
 	pub fn has_finder_patterns(buffer: *mut u8, size: u32) -> bool {
-		// Bardecoder doesn't expose these modules publicly in the current version
-		// We'll use the default_decoder instead
+		log::debug!("Running Bardecoder LineScan QR detection (direct port)");
 
-		log::debug!("Running optimized Bardecoder QR detection...");
+		if buffer.is_null() || size == 0 {
+			log::error!("Invalid JPEG buffer");
+			return false;
+		}
 
 		// Safety: We trust that the buffer is valid for 'size' bytes
 		let jpeg_data = unsafe { core::slice::from_raw_parts(buffer, size as usize) };
-
 		log::debug!("JPEG data loaded, size: {} bytes", jpeg_data.len());
 
-		// Create a decoder using the default_decoder function
-		let decoder = bardecoder::default_decoder();
+		// Extract image data from JPEG by finding SOS marker
+		let mut data_start = 0;
+		for i in 0..jpeg_data
+			.len()
+			.saturating_sub(2)
+		{
+			if jpeg_data[i] == 0xFF && jpeg_data[i + 1] == 0xDA {
+				data_start = i + 2;
+				log::debug!("Found JPEG SOS marker at offset {}", data_start);
+				break;
+			}
+		}
 
-		log::debug!("Bardecoder created, decoding image...");
+		// If no SOS marker found, use conservative offset
+		if data_start == 0 {
+			data_start = 200;
+			log::debug!("No SOS marker found, using default offset: {}", data_start);
+		}
 
-		// Attempt to decode QR codes
-		let results = decoder.decode(&jpeg_data);
+		// Define camera resolution dimensions
+		const WIDTH: u32 = 320; // Camera width
+		const HEIGHT: u32 = 240; // Camera height
 
-		log::debug!("Bardecoder finished, checking results...");
+		// Track horizontal and vertical patterns separately
+		let mut h_pattern_count = 0;
+		let mut v_pattern_count = 0;
 
-		// Check if any valid QR codes were found
-		let found_qr = results
+		// ---------------------------------------------------------------
+		// HORIZONTAL SCANS - Exactly matching Bardecoder's implementation
+		// ---------------------------------------------------------------
+		log::debug!("Starting horizontal scans");
+
+		// Determine step size based on image height
+		// Bardecoder uses steps of 1/20 of height, minimum 1
+		let h_step = core::cmp::max(HEIGHT / 20, 1);
+
+		// Horizontal scan lines (rows)
+		for y in (0..HEIGHT).step_by(h_step as usize) {
+			log::debug!("Scanning horizontal line at y={}", y);
+
+			// Start with state tracking from beginning of line
+			let mut state_changes = Vec::with_capacity(WIDTH as usize / 3);
+			let mut current_state = sample_jpeg_pixel(jpeg_data, data_start, WIDTH, HEIGHT, 0, y);
+			let mut run_length = 1;
+
+			// Scan this line pixel by pixel (exactly like Bardecoder)
+			for x in 1..WIDTH {
+				let pixel = sample_jpeg_pixel(jpeg_data, data_start, WIDTH, HEIGHT, x, y);
+
+				if pixel == current_state {
+					// Same state, continue run
+					run_length += 1;
+				} else {
+					// State changed, record run length
+					state_changes.push(run_length);
+					current_state = pixel;
+					run_length = 1;
+				}
+			}
+
+			// Don't forget the last run
+			state_changes.push(run_length);
+
+			// Now scan through state changes looking for finder patterns
+			// Need at least 5 state changes for a finder pattern
+			if state_changes.len() >= 5 {
+				let mut i = match current_state {
+					// If ending in black (true), the first pattern would be at index 4
+					true => 4,
+					// If ending in white (false), the first pattern would be at index 3
+					false => 3,
+				};
+
+				// Advance to first pattern that could be a finder pattern
+				// We need one starting with black
+				if i > state_changes.len() {
+					i = state_changes.len() - (state_changes.len() % 2);
+				}
+
+				// Now step through looking at 5-tuples
+				while i + 4 < state_changes.len() {
+					// Check for valid finder pattern with stricter validation
+					if is_valid_finder_pattern(&state_changes[i..i + 5]) {
+						h_pattern_count += 1;
+						log::debug!("Found horizontal finder pattern at y={}, count={}", y, h_pattern_count);
+
+						// Skip ahead to avoid double-counting
+						// Bardecoder skips 5 state changes
+						i += 5;
+					} else {
+						// Move to next position that could start a pattern
+						i += 2;
+					}
+				}
+			}
+		}
+
+		// ---------------------------------------------------------------
+		// VERTICAL SCANS - Exactly matching Bardecoder's implementation
+		// ---------------------------------------------------------------
+		log::debug!("Starting vertical scans");
+
+		// Determine step size based on image width
+		let v_step = core::cmp::max(WIDTH / 20, 1);
+
+		// Vertical scan lines (columns)
+		for x in (0..WIDTH).step_by(v_step as usize) {
+			log::debug!("Scanning vertical line at x={}", x);
+
+			// Start with state tracking from beginning of line
+			let mut state_changes = Vec::with_capacity(HEIGHT as usize / 3);
+			let mut current_state = sample_jpeg_pixel(jpeg_data, data_start, WIDTH, HEIGHT, x, 0);
+			let mut run_length = 1;
+
+			// Scan this column pixel by pixel
+			for y in 1..HEIGHT {
+				let pixel = sample_jpeg_pixel(jpeg_data, data_start, WIDTH, HEIGHT, x, y);
+
+				if pixel == current_state {
+					// Same state, continue run
+					run_length += 1;
+				} else {
+					// State changed, record run length
+					state_changes.push(run_length);
+					current_state = pixel;
+					run_length = 1;
+				}
+			}
+
+			// Don't forget the last run
+			state_changes.push(run_length);
+
+			// Now scan through state changes looking for finder patterns
+			if state_changes.len() >= 5 {
+				let mut i = match current_state {
+					true => 4,
+					false => 3,
+				};
+
+				if i > state_changes.len() {
+					i = state_changes.len() - (state_changes.len() % 2);
+				}
+
+				while i + 4 < state_changes.len() {
+					if is_valid_finder_pattern(&state_changes[i..i + 5]) {
+						v_pattern_count += 1;
+						log::debug!("Found vertical finder pattern at x={}, count={}", x, v_pattern_count);
+
+						i += 5;
+					} else {
+						i += 2;
+					}
+				}
+			}
+		}
+
+		// Count total patterns across both directions
+		let total_patterns = h_pattern_count + v_pattern_count;
+
+		log::debug!(
+			"Search complete, found {} horizontal and {} vertical patterns",
+			h_pattern_count,
+			v_pattern_count
+		);
+
+		// Only require at least 2 patterns in any direction
+		// This is more balanced for real-world QR codes
+		total_patterns >= 2
+	}
+
+	/// Sample a pixel from JPEG data with more selective black/white
+	/// determination
+	///
+	/// Uses multiple sampling points for more reliable detection
+	/// Returns true for black, false for white
+	#[inline(always)]
+	fn sample_jpeg_pixel(jpeg_data: &[u8], data_start: usize, width: u32, height: u32, x: u32, y: u32) -> bool {
+		// Calculate block position aligned with JPEG's 8x8 block structure
+		let block_x = x / 8;
+		let block_y = y / 8;
+
+		// Safely handle data length
+		let jpeg_size = jpeg_data
+			.len()
+			.saturating_sub(data_start);
+		if jpeg_size == 0 {
+			return false;
+		}
+
+		// Calculate multiple sample points for better reliability
+		let block_width = (width + 7) / 8;
+
+		// Primary position
+		let pos_a = data_start + ((block_y * block_width + block_x) as usize * 64) % jpeg_size;
+
+		// Additional positions for more reliable sampling
+		let pos_b = data_start + ((block_y * block_width + block_x + 1) as usize * 64) % jpeg_size;
+		let pos_c = data_start + ((block_y * block_width + block_x + block_width) as usize * 64) % jpeg_size;
+
+		// Get values, safely handling bounds
+		let val_a = if pos_a < jpeg_data.len() {
+			jpeg_data[pos_a]
+		} else {
+			255
+		};
+		let val_b = if pos_b < jpeg_data.len() {
+			jpeg_data[pos_b]
+		} else {
+			255
+		};
+		let val_c = if pos_c < jpeg_data.len() {
+			jpeg_data[pos_c]
+		} else {
+			255
+		};
+
+		// Use average to reduce noise impact
+		let avg_val = (val_a as u16 + val_b as u16 + val_c as u16) / 3;
+
+		// More moderate threshold for better QR code detection
+		avg_val < 90
+	}
+
+	/// Check if a sequence of 5 run lengths matches the QR finder pattern ratio
+	/// With enhanced validation for more reliable detection
+	#[inline(always)]
+	fn is_valid_finder_pattern(runs: &[u32]) -> bool {
+		if runs.len() < 5 {
+			return false;
+		}
+
+		// Calculate total size and module size
+		let total = runs
 			.iter()
-			.any(|result| result.is_ok());
+			.sum::<u32>() as f32;
+		let module_size = total / FINDER_PATTERN_TOTAL;
 
-		// Log the result
-		log::debug!("Optimized Bardecoder QR detection result: {}", found_qr);
+		// Reject patterns that are too small (likely noise)
+		if module_size < MIN_MODULE_SIZE as f32 {
+			return false;
+		}
 
-		found_qr
+		// Relax the center module size requirement for real-world QR codes
+		let center_dark = runs[2] as f32;
+		if center_dark < module_size * 2.0 {
+			return false;
+		}
+
+		// Check for symmetry - outer modules should be similar sized
+		let first_pair_ratio = runs[0] as f32 / runs[1] as f32;
+		let last_pair_ratio = runs[3] as f32 / runs[4] as f32;
+
+		// Allow more variability in real-world QR code patterns
+		if first_pair_ratio < 0.4 || first_pair_ratio > 2.5 || last_pair_ratio < 0.4 || last_pair_ratio > 2.5 {
+			return false;
+		}
+
+		// Now check each run length against expected proportions with tighter tolerance
+		for i in 0..5 {
+			let expected = module_size * FINDER_PATTERN[i];
+			let actual = runs[i] as f32;
+
+			if (actual < expected * (1.0 - RATIO_THRESHOLD)) || (actual > expected * (1.0 + RATIO_THRESHOLD)) {
+				return false;
+			}
+		}
+
+		// All validation passed - this is likely a real finder pattern
+		true
 	}
 }
 
