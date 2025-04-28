@@ -93,14 +93,14 @@ impl SendManager {
 				let display_y = header_height as i16;
 
 				// Start the camera processing thread with a frame processor closure
-				camera_controller_clone.start_camera_thread(display_x, display_y, move |buffer_ptr, size, lcd| {
+				camera_controller_clone.start_camera_thread(display_x, display_y, move |buffer_ptr, size| {
 					// Create QR detection state if needed (only used once per frame)
 					let mut qr_state = qr::QrDetectionState::new();
 					// Use the screen dimensions for QR code display
 					let camera_height = 120; // QVGA height
 
 					// Process the frame with the QR detection state
-					qr_state.process_frame(buffer_ptr, size, lcd, screen_width, header_height, camera_height);
+					qr_state.process_frame(buffer_ptr, size, screen_width, header_height, camera_height);
 				});
 
 				// Switch to send screen

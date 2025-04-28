@@ -268,7 +268,7 @@ mod generation {
 }
 
 mod detection {
-	use crate::drivers::lcd::TFT;
+	use alloc::time::Duration;
 
 	/// QR code detection result
 	#[derive(Debug, Clone)]
@@ -350,7 +350,6 @@ mod detection {
 			&mut self,
 			buffer_ptr: *mut u8,
 			size: u32,
-			lcd: &TFT,
 			screen_width: i32,
 			display_y: i32,
 			camera_height: i32,
@@ -358,7 +357,7 @@ mod detection {
 			// If we've recently detected a QR code, display it and skip processing
 			if self.qr_detected {
 				// Display the QR code content
-				super::display::display_qr_data(lcd, &self.last_qr_content, screen_width, display_y, camera_height);
+				super::display::display_qr_data(&self.last_qr_content, screen_width, display_y, camera_height);
 
 				// Decrement the skip counter
 				if self.skip_counter > 0 {
@@ -378,44 +377,50 @@ mod detection {
 				// This is a very lightweight operation that shouldn't cause stack overflow
 				let has_patterns = has_finder_patterns(buffer_ptr, size);
 
-				if has_patterns {
-					// If we found patterns, display a message
-					lcd.draw_string_center(
-						"QR Code Detected",
-						message_x,
-						message_y,
-						2,      // Larger font for visibility6
-						0xFFFF, // White text
-						0x0000, // Black background
-					);
+				{
+					let lcd = crate::LCD
+						.lock()
+						.expect("Failed to lock LCD");
 
-					lcd.draw_string_center(
-						"Please hold steady",
-						message_x,
-						message_y + 30,
-						1,      // Normal font
-						0xFFFF, // White text
-						0x0000, // Black background
-					);
-				} else {
-					// If no patterns found, display a different message
-					lcd.draw_string_center(
-						"Scanning for QR Code",
-						message_x,
-						message_y,
-						2,      // Larger font for visibility
-						0xFFFF, // White text
-						0x0000, // Black background
-					);
+					if has_patterns {
+						// If we found patterns, display a message
+						lcd.draw_string_center(
+							"QR Code Detected",
+							message_x,
+							message_y,
+							2,      // Larger font for visibility6
+							0xFFFF, // White text
+							0x0000, // Black background
+						);
 
-					lcd.draw_string_center(
-						"Please center the code in view",
-						message_x,
-						message_y + 30,
-						1,      // Normal font
-						0xFFFF, // White text
-						0x0000, // Black background
-					);
+						lcd.draw_string_center(
+							"Please hold steady",
+							message_x,
+							message_y + 30,
+							1,      // Normal font
+							0xFFFF, // White text
+							0x0000, // Black background
+						);
+					} else {
+						// If no patterns found, display a different message
+						lcd.draw_string_center(
+							"Scanning for QR Code",
+							message_x,
+							message_y,
+							2,      // Larger font for visibility
+							0xFFFF, // White text
+							0x0000, // Black background
+						);
+
+						lcd.draw_string_center(
+							"Please center the code in view",
+							message_x,
+							message_y + 30,
+							1,      // Normal font
+							0xFFFF, // White text
+							0x0000, // Black background
+						);
+					}
 				}
 			}
 
@@ -444,67 +449,13 @@ mod detection {
 
 		log::debug!("JPEG data loaded, size: {} bytes", jpeg_data.len());
 
-		// Skip image loading entirely as it's causing stack overflow
-		// Instead, create a tiny RGBA image directly from the JPEG data
-		// This avoids the memory-intensive JPEG decoding process
-		log::debug!("Creating RGBA image directly from JPEG data...");
-
-		// Use the original camera dimensions for better QR detection
-		// This is larger but should still avoid stack overflow since we're not
-		// using the memory-intensive JPEG decoder
-		const WIDTH: u32 = 320;
-		const HEIGHT: u32 = 240;
-		let mut rgba = image::RgbaImage::new(WIDTH, HEIGHT);
-
-		// Sample the JPEG data directly to fill our image
-		// This is a crude approach but avoids the memory-intensive JPEG decoding
-		// We'll use a more sophisticated sampling pattern to improve QR detection
-
-		// Since we're using the original dimensions, no need for sampling steps
-		// We'll access the JPEG data directly
-
-		// Skip JPEG header (typically first 100-200 bytes)
-		let header_size = 200;
-
-		// Threshold for black/white conversion to improve QR detection
-		let threshold = 128;
-
-		// Sample the JPEG data directly
-		for y in 0..HEIGHT {
-			for x in 0..WIDTH {
-				// Calculate offset in JPEG data (very approximate)
-				// Skip header and calculate position based on dimensions
-				let offset = header_size + (y * WIDTH + x) as usize;
-
-				// Get a byte from the JPEG data if available
-				let value = if offset < jpeg_data.len() {
-					// Apply contrast enhancement for better QR detection
-					// Make blacks blacker and whites whiter
-					if jpeg_data[offset] < threshold {
-						0 // Pure black
-					} else {
-						255 // Pure white
-					}
-				} else {
-					128 // Middle gray if out of bounds
-				};
-
-				// Create an RGBA pixel (grayscale)
-				rgba.put_pixel(x, y, image::Rgba([value, value, value, 255]));
-			}
-		}
-
-		log::debug!("RGBA image created, size: {}x{}", WIDTH, HEIGHT);
-
 		// Create a decoder using the default_decoder function
-		// Bardecoder doesn't expose its internal components in the current version
-		// so we'll use the default decoder which is optimized for general use
 		let decoder = bardecoder::default_decoder();
 
 		log::debug!("Bardecoder created, decoding image...");
 
 		// Attempt to decode QR codes
-		let results = decoder.decode(&rgba);
+		let results = decoder.decode(&jpeg_data);
 
 		log::debug!("Bardecoder finished, checking results...");
 
@@ -521,8 +472,6 @@ mod detection {
 }
 
 mod display {
-	use crate::drivers::lcd::TFT;
-
 	/// Display QR code data on the screen
 	///
 	/// # Arguments
@@ -531,15 +480,12 @@ mod display {
 	/// * `screen_width` - Screen width
 	/// * `display_y` - Display Y position
 	/// * `camera_height` - Camera height
-	pub fn display_qr_data(lcd: &TFT, qr_content: &str, screen_width: i32, display_y: i32, camera_height: i32) {
+	pub fn display_qr_data(qr_content: &str, screen_width: i32, display_y: i32, camera_height: i32) {
 		// Create a background rectangle for better visibility
 		let bg_width = 400;
 		let bg_height = 100;
 		let bg_x = (screen_width - bg_width) / 2;
 		let bg_y = display_y + camera_height as i32 + 10;
-
-		// Draw a black background
-		lcd.fill_rect(bg_x as i16, bg_y as i16, bg_width as i16, bg_height as i16, 0x0000);
 
 		// Determine what type of QR code we have
 		let title = if qr_content.starts_with("bitcoin:") {
@@ -556,11 +502,6 @@ mod display {
 		// Display the title
 		let title_x = (screen_width / 2) as i16;
 		let title_y = bg_y as i16 + 20;
-		lcd.draw_string_center(
-			title, title_x, title_y, 2,      // Larger font for title
-			0xFFFF, // White text
-			0x0000, // Black background
-		);
 
 		// Display the content (truncate if too long)
 		let max_content_length = 30; // Maximum characters to display
@@ -573,14 +514,30 @@ mod display {
 
 		let content_x = (screen_width / 2) as i16;
 		let content_y = title_y + 30; // Below the title
-		lcd.draw_string_center(
-			&display_content,
-			content_x,
-			content_y,
-			1,      // Normal font for content
-			0xFFFF, // White text
-			0x0000, // Black background
-		);
+
+		{
+			let lcd = crate::LCD
+				.lock()
+				.expect("Failed to lock LCD");
+
+			// Draw a black background
+			lcd.fill_rect(bg_x as i16, bg_y as i16, bg_width as i16, bg_height as i16, 0x0000);
+			// Display the title and content
+			lcd.draw_string_center(
+				title, title_x, title_y, 2,      // Larger font for title
+				0xFFFF, // White text
+				0x0000, // Black background
+			);
+			// Display the content
+			lcd.draw_string_center(
+				&display_content,
+				content_x,
+				content_y,
+				1,      // Normal font for content
+				0xFFFF, // White text
+				0x0000, // Black background
+			);
+		}
 
 		// If it's a BIP21 URI, try to extract and display the amount
 		if qr_content.starts_with("bitcoin:") {
@@ -594,14 +551,19 @@ mod display {
 				let amount_text = format!("Amount: {} BTC", amount);
 				let amount_y = content_y + 25; // Below the content
 
-				lcd.draw_string_center(
-					&amount_text,
-					content_x,
-					amount_y,
-					1,      // Normal font
-					0xFFFF, // White text
-					0x0000, // Black background
-				);
+				{
+					let lcd = crate::LCD
+						.lock()
+						.expect("Failed to lock LCD");
+					lcd.draw_string_center(
+						&amount_text,
+						content_x,
+						amount_y,
+						1,      // Normal font
+						0xFFFF, // White text
+						0x0000, // Black background
+					);
+				}
 			}
 		}
 	}

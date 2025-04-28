@@ -7,7 +7,7 @@ use alloc::sync::Arc;
 use alloc::time::Duration;
 use core::sync::atomic::{AtomicBool, Ordering};
 
-use crate::drivers::camera::{Camera, CameraAutofocusMode, CameraResolution};
+use crate::drivers::camera::{Camera, CameraAutofocusMode, CameraFormat, CameraResolution};
 use crate::drivers::lcd::TFT;
 use crate::drivers::touch::TouchScreen;
 use crate::utils::mutex::Mutex;
@@ -69,6 +69,12 @@ impl CameraController {
 		// First make sure camera is initialized
 		if !camera_guard.start_camera() {
 			log::error!("Failed to initialize camera");
+			return false;
+		}
+
+		// Set resolution
+		if !camera_guard.set_picture_resolution(self.resolution, CameraFormat::RGB565) {
+			log::error!("Failed to set camera resolution");
 			return false;
 		}
 
@@ -164,7 +170,7 @@ impl CameraController {
 	/// * `frame_processor` - Callback function to process each frame
 	pub fn start_camera_thread<F>(&self, display_x: i16, display_y: i16, frame_processor: F)
 	where
-		F: Fn(*mut u8, u32, &TFT) + Send + 'static,
+		F: Fn(*mut u8, u32) + Send + 'static,
 	{
 		// Get the camera mutex
 		let camera_guard = match self
@@ -188,35 +194,37 @@ impl CameraController {
 		let lcd_clone = Arc::clone(&self.lcd);
 		let camera_clone = Arc::clone(&self.camera);
 		let processor_wrapper = move |buffer_ptr: *mut u8, size: u32| {
-			// Try to get LCD guard with timeout and retry logic
-			let lcd_guard = match lcd_clone.try_lock() {
-				Ok(guard) => guard,
-				Err(_) => {
-					log::warn!("LCD mutex is locked, skipping frame processing");
-					return;
+			{
+				// Try to get LCD guard with timeout and retry logic
+				let lcd_guard = match lcd_clone.try_lock() {
+					Ok(guard) => guard,
+					Err(_) => {
+						log::warn!("LCD mutex is locked, skipping frame processing");
+						return;
+					}
+				};
+
+				unsafe {
+					// Display the frame on the LCD
+					lcd_guard.display_jpeg(buffer_ptr, size, display_x as i16, display_y as i16);
 				}
-			};
 
-			unsafe {
-				// Display the frame on the LCD
-				lcd_guard.display_jpeg(buffer_ptr, size, display_x as i16, display_y as i16);
+				// Handle touch events for autofocus - pass the already locked LCD guard
+				if let Ok(camera_guard) = camera_clone.try_lock() {
+					Self::handle_touch_events(
+						&touch_clone,
+						&camera_guard,
+						&lcd_guard, // Pass the already locked LCD guard
+						display_x as i32,
+						display_y as i32,
+						camera_width as i32,
+						camera_height as i32,
+					);
+				}
 			}
 
-			// Handle touch events for autofocus - pass the already locked LCD guard
-			if let Ok(camera_guard) = camera_clone.try_lock() {
-				Self::handle_touch_events(
-					&touch_clone,
-					&camera_guard,
-					&lcd_guard, // Pass the already locked LCD guard
-					display_x as i32,
-					display_y as i32,
-					camera_width as i32,
-					camera_height as i32,
-				);
-			}
-
-			// Call the user's frame processor with the buffer and LCD
-			frame_processor(buffer_ptr, size, &lcd_guard);
+			// Call the user's frame processor with the buffer
+			frame_processor(buffer_ptr, size);
 		};
 
 		// Start the camera task with our processor wrapper

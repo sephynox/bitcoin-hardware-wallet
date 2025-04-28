@@ -198,11 +198,6 @@ impl Camera {
 	///
 	/// This sets the resolution and format for still pictures (not streaming).
 	pub fn set_picture_resolution(&self, resolution: CameraResolution, format: CameraFormat) -> bool {
-		// Format is in bits 6:4, resolution is in bits 3:0
-		let format_value = (format as u8) << 4;
-		let resolution_value = resolution as u8 & 0x0F;
-		let combined = format_value | resolution_value;
-
 		// Call the C function directly
 		unsafe { camera_set_picture_resolution(resolution as u8, format as u8) }
 	}
