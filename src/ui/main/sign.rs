@@ -15,9 +15,9 @@ use crate::services::qr;
 use crate::ui::{AppState, SlintMainApp};
 use crate::utils::mutex::Mutex;
 
-/// Send screen manager for handling send screen functionality
+/// Send screen manager for handling sign screen functionality
 #[derive(Clone)]
-pub struct SendManager {
+pub struct SignManager {
 	/// Thread-safe reference to the wallet
 	wallet: Arc<Mutex<Option<Box<dyn Wallet>>>>,
 	/// Camera controller for handling camera operations
@@ -26,8 +26,8 @@ pub struct SendManager {
 	flash: Arc<Mutex<FlashLED>>,
 }
 
-impl SendManager {
-	/// Create a new send screen manager
+impl SignManager {
+	/// Create a new sign screen manager
 	pub fn new(
 		wallet: Arc<Mutex<Option<Box<dyn Wallet>>>>,
 		camera: Arc<Mutex<Camera>>,
@@ -44,15 +44,15 @@ impl SendManager {
 		}
 	}
 
-	/// Set up send screen handlers
+	/// Set up sign screen handlers
 	pub fn setup(&self, ui: &SlintMainApp) {
-		self.setup_send_clicked(ui);
-		self.setup_send_back_clicked(ui);
+		self.setup_sign_clicked(ui);
+		self.setup_sign_back_clicked(ui);
 		self.setup_toggle_flash(ui);
 	}
 
-	/// Set up the send button handler
-	fn setup_send_clicked(&self, ui: &SlintMainApp) {
+	/// Set up the sign button handler
+	fn setup_sign_clicked(&self, ui: &SlintMainApp) {
 		let ui_weak = ui.as_weak();
 		let camera_controller = self
 			.camera_controller
@@ -61,7 +61,7 @@ impl SendManager {
 			.camera_controller
 			.get_resolution();
 
-		ui.on_send_clicked(move || {
+		ui.on_sign_clicked(move || {
 			log::debug!("Send button clicked");
 			let ui = ui_weak.unwrap();
 
@@ -92,10 +92,11 @@ impl SendManager {
 				let display_x = ((screen_width - camera_width as i32) / 2) as i16;
 				let display_y = header_height as i16;
 
+				// Create QR detection state if needed
+				let mut qr_state = qr::QrDetectionState::new();
+
 				// Start the camera processing thread with a frame processor closure
 				camera_controller_clone.start_camera_thread(display_x, display_y, move |buffer_ptr, size| {
-					// Create QR detection state if needed (only used once per frame)
-					let mut qr_state = qr::QrDetectionState::new();
 					// Use the screen dimensions for QR code display
 					let camera_height = 120; // QVGA height
 
@@ -105,7 +106,7 @@ impl SendManager {
 					}
 				});
 
-				// Switch to send screen
+				// Switch to sign screen
 				ui.set_current_state(AppState::Send);
 				// Hide the loading screen
 				ui.invoke_hide_loading();
@@ -113,15 +114,15 @@ impl SendManager {
 		});
 	}
 
-	/// Set up the send back button handler
-	fn setup_send_back_clicked(&self, ui: &SlintMainApp) {
+	/// Set up the sign back button handler
+	fn setup_sign_back_clicked(&self, ui: &SlintMainApp) {
 		let ui_weak = ui.as_weak();
 		let camera_controller = self
 			.camera_controller
 			.clone();
 		let flash = Arc::clone(&self.flash);
 
-		ui.on_send_back_clicked(move || {
+		ui.on_sign_back_clicked(move || {
 			log::debug!("Send back button clicked");
 			let ui = ui_weak.unwrap();
 

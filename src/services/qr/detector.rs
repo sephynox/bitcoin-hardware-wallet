@@ -52,8 +52,6 @@ pub struct QrDetectionState {
 	detection_interval: u32,
 	/// Flag to indicate if we've recently detected a QR code
 	qr_detected: bool,
-	/// Counter for how many frames to skip after detecting a QR code
-	skip_counter: u32,
 }
 
 impl Default for QrDetectionState {
@@ -65,7 +63,7 @@ impl Default for QrDetectionState {
 impl QrDetectionState {
 	/// Create a new QR detection state
 	pub fn new() -> Self {
-		Self { frame_counter: 0, detection_interval: 60, qr_detected: false, skip_counter: 0 }
+		Self { frame_counter: 0, detection_interval: 3, qr_detected: false }
 	}
 
 	/// Process a camera frame for QR detection
@@ -88,75 +86,58 @@ impl QrDetectionState {
 		display_y: i32,
 		camera_height: i32,
 	) {
-		// If we've recently detected a QR code, display it and skip processing
-		if self.qr_detected {
-			// Decrement the skip counter
-			if self.skip_counter > 0 {
-				self.skip_counter -= 1;
-			} else {
-				// Reset the QR detected flag after skipping enough frames
-				self.qr_detected = false;
-			}
-
-		// Process only every N frames for QR detection
-		} else if self.frame_counter % self.detection_interval == 0 {
-			// Draw a message on the screen to inform the user
-			let message_x = (screen_width / 2) as i16;
-			let message_y = display_y as i16 + camera_height as i16 + 20;
-
-			// First, check if there are any finder patterns (quick check)
-			// This is a very lightweight operation that shouldn't cause stack overflow
-			let has_patterns = unsafe { has_finder_patterns(buffer_ptr, size) };
-
-			{
-				let lcd = crate::LCD
-					.lock()
-					.expect("Failed to lock LCD");
-
-				if has_patterns {
-					// If we found patterns, display a message
-					lcd.draw_string_center(
-						"QR Code Detected",
-						message_x,
-						message_y,
-						2,      // Larger font for visibility6
-						0xFFFF, // White text
-						0x0000, // Black background
-					);
-
-					lcd.draw_string_center(
-						"Please hold steady",
-						message_x,
-						message_y + 30,
-						1,      // Normal font
-						0xFFFF, // White text
-						0x0000, // Black background
-					);
-				} else {
-					// If no patterns found, display a different message
-					lcd.draw_string_center(
-						"Scanning for QR Code",
-						message_x,
-						message_y,
-						2,      // Larger font for visibility
-						0xFFFF, // White text
-						0x0000, // Black background
-					);
-
-					lcd.draw_string_center(
-						"Please center the code in view",
-						message_x,
-						message_y + 30,
-						1,      // Normal font
-						0xFFFF, // White text
-						0x0000, // Black background
-					);
-				}
-			}
+		// Increment the frame counter and wrap around
+		self.frame_counter += 1;
+		if self.frame_counter >= self.detection_interval {
+			self.frame_counter = 0;
 		}
 
-		// Increment the frame counter
-		self.frame_counter = (self.frame_counter + 1) % 1000; // Prevent overflow
+		// Process only when frame counter is 0 (every Nth frame)
+		if self.frame_counter != 0 {
+			// Skip this frame
+			return;
+		}
+
+		// Draw a message on the screen to inform the user
+		let message_x = (screen_width / 2) as i16;
+		let message_y = display_y as i16 + camera_height as i16 + 20;
+
+		// First, check if there are any finder patterns (quick check)
+		let has_patterns = unsafe { has_finder_patterns(buffer_ptr, size) };
+
+		{
+			let lcd = crate::LCD
+				.lock()
+				.expect("Failed to lock LCD");
+
+			if has_patterns {
+				// If we found patterns, display a message and set detected flag
+				lcd.draw_string_center(
+					"QR Code Detected",
+					message_x,
+					message_y,
+					2,      // Larger font for visibility
+					0xFFFF, // White text
+					0x0000, // Black background
+				);
+
+				// Set detected flag and skip counter
+				self.qr_detected = true;
+			} else {
+				// If no patterns found, display a different message
+				lcd.draw_string_center(
+					"Scanning for QR Code",
+					message_x,
+					message_y,
+					2,      // Larger font for visibility
+					0xFFFF, // White text
+					0x0000, // Black background
+				);
+
+				// Reset detected flag
+				self.qr_detected = false;
+			}
+		}
 	}
 }
 
@@ -224,7 +205,6 @@ pub unsafe fn has_finder_patterns(buffer: *mut u8, size: u32) -> bool {
 	// ---------------------------------------------------------------
 	// HORIZONTAL SCANS - Exactly matching Bardecoder's implementation
 	// ---------------------------------------------------------------
-	log::debug!("Starting horizontal scans");
 
 	// Determine step size based on image height
 	// Bardecoder uses steps of 1/20 of height, minimum 1
@@ -232,8 +212,6 @@ pub unsafe fn has_finder_patterns(buffer: *mut u8, size: u32) -> bool {
 
 	// Horizontal scan lines (rows)
 	for y in (0..HEIGHT).step_by(h_step as usize) {
-		log::debug!("Scanning horizontal line at y={}", y);
-
 		// Start with state tracking from beginning of line
 		let mut state_changes = Vec::with_capacity(WIDTH as usize / 3);
 		let mut current_state = sample_jpeg_pixel(jpeg_data, data_start, WIDTH, HEIGHT, 0, y);
@@ -294,15 +272,12 @@ pub unsafe fn has_finder_patterns(buffer: *mut u8, size: u32) -> bool {
 	// ---------------------------------------------------------------
 	// VERTICAL SCANS - Exactly matching Bardecoder's implementation
 	// ---------------------------------------------------------------
-	log::debug!("Starting vertical scans");
 
 	// Determine step size based on image width
 	let v_step = core::cmp::max(WIDTH / 20, 1);
 
 	// Vertical scan lines (columns)
 	for x in (0..WIDTH).step_by(v_step as usize) {
-		log::debug!("Scanning vertical line at x={}", x);
-
 		// Start with state tracking from beginning of line
 		let mut state_changes = Vec::with_capacity(HEIGHT as usize / 3);
 		let mut current_state = sample_jpeg_pixel(jpeg_data, data_start, WIDTH, HEIGHT, x, 0);

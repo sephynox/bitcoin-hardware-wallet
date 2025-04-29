@@ -6,8 +6,8 @@ use slint::ComponentHandle;
 use crate::ui::main::home::HomeManager;
 use crate::ui::main::login::LoginManager;
 use crate::ui::main::receive::ReceiveManager;
-use crate::ui::main::send::SendManager;
 use crate::ui::main::settings::SettingsManager;
+use crate::ui::main::sign::SignManager;
 use crate::ui::{AppState, SlintMainApp};
 use crate::{CAMERA, FLASH_LED, LCD, TOUCH, WALLET};
 
@@ -19,7 +19,7 @@ pub struct MainAppWindow {
 	login_manager: Arc<LoginManager>,
 	settings_manager: SettingsManager,
 	receive_manager: Arc<ReceiveManager>,
-	send_manager: Arc<SendManager>,
+	sign_manager: Arc<SignManager>,
 }
 
 impl MainAppWindow {
@@ -36,10 +36,10 @@ impl MainAppWindow {
 		let login_manager = Arc::new(LoginManager::new(wallet.clone()));
 		let home_manager = Arc::new(HomeManager::new(wallet.clone()));
 		let receive_manager = Arc::new(ReceiveManager::new(wallet.clone()));
-		let send_manager = Arc::new(SendManager::new(wallet.clone(), camera, flash, lcd, touch));
+		let sign_manager = Arc::new(SignManager::new(wallet.clone(), camera, flash, lcd, touch));
 		let settings_manager = SettingsManager::new(wallet);
 
-		Ok(Self { ui, home_manager, login_manager, settings_manager, receive_manager, send_manager })
+		Ok(Self { ui, home_manager, login_manager, settings_manager, receive_manager, sign_manager })
 	}
 
 	/// Initialize the window and set up event handlers
@@ -72,7 +72,7 @@ impl MainAppWindow {
 				ui.set_current_state(AppState::Home);
 			});
 
-		// Note: Send button handler is set up in the send_manager
+		// Note: Send button handler is set up in the sign_manager
 		// Note: Receive button handler is set up in the receive_manager
 
 		// Set up all screen handlers
@@ -82,7 +82,7 @@ impl MainAppWindow {
 			.setup(&self.ui);
 		self.receive_manager
 			.setup(&self.ui);
-		self.send_manager
+		self.sign_manager
 			.setup(&self.ui);
 
 		// Check wallet existence and set appropriate state

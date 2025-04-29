@@ -254,9 +254,9 @@ impl Camera {
 	/// Start the camera task with a custom frame processor
 	///
 	/// This allows providing a custom function to process each frame
-	pub fn start_camera_task_with_processor<F>(&self, resolution: CameraResolution, frame_processor: F) -> bool
+	pub fn start_camera_task_with_processor<F>(&self, resolution: CameraResolution, mut frame_processor: F) -> bool
 	where
-		F: Fn(*mut u8, u32) + Send + 'static,
+		F: FnMut(*mut u8, u32) + Send + 'static,
 	{
 		// Don't start if already running
 		if CAMERA_TASK_RUNNING.load(Ordering::SeqCst) {

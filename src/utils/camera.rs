@@ -264,11 +264,7 @@ impl CameraController {
 			let feed_y_max = display_y + camera_height;
 
 			// Check if touch is within the camera feed area
-			if touch_x >= feed_x_min
-				&& touch_x <= feed_x_max
-				&& touch_y >= feed_y_min
-				&& touch_y <= feed_y_max
-			{
+			if touch_x >= feed_x_min && touch_x <= feed_x_max && touch_y >= feed_y_min && touch_y <= feed_y_max {
 				// Log the touch event
 				log::info!(
 					"Touch detected on camera feed at ({}, {}), triggering autofocus",

@@ -110,7 +110,7 @@ export component SlintHome inherits Window {
     // Callbacks
     callback init-homescreen();
     callback settings-clicked();
-    callback send-clicked();
+    callback sign-clicked();
     callback receive-clicked();
     callback next-receive-address();
     callback generate-qr-code(string);
@@ -211,8 +211,7 @@ export component SlintHome inherits Window {
                             // The 0.9 factor provides some margin to prevent overflow
                             property <length> calculated-font-size: Math.min(
                                 max-font-size,
-                                Math.max(min-font-size, parent.width * 0.9 / (address-length / 2.0))
-                            );
+                                Math.max(min-font-size, parent.width * 0.9 / (address-length / 2.0)));
 
                             text: root.bitcoin-address;
                             color: Palette.text;
@@ -249,13 +248,13 @@ export component SlintHome inherits Window {
                         horizontal-stretch: 1;
                         vertical-stretch: 1;
                         Row {
-                            // Send button
+                            // Sign button
                             HomeButton {
-                                text: "Send";
-                                icon: Icons.send;
+                                text: "Sign";
+                                icon: Icons.qr;
                                 button-color: Palette.primary;
                                 clicked => {
-                                    root.send-clicked();
+                                    root.sign-clicked();
                                 }
                             }
 

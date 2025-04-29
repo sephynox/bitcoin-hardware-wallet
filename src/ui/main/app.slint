@@ -5,7 +5,7 @@ import { SlintReceive } from "receive.slint";
 import { PopupDialog } from "../components/popup_dialog.slint";
 import { SlintLoadingScreen } from "../components/loading_screen.slint";
 import { SlintSettings } from "settings/mod.slint";
-import { SlintSend } from "send.slint";
+import { SlintSign } from "sign.slint";
 import { Section } from "settings/device.slint";
 import { Palette, Icons } from "../theme.slint";
 
@@ -15,7 +15,7 @@ export enum AppState {
     Home,
     Settings,
     Receive,
-    Send,
+    Sign,
     SetupWizard
 }
 
@@ -41,7 +41,7 @@ export component SlintMainApp inherits Window {
     in-out property <bool> keyboard-visible: false;
     in-out property <bool> numberpad-visible: false;
 
-    // Send screen properties
+    // Sign screen properties
     in-out property <bool> flashlight-on: false;
 
     // Settings properties
@@ -58,7 +58,7 @@ export component SlintMainApp inherits Window {
     callback generate-qr-code(string);
     callback settings-clicked();
     callback settings-back-clicked();
-    callback send-clicked();
+    callback sign-clicked();
     callback receive-clicked();
     callback next-receive-address();
     callback backspace-pressed(string);
@@ -76,8 +76,8 @@ export component SlintMainApp inherits Window {
     callback generate-bip21-qr-code(string, string, string, string);
     callback validate-and-update-amount(string, string);
 
-    // Send screen callbacks
-    callback send-back-clicked();
+    // Sign screen callbacks
+    callback sign-back-clicked();
     callback toggle-flash();
 
     // Public functions
@@ -135,35 +135,35 @@ export component SlintMainApp inherits Window {
             main-container.visible: false;
             settings-container.visible: false;
             receive-container.visible: false;
-            send-container.visible: false;
+            sign-container.visible: false;
         }
         main when current-state == AppState.Home: {
             pin-login-container.visible: false;
             main-container.visible: true;
             settings-container.visible: false;
             receive-container.visible: false;
-            send-container.visible: false;
+            sign-container.visible: false;
         }
         settings when current-state == AppState.Settings: {
             pin-login-container.visible: false;
             main-container.visible: false;
             settings-container.visible: true;
             receive-container.visible: false;
-            send-container.visible: false;
+            sign-container.visible: false;
         }
         receive when current-state == AppState.Receive: {
             pin-login-container.visible: false;
             main-container.visible: false;
             settings-container.visible: false;
             receive-container.visible: true;
-            send-container.visible: false;
+            sign-container.visible: false;
         }
-        send when current-state == AppState.Send: {
+        sign when current-state == AppState.Sign: {
             pin-login-container.visible: false;
             main-container.visible: false;
             settings-container.visible: false;
             receive-container.visible: false;
-            send-container.visible: true;
+            sign-container.visible: true;
         }
     ]
 
@@ -203,8 +203,8 @@ export component SlintMainApp inherits Window {
             settings-clicked() => {
                 root.settings-clicked();
             }
-            send-clicked() => {
-                root.send-clicked();
+            sign-clicked() => {
+                root.sign-clicked();
             }
             receive-clicked() => {
                 root.receive-clicked();
@@ -309,20 +309,20 @@ export component SlintMainApp inherits Window {
         }
     }
 
-    // Send screen container
-    send-container := Rectangle {
+    // Sign screen container
+    sign-container := Rectangle {
         z: 0;
         visible: false;
         width: parent.width;
         height: parent.height;
 
-        send-screen := SlintSend {
+        sign-screen := SlintSign {
             is-visible: true;
             flashlight-on <=> root.flashlight-on;
 
             back-clicked => {
                 // Forward back button click to parent
-                root.send-back-clicked();
+                root.sign-back-clicked();
             }
 
             toggle-flash => {
