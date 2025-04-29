@@ -3,10 +3,11 @@ use alloc::time::Duration;
 
 use slint::{ComponentHandle, Image, SharedString, Timer};
 
+use crate::core::address::Address;
+use crate::core::payment::ToPaymentURI;
 use crate::ui::utils::slint_buffer_to_image;
 use crate::ui::{AppState, SlintMainApp};
 use crate::utils::mutex::Mutex;
-use crate::utils::qr::generate_bitcoin_logo_qr_code;
 
 /// Home screen manager for handling home screen functionality
 pub struct HomeManager {
@@ -62,23 +63,31 @@ impl HomeManager {
 			let image = Self::generate_qr_code(&address);
 
 			// Update the UI
-			ui.set_bitcoin_address(SharedString::from(address));
+			ui.set_bitcoin_address(SharedString::from(address.to_string()));
 			ui.set_qr_code_address(image);
 		});
 	}
 
 	/// Generate a QR code image from a Bitcoin address using BIP-21 format
-	fn generate_qr_code(address: &str) -> Image {
-		let size: usize = 350;
-		// Generate the QR code buffer using BIP-21 format
-		let buffer = generate_bitcoin_logo_qr_code(address, Some(size)).expect("Failed to generate QR code");
+	fn generate_qr_code(address: &Address) -> Image {
+		let size = crate::ui::main::constants::SIZE_QR_HOME;
+		// Create the payment URI
+		let payment = address
+			.to_payment_uri()
+			.expect("Failed to create payment URI");
+		let qr_code = payment
+			.to_qr_code(size)
+			.expect("Failed to generate QR code")
+			.with_bitcoin_logo()
+			.expect("Failed to add Bitcoin logo to QR code")
+			.build();
 
 		// Convert to Slint image
-		slint_buffer_to_image(&buffer, size)
+		slint_buffer_to_image(qr_code.as_ref(), size)
 	}
 
 	/// Get the current Bitcoin address
-	fn get_address(wallet_ref: &Arc<Mutex<Option<Box<dyn crate::core::Wallet>>>>, new: bool) -> String {
+	fn get_address(wallet_ref: &Arc<Mutex<Option<Box<dyn crate::core::Wallet>>>>, new: bool) -> Address {
 		// Get a mutable reference to the wallet
 		let mut wallet_guard = wallet_ref
 			.lock()

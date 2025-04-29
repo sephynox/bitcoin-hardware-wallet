@@ -1,5 +1,6 @@
 use zeroize::Zeroize;
 
+use crate::core::address::Address;
 use crate::core::errors::WalletResult;
 use crate::core::{CoinType, ExportFormat, WalletError};
 
@@ -25,7 +26,7 @@ pub trait HDWallet: Send + Sync + Zeroize {
 	///
 	/// # Returns
 	/// The derived address or an error
-	fn derive_address(&self, internal: bool, index: u32) -> WalletResult<String>;
+	fn derive_address(&self, internal: bool, index: u32) -> WalletResult<Address>;
 
 	/// Get the extended public key (xpub)
 	///
@@ -85,13 +86,13 @@ pub trait Wallet: Send + Sync + Zeroize {
 	///
 	/// # Returns
 	/// A new unused receiving address or an error
-	fn get_new_address(&mut self) -> WalletResult<String>;
+	fn get_new_address(&mut self) -> WalletResult<Address>;
 
 	/// Get the current receiving address without generating a new one
 	///
 	/// # Returns
 	/// The current receiving address or an error
-	fn get_current_address(&self) -> WalletResult<String> {
+	fn get_current_address(&self) -> WalletResult<Address> {
 		// Get the current external index
 		let index = self.get_external_index();
 		if index == 0 {
@@ -104,7 +105,7 @@ pub trait Wallet: Send + Sync + Zeroize {
 			.get_hd_wallet()
 			.derive_address(false, index - 1)?;
 
-		Ok(address.to_string())
+		Ok(address)
 	}
 
 	/// Get the current external (receiving) address index
@@ -178,7 +179,7 @@ pub trait Wallet: Send + Sync + Zeroize {
 /// Simple wallet information structure
 #[derive(Debug)]
 pub struct WalletInfo {
-	pub current_address: String,
+	pub current_address: Address,
 	pub external_address_index: u32,
 	pub change_address_index: u32,
 	pub master_fingerprint: String,

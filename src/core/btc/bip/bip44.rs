@@ -1,9 +1,10 @@
 use bip39::Mnemonic;
 use bitcoin::CompressedPublicKey;
-use bitcoin::{secp256k1::Secp256k1, Address, Network};
+use bitcoin::{secp256k1::Secp256k1, Address as BitcoinAddress, Network};
 use secrecy::{ExposeSecret, SecretBox};
 use zeroize::Zeroize;
 
+use crate::core::address::Address;
 use crate::core::btc::bip::bip32::ExtendedKey;
 use crate::core::btc::SegWitDerivationPathScheme;
 use crate::core::btc::TaprootDerivationPathScheme;
@@ -260,7 +261,7 @@ impl BitcoinHDWallet {
 	///
 	/// # Returns
 	/// The address and its index, or an error
-	pub fn next_external_address(&mut self) -> WalletResult<(Address, u32)> {
+	pub fn next_external_address(&mut self) -> WalletResult<(BitcoinAddress, u32)> {
 		let address = self.derive_next_address(false, self.external_index)?;
 		let index = self.external_index;
 
@@ -277,7 +278,7 @@ impl BitcoinHDWallet {
 	///
 	/// # Returns
 	/// The address and its index, or an error
-	pub fn next_internal_address(&mut self) -> WalletResult<(Address, u32)> {
+	pub fn next_internal_address(&mut self) -> WalletResult<(BitcoinAddress, u32)> {
 		let address = self.derive_next_address(true, self.internal_index)?;
 		let index = self.internal_index;
 
@@ -298,7 +299,7 @@ impl BitcoinHDWallet {
 	///
 	/// # Returns
 	/// The address at the specified index
-	pub fn peek_address(&self, keychain_kind: KeychainKind, index: u32) -> WalletResult<Address> {
+	pub fn peek_address(&self, keychain_kind: KeychainKind, index: u32) -> WalletResult<BitcoinAddress> {
 		log::debug!("Peeking at address at index {} for keychain kind {:?}", index, keychain_kind);
 
 		// Determine the path based on the keychain kind
@@ -327,19 +328,19 @@ impl BitcoinHDWallet {
 			DerivationPath::Legacy(_) => {
 				// Convert to bitcoin::PublicKey
 				let bitcoin_pubkey = bitcoin::PublicKey::new(xpub.public_key);
-				Address::p2pkh(bitcoin_pubkey, self.network) // Legacy (P2PKH)
+				BitcoinAddress::p2pkh(bitcoin_pubkey, self.network) // Legacy (P2PKH)
 			}
 			DerivationPath::SegWit(_) => {
 				// For SegWit v0, we need a compressed public key
 				let pubkey = bitcoin::key::PublicKey::new(xpub.public_key);
 				let compressed_pubkey = CompressedPublicKey::try_from(pubkey)?;
 
-				Address::p2wpkh(&compressed_pubkey, self.network)
+				BitcoinAddress::p2wpkh(&compressed_pubkey, self.network)
 			}
 			DerivationPath::Taproot(_) => {
 				// For Taproot, we need the x-only public key
 				let x_only_pubkey = bitcoin::key::XOnlyPublicKey::from(xpub.public_key);
-				Address::p2tr(&secp, x_only_pubkey, None, self.network)
+				BitcoinAddress::p2tr(&secp, x_only_pubkey, None, self.network)
 			}
 		};
 
@@ -354,7 +355,7 @@ impl BitcoinHDWallet {
 	///
 	/// # Returns
 	/// The derived address or an error
-	pub fn derive_next_address(&self, internal: bool, index: u32) -> WalletResult<Address> {
+	pub fn derive_next_address(&self, internal: bool, index: u32) -> WalletResult<BitcoinAddress> {
 		// Determine the keychain kind (external or internal)
 		let keychain_kind = if internal {
 			KeychainKind::Internal
@@ -493,7 +494,7 @@ impl HDWallet for BitcoinHDWallet {
 		self.internal_index
 	}
 
-	fn derive_address(&self, internal: bool, index: u32) -> WalletResult<String> {
+	fn derive_address(&self, internal: bool, index: u32) -> WalletResult<Address> {
 		// Use the existing implementation but convert the Address to a String
 		let address = self.peek_address(
 			if internal {
@@ -503,7 +504,9 @@ impl HDWallet for BitcoinHDWallet {
 			},
 			index,
 		)?;
-		Ok(address.to_string())
+
+		let coin_type = self.get_coin_type();
+		Ok(Address::new(coin_type, address))
 	}
 
 	fn get_xpub(&self) -> WalletResult<String> {

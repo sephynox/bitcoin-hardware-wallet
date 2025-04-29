@@ -206,7 +206,7 @@ impl CameraController {
 
 				unsafe {
 					// Display the frame on the LCD
-					lcd_guard.display_jpeg(buffer_ptr, size, display_x as i16, display_y as i16);
+					lcd_guard.display_jpeg(buffer_ptr, size, display_x, display_y);
 				}
 
 				// Handle touch events for autofocus - pass the already locked LCD guard
@@ -264,10 +264,10 @@ impl CameraController {
 			let feed_y_max = display_y + camera_height;
 
 			// Check if touch is within the camera feed area
-			if touch_x >= feed_x_min as i32
-				&& touch_x <= feed_x_max as i32
-				&& touch_y >= feed_y_min as i32
-				&& touch_y <= feed_y_max as i32
+			if touch_x >= feed_x_min
+				&& touch_x <= feed_x_max
+				&& touch_y >= feed_y_min
+				&& touch_y <= feed_y_max
 			{
 				// Log the touch event
 				log::info!(

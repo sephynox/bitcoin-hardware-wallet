@@ -1,16 +1,19 @@
 use alloc::format;
 use alloc::sync::Arc;
 use alloc::time::Duration;
+use core::str::FromStr;
 
 use rust_decimal::Decimal;
 use slint::{ComponentHandle, Image, SharedString, Timer};
 
+use crate::core::address::Address;
 use crate::core::btc::bip::bip21::BitcoinURI;
+use crate::core::errors::WalletError;
 use crate::core::payment::PaymentURI;
+use crate::services::qr::ToQrCode;
 use crate::ui::utils::slint_buffer_to_image;
 use crate::ui::{AppState, SlintMainApp};
 use crate::utils::mutex::Mutex;
-use crate::utils::qr::{generate_bitcoin_logo, watermark_qr_code};
 
 /// Receive screen manager for handling receive screen functionality
 #[derive(Clone)]
@@ -108,7 +111,7 @@ impl ReceiveManager {
 
 				// Get the current Bitcoin address
 				let address = Self::get_address(&wallet_ref);
-				ui.set_bitcoin_address(SharedString::from(address));
+				ui.set_bitcoin_address(SharedString::from(address.as_ref()));
 
 				// Reset receive form fields
 				ui.set_receive_amount(SharedString::from(""));
@@ -198,7 +201,7 @@ impl ReceiveManager {
 	}
 
 	/// Get the current Bitcoin address
-	fn get_address(wallet_ref: &Arc<Mutex<Option<Box<dyn crate::core::Wallet>>>>) -> String {
+	fn get_address(wallet_ref: &Arc<Mutex<Option<Box<dyn crate::core::Wallet>>>>) -> Address {
 		// Get a mutable reference to the wallet
 		let mut wallet_guard = wallet_ref
 			.lock()
@@ -216,26 +219,19 @@ impl ReceiveManager {
 
 	/// Generate a BIP21 QR code with the Bitcoin address and optional
 	/// parameters
-	fn generate_bip21_qr_code(
-		address: &str,
-		amount: &str,
-		label: &str,
-		message: &str,
-	) -> Result<Image, crate::core::errors::WalletError> {
+	fn generate_bip21_qr_code(address: &str, amount: &str, label: &str, message: &str) -> Result<Image, WalletError> {
 		// Create a new BIP21 URI
 		let mut uri = BitcoinURI::new(address)?;
 
 		// Add amount if provided
 		if !amount.is_empty() {
 			// Parse amount as f64
-			match amount.parse::<f64>() {
-				Ok(amount_f64) => {
-					uri.with_amount(amount_f64)?;
+			match Decimal::from_str(amount) {
+				Ok(amount) => {
+					uri.with_amount(amount)?;
 				}
 				Err(e) => {
-					return Err(crate::core::errors::WalletError::InvalidAmount {
-						message: format!("Invalid amount: {}", e),
-					});
+					return Err(WalletError::InvalidAmount { message: format!("Invalid amount: {}", e) });
 				}
 			}
 		}
@@ -250,17 +246,14 @@ impl ReceiveManager {
 			uri.with_message(message)?;
 		}
 
-		// Generate QR code
-		let size: usize = 350;
-		// Generate the Bitcoin logo
-		let (logo_buffer, logo_width, logo_height) = generate_bitcoin_logo(size / 5, None)?;
-		// Generate the QR code buffer
-		let buffer = uri.generate_qr_code(size)?;
-		// Add the logo to the QR code
-		let buffer = watermark_qr_code(&buffer, size, &logo_buffer, logo_width, logo_height)?;
+		let size = crate::ui::main::constants::SIZE_QR_RECEIVE;
+		let qr_code = uri
+			.to_qr_code(size)?
+			.with_bitcoin_logo()?
+			.build();
 
 		// Convert to Slint image
-		Ok(slint_buffer_to_image(&buffer, size))
+		Ok(slint_buffer_to_image(qr_code.as_ref(), size))
 	}
 }
 

@@ -207,7 +207,7 @@ impl Camera {
 	/// This sets the resolution for video streaming.
 	pub fn set_video_resolution(&self, resolution: CameraResolution) -> bool {
 		// Only QVGA and QVGA are supported for streaming
-		if resolution != CameraResolution::QVGA && resolution != CameraResolution::QVGA {
+		if resolution != CameraResolution::QVGA {
 			log::warn!("Only QVGA and VGA resolutions are supported for streaming");
 			// Default to QVGA
 			return self.start_streaming(0); // Use the C function directly

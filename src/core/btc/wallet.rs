@@ -1,9 +1,9 @@
 use alloc::collections::BTreeSet;
 use alloc::string::String;
 
-use bitcoin::Address;
 use zeroize::Zeroize;
 
+use crate::core::address::Address;
 use crate::core::btc::bip::bip44::{BitcoinHDWallet, WalletConfig};
 use crate::core::errors::{WalletError, WalletResult};
 use crate::core::export::ExportFormat;
@@ -44,41 +44,6 @@ pub struct BitcoinWallet {
 }
 
 impl BitcoinWallet {
-	/// Get a new unused change address
-	///
-	/// # Returns
-	/// * `WalletResult<Address>` - A new unused change address
-	pub fn get_new_change_address(&mut self) -> WalletResult<Address> {
-		// Generate a new change address
-		let (address, _) = self
-			.account
-			.next_internal_address()?;
-
-		// Add to used addresses
-		self.used_internal_addresses
-			.insert(address.to_string());
-
-		// Save the updated address list
-		self.save_addresses_to_file()?;
-
-		Ok(address)
-	}
-
-	/// Check if an address has been used before
-	///
-	/// # Arguments
-	/// * `address` - The address to check
-	///
-	/// # Returns
-	/// * `bool` - True if the address has been used before
-	pub fn is_address_used(&self, address: &str) -> bool {
-		self.used_external_addresses
-			.contains(address)
-			|| self
-				.used_internal_addresses
-				.contains(address)
-	}
-
 	/// Load used addresses from a file
 	///
 	/// # Arguments
@@ -204,7 +169,7 @@ impl Wallet for BitcoinWallet {
 			.ok()
 	}
 
-	fn get_new_address(&mut self) -> WalletResult<String> {
+	fn get_new_address(&mut self) -> WalletResult<Address> {
 		// Generate a new address
 		let (address, _) = self
 			.account
@@ -217,7 +182,11 @@ impl Wallet for BitcoinWallet {
 		// Save the updated address list
 		self.save_addresses_to_file()?;
 
-		Ok(address.to_string())
+		let coin_type = self
+			.account
+			.get_coin_type();
+
+		Ok(Address::new(coin_type, address))
 	}
 }
 

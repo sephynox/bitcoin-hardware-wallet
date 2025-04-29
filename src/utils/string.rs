@@ -8,12 +8,15 @@
 /// # Returns
 /// The truncated string
 #[inline(always)]
-pub fn truncate_str(s: &str, max_len: usize, start_end_size: usize) -> String {
+pub fn truncate_str<T: AsRef<str> + ?Sized>(s: &T, max_len: usize, start_end_size: usize) -> String {
+	let s = s.as_ref();
+
 	if s.len() <= max_len {
 		s.to_string()
 	} else {
 		let start = &s[..start_end_size];
 		let end = &s[s.len() - start_end_size..];
+
 		format!("{}...{}", start, end)
 	}
 }
@@ -35,7 +38,8 @@ pub fn truncate_str(s: &str, max_len: usize, start_end_size: usize) -> String {
 /// let len = to_c_string("Hello, world!", &mut buffer);
 /// ```
 #[inline(always)]
-pub fn to_c_string(s: &str, buffer: &mut [u8]) -> usize {
+pub fn to_c_string<T: AsRef<str> + ?Sized>(s: &T, buffer: &mut [u8]) -> usize {
+	let s = s.as_ref();
 	let bytes = s.as_bytes();
 	let max_len = buffer.len();
 
@@ -121,7 +125,8 @@ mod tests {
 
 	#[test]
 	fn test_truncate_str() {
-		assert_eq!(truncate_str("Hello, world!", 10, 3), "Hel...rld");
+		let s = "Hello, world!";
+		assert_eq!(truncate_str(&s, 10, 3), "Hel...rld");
 	}
 
 	#[test]

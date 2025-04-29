@@ -6,6 +6,7 @@ extern crate std as alloc;
 pub mod constants;
 pub mod core;
 pub mod drivers;
+pub mod services;
 pub mod ui;
 pub mod utils;
 

@@ -10,10 +10,10 @@ use crate::drivers::camera::{Camera, CameraResolution};
 use crate::drivers::flash::FlashLED;
 use crate::drivers::lcd::TFT;
 use crate::drivers::touch::TouchScreen;
+use crate::services::camera::CameraController;
+use crate::services::qr;
 use crate::ui::{AppState, SlintMainApp};
-use crate::utils::camera::CameraController;
 use crate::utils::mutex::Mutex;
-use crate::utils::qr;
 
 /// Send screen manager for handling send screen functionality
 #[derive(Clone)]
@@ -99,8 +99,10 @@ impl SendManager {
 					// Use the screen dimensions for QR code display
 					let camera_height = 120; // QVGA height
 
-					// Process the frame with the QR detection state
-					qr_state.process_frame(buffer_ptr, size, screen_width, header_height, camera_height);
+					unsafe {
+						// Process the frame with the QR detection state
+						qr_state.process_frame(buffer_ptr, size, screen_width, header_height, camera_height);
+					}
 				});
 
 				// Switch to send screen

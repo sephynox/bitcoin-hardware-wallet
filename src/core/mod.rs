@@ -1,3 +1,4 @@
+pub mod address;
 pub mod btc;
 pub mod constants;
 pub mod errors;

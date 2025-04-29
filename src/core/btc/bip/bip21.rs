@@ -1,10 +1,10 @@
-use alloc::collections::BTreeMap;
-use zeroize::Zeroize;
+use rust_decimal::Decimal;
 
 use crate::core::btc::utils::validate_bitcoin_address;
-use crate::core::errors::{WalletError, WalletResult};
-use crate::core::payment::PaymentURI;
-use crate::utils::qr::generate_qr_code;
+use crate::core::errors::{PaymentError, PaymentResult};
+use crate::core::payment::{PaymentFields, PaymentURI};
+
+const PAYMENT_SCHEME: &str = "bitcoin";
 
 /// BitcoinURI struct for creating BIP-21 compliant Bitcoin payment URIs
 ///
@@ -13,119 +13,72 @@ use crate::utils::qr::generate_qr_code;
 /// message=<message>][&<key>=<value>]
 ///
 /// See: https://github.com/bitcoin/bips/blob/master/bip-0021.mediawiki
-#[derive(Debug, Clone, Zeroize)]
-pub struct BitcoinURI {
-	/// The Bitcoin address
-	address: String,
-	/// Optional parameters (amount, label, message, etc.). Using BTreeMap to
-	/// maintain parameters in sorted order for consistent output.
-	#[zeroize(skip)]
-	parameters: BTreeMap<String, String>,
+#[derive(Debug, Clone)]
+pub struct BitcoinURI<'a> {
+	parameters: PaymentFields<'a>,
 }
 
-impl BitcoinURI {
+impl BitcoinURI<'_> {
 	/// Validate an amount (must be positive)
-	fn validate_amount(amount: f64) -> WalletResult<()> {
-		if amount > 0.0 {
+	fn validate_amount(amount: Decimal) -> PaymentResult<()> {
+		if amount.gt(&Decimal::ZERO) && amount.lt(&Decimal::MAX) && amount.scale() <= 8 {
 			Ok(())
 		} else {
-			Err(WalletError::InvalidAmount { message: "Invalid amount: must be positive".to_string() })
+			Err(PaymentError::InvalidPaymentAmount { message: "Invalid amount: must be positive".to_string() })
 		}
-	}
-
-	/// Escape a parameter value for inclusion in a URI
-	fn escape_parameter(value: &str) -> String {
-		urlencoding::encode(value).into_owned()
 	}
 }
 
-impl PaymentURI for BitcoinURI {
-	fn new(address: &str) -> WalletResult<Self> {
-		if validate_bitcoin_address(address).is_err() {
+impl<'a> PaymentURI<'a> for BitcoinURI<'a> {
+	fn new<T: AsRef<str> + ?Sized>(address: &'a T) -> PaymentResult<Self> {
+		let address_ref = address.as_ref();
+
+		if validate_bitcoin_address(address_ref).is_err() {
 			// Log a warning but still create the URI
 			// This allows for future address formats
-			log::warn!("Bitcoin address format validation failed: {}", address);
+			log::warn!("Bitcoin address format validation failed: {}", address_ref);
 		}
 
-		Ok(BitcoinURI { address: address.to_string(), parameters: BTreeMap::new() })
+		let parameters = PaymentFields { scheme: PAYMENT_SCHEME, address: address_ref, ..PaymentFields::default() };
+		Ok(BitcoinURI { parameters })
 	}
 
-	fn with_amount(&mut self, amount: f64) -> WalletResult<&mut Self> {
+	fn get_scheme(&self) -> &str {
+		PAYMENT_SCHEME
+	}
+
+	fn get_fields(&self) -> &PaymentFields {
+		&self.parameters
+	}
+
+	fn with_amount(&mut self, amount: Decimal) -> PaymentResult<&mut Self> {
 		Self::validate_amount(amount)?;
 
-		// Format amount with 8 decimal places max
-		let amount_str = format!("{:.8}", amount)
-			.trim_end_matches('0')
-			.trim_end_matches('.')
-			.to_string();
-
 		self.parameters
-			.insert("amount".to_string(), amount_str);
+			.amount = Some(amount);
 
 		Ok(self)
 	}
 
-	fn with_label(&mut self, label: &str) -> WalletResult<&mut Self> {
-		let escaped_label = Self::escape_parameter(label);
-
+	fn with_label(&mut self, label: &'a str) -> PaymentResult<&mut Self> {
 		self.parameters
-			.insert("label".to_string(), escaped_label);
+			.label = Some(label);
 
 		Ok(self)
 	}
 
-	fn with_message(&mut self, message: &str) -> WalletResult<&mut Self> {
-		let escaped_message = Self::escape_parameter(message);
-
+	fn with_message(&mut self, message: &'a str) -> PaymentResult<&mut Self> {
 		self.parameters
-			.insert("message".to_string(), escaped_message);
+			.message = Some(message);
 
 		Ok(self)
 	}
 
-	fn with_parameter(&mut self, key: &str, value: &str) -> WalletResult<&mut Self> {
-		// Don't allow overriding standard parameters with this method
-		if key == "amount" || key == "label" || key == "message" {
-			return Err(WalletError::InvalidParameter { message: format!("Invalid parameter key: {}", key) });
-		}
-
-		let escaped_value = Self::escape_parameter(value);
-
+	fn with_parameter(&mut self, key: &'a str, value: &'a str) -> PaymentResult<&mut Self> {
 		self.parameters
-			.insert(key.to_string(), escaped_value);
-
-		Ok(self)
-	}
-
-	fn build(&self) -> String {
-		let mut uri = format!("bitcoin:{}", self.address);
-
-		if !self
 			.parameters
-			.is_empty()
-		{
-			uri.push('?');
+			.insert(key, value);
 
-			let params: Vec<String> = self
-				.parameters
-				.iter()
-				.map(|(k, v)| format!("{}={}", k, v))
-				.collect();
-
-			uri.push_str(&params.join("&"));
-		}
-
-		uri
-	}
-
-	fn generate_qr_code(&self, size: usize) -> WalletResult<Vec<u8>> {
-		let bip21_uri = self.build();
-		generate_qr_code(&bip21_uri, size).map_err(|e| WalletError::QrCodeError { message: e.to_string() })
-	}
-}
-
-impl core::fmt::Display for BitcoinURI {
-	fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
-		write!(f, "{}", self.build())
+		Ok(self)
 	}
 }

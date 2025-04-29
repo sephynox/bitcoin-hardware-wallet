@@ -1,6 +1,7 @@
 // Main application module
 
 pub mod app;
+pub mod constants;
 pub mod home;
 pub mod login;
 pub mod receive;

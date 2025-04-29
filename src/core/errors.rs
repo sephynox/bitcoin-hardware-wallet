@@ -100,6 +100,16 @@ impl From<ExportError> for WalletError {
 	}
 }
 
+impl From<PaymentError> for WalletError {
+	fn from(error: PaymentError) -> Self {
+		match error {
+			PaymentError::InvalidPaymentAmount { message } => WalletError::InvalidAmount { message },
+			PaymentError::InvalidPaymentPrameter { message } => WalletError::InvalidParameter { message },
+			PaymentError::PaymentUriEncodingError { message } => WalletError::InvalidParameter { message },
+		}
+	}
+}
+
 impl From<bitcoin::bip32::Error> for WalletError {
 	fn from(error: bitcoin::bip32::Error) -> Self {
 		WalletError::DerivationError { message: error.to_string() }
@@ -218,3 +228,37 @@ impl From<DriverError> for ExportError {
 		ExportError::FileError { message: error.to_string() }
 	}
 }
+
+/// Error type for export operations
+#[derive(Debug, PartialEq, Snafu)]
+#[snafu(visibility(pub))]
+pub enum PaymentError {
+	/// Invalid amount
+	#[snafu(display("Invalid amount: {message}"))]
+	InvalidPaymentAmount { message: String },
+
+	/// Invalid parameter
+	#[snafu(display("Invalid parameter: {message}"))]
+	InvalidPaymentPrameter { message: String },
+
+	#[snafu(display("URI encoding error: {message}"))]
+	PaymentUriEncodingError { message: String },
+}
+
+pub type PaymentResult<T = ()> = Result<T, PaymentError>;
+
+impl From<fluent_uri::error::BuildError> for PaymentError {
+	fn from(error: fluent_uri::error::BuildError) -> Self {
+		PaymentError::PaymentUriEncodingError { message: error.to_string() }
+	}
+}
+
+/// Error type for address operations
+#[derive(Debug, PartialEq, Snafu)]
+#[snafu(visibility(pub))]
+pub enum AddressError {
+	#[snafu(display("Invalid address: {message}"))]
+	InvalidAddressFormat { message: String },
+}
+
+pub type AddressResult<T = ()> = Result<T, AddressError>;

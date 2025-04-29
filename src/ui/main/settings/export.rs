@@ -6,9 +6,9 @@ use slint::{Image, SharedString};
 
 use crate::core::export::{ExportFormat, SparrowExportData, StandardExportData};
 use crate::core::WalletInfo;
+use crate::services::qr::QrCode;
 use crate::ui::utils::slint_buffer_to_image;
 use crate::utils::mutex::Mutex;
-use crate::utils::qr::generate_qr_code;
 
 /// Export manager for handling XPUB export functionality
 pub struct ExportManager {
@@ -145,10 +145,12 @@ impl ExportManager {
 	/// Generate a QR code for the given data
 	pub fn generate_qr_code(&self, data: &str, size: usize) -> Result<Image, String> {
 		// Generate QR code
-		let qr_buffer = generate_qr_code(data, size).map_err(|e| format!("Failed to generate QR code: {}", e))?;
+		let qr_code: QrCode = QrCode::new(data)
+			.map_err(|e| format!("Failed to generate QR code: {}", e))?
+			.build();
 
 		// Convert to Slint image
-		let image = slint_buffer_to_image(&qr_buffer, size);
+		let image = slint_buffer_to_image(qr_code.as_ref(), size);
 		Ok(image)
 	}
 
