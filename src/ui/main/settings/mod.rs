@@ -2,7 +2,9 @@ pub mod device;
 pub mod export;
 
 use alloc::sync::Arc;
-use slint::{ComponentHandle, SharedString};
+use alloc::time::Duration;
+use secrecy::ExposeSecret;
+use slint::{ComponentHandle, ModelRc, SharedString, Timer};
 
 use self::device::DeviceInfoManager;
 use self::export::ExportManager;
@@ -32,6 +34,7 @@ impl SettingsManager {
 		self.setup_device_info_handler(ui);
 		self.setup_export_xpub_handler(ui);
 		self.setup_reset_device_handler(ui);
+		self.setup_view_seed_phrase_handler(ui);
 	}
 
 	/// Set up device info handler
@@ -188,22 +191,100 @@ impl SettingsManager {
 				"Reset".into(),
 				false,
 				true,
+				"reset-device".into(),
 			);
 		});
 
 		// Handle confirmation
 		let ui_weak = ui.as_weak();
-		ui.on_confirm_clicked(move || {
+		ui.on_reset_device_confirmed(move || {
+			log::debug!("Reset device confirmed");
+
+			let ui = ui_weak.unwrap();
+			// Show loading screen
+			ui.invoke_show_loading("Resetting Device".into(), "Please wait...".into());
+
+			Timer::single_shot(Duration::from_millis(100), move || {
+				// Reset the device
+				if let Err(e) = crate::helpers::reset_device() {
+					log::error!("Failed to reset device: {}", e);
+					ui.invoke_show_error("Failed to reset device".into());
+				} else {
+					log::info!("Device reset successfully. Rebooting...");
+					// Restart the device
+					crate::reboot_device();
+				}
+			});
+		});
+	}
+
+	/// Set up view seed phrase handler
+	fn setup_view_seed_phrase_handler(&self, ui: &SlintMainApp) {
+		// Set up the view seed phrase clicked handler
+		let ui_weak = ui.as_weak();
+		ui.on_view_seed_phrase_clicked(move || {
 			let ui = ui_weak.unwrap();
 
-			// Reset the device
-			// This would call your device reset functionality
-			log::info!("Device reset confirmed");
+			// Show confirmation dialog with warning
+			ui.invoke_show_confirmation(
+				"Security Warning".into(),
+				"You are about to view your seed phrase. Make sure no one is watching your screen. Continue?".into(),
+				"Cancel".into(),
+				"Continue".into(),
+				false,
+				true,
+				"view-seed-phrase".into(),
+			);
+		});
 
-			// Show a message that the device will restart
-			ui.invoke_show_error("Device will restart after reset".into());
+		// Set up PIN verification handler
+		let ui_weak = ui.as_weak();
+		ui.on_verify_pin(move |pin| {
+			let ui = ui_weak.unwrap();
+			let pin_box = secrecy::SecretBox::new(Box::new(pin.to_string()));
 
-			// Actual reset functionality would go here
+			// Show loading screen
+			ui.invoke_show_loading("Verifying PIN".into(), "Please wait...".into());
+
+			let ui_weak = ui.as_weak();
+
+			Timer::single_shot(Duration::from_millis(100), move || {
+				// Verify PIN by attempting to decrypt the seed phrase
+				match crate::core::export::Bip39ExportData::load_mnemonic_from_file(
+					crate::constants::ENCRYPTED_SEED_FILE,
+					pin_box,
+				) {
+					Ok(mnemonic) => {
+						// PIN is correct, get the mnemonic
+						let mnemonic_str = mnemonic
+							.expose_secret()
+							.clone();
+
+						// Split the mnemonic into words
+						let words: Vec<SharedString> = mnemonic_str
+							.split_whitespace()
+							.map(SharedString::from)
+							.collect();
+
+						let ui = ui_weak.unwrap();
+
+						// Set the seed phrase words
+						ui.set_seed_phrase_words(ModelRc::from(words.as_slice()));
+						ui.set_seed_phrase_word_count(words.len() as i32);
+
+						// Hide loading screen
+						ui.invoke_hide_loading();
+
+						// Show the seed phrase screen using the Slint function
+						ui.invoke_show_seed_phrase();
+					}
+					Err(e) => {
+						log::error!("Failed to verify PIN: {}", e);
+						ui.invoke_hide_loading();
+						ui.invoke_show_error("Invalid PIN. Please try again.".into());
+					}
+				}
+			});
 		});
 	}
 }

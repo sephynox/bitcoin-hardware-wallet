@@ -49,8 +49,6 @@ export component SlintPinLogin inherits Window {
             }
         }
 
-        // No error message section - using popup dialog instead
-
         // PIN pad component
         pin-pad := SlintPinPad {
             entered-pin <=> root.entered-pin;
@@ -61,7 +59,6 @@ export component SlintPinLogin inherits Window {
                     // Pass the entered PIN to the parent
                     root.pin-entered(data);
                 }
-                // Note: InvalidPin errors are now handled by the parent component
             }
         }
 

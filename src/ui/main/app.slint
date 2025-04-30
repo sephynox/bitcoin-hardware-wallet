@@ -51,6 +51,8 @@ export component SlintMainApp inherits Window {
     in-out property <image> qr-code-export;
     in-out property <string> format-description: "";
     in-out property <string> format-details: "";
+    in property <[string]> seed-phrase-words: [];
+    in property <int> seed-phrase-word-count: 24;
 
     // Callbacks
     callback init-homescreen(bool);
@@ -67,9 +69,11 @@ export component SlintMainApp inherits Window {
     callback device-info-clicked();
     callback export-xpub-clicked();
     callback reset-device-clicked();
+    callback view-seed-phrase-clicked();
     callback export-format-selected(string);
     callback confirm-clicked();
     callback cancel-clicked();
+    callback verify-pin(string);
 
     // Receive screen callbacks
     callback receive-back-clicked();
@@ -80,7 +84,14 @@ export component SlintMainApp inherits Window {
     callback sign-back-clicked();
     callback toggle-flash();
 
+    // Track the current confirmation dialog type
+    in-out property <string> confirmation-type: "";
+
     // Public functions
+    public function show-pin-verification() {
+        settings-screen.show-pin-verification();
+    }
+
     public function show-error(message: string) {
         // Show error in popup dialog
         error-dialog.title = "Error";
@@ -112,7 +123,7 @@ export component SlintMainApp inherits Window {
         root.init-homescreen(new_address);
     }
 
-    public function show-confirmation(title: string, message: string, cancel-text: string, confirm-text: string, cancel-danger: bool, confirm-danger: bool) {
+    public function show-confirmation(title: string, message: string, cancel-text: string, confirm-text: string, cancel-danger: bool, confirm-danger: bool, dialog-type: string) {
         // Show confirmation in popup dialog
         error-dialog.title = title;
         error-dialog.message = message;
@@ -123,10 +134,15 @@ export component SlintMainApp inherits Window {
         error-dialog.primary-button-color = confirm-danger ? #dd0000 : #007bff;
         error-dialog.secondary-button-color = cancel-danger ? #dd0000 : #444444;
         error-dialog.is-visible = true;
+
+        // Set the confirmation type
+        root.confirmation-type = dialog-type;
     }
 
-    // Instead of exposing the settings screen directly, we'll wire up the necessary
-    // handlers in app.rs by using the callbacks
+    // Show seed phrase screen
+    public function show-seed-phrase() {
+        settings-screen.show-seed-phrase();
+    }
 
     // State management
     states [
@@ -224,7 +240,6 @@ export component SlintMainApp inherits Window {
 
         settings-screen := SlintSettings {
             back-clicked => {
-                // Forward back button click to parent
                 root.settings-back-clicked();
             }
             device-info-clicked => {
@@ -232,6 +247,9 @@ export component SlintMainApp inherits Window {
             }
             export-xpub-clicked => {
                 root.export-xpub-clicked();
+            }
+            view-seed-phrase-clicked => {
+                root.view-seed-phrase-clicked();
             }
             reset-device-clicked => {
                 root.reset-device-clicked();
@@ -248,6 +266,9 @@ export component SlintMainApp inherits Window {
             cancel-clicked => {
                 root.cancel-clicked();
             }
+            verify-pin(pin) => {
+                root.verify-pin(pin);
+            }
 
             // Bind properties
             device-info-sections: root.device-info-sections;
@@ -256,6 +277,9 @@ export component SlintMainApp inherits Window {
             qr-code-export: root.qr-code-export;
             format-description: root.format-description;
             format-details: root.format-details;
+            seed-phrase-words: root.seed-phrase-words;
+            seed-phrase-word-count: root.seed-phrase-word-count;
+            confirmation-type: root.confirmation-type;
         }
     }
 
@@ -355,9 +379,18 @@ export component SlintMainApp inherits Window {
             self.is-visible = false;
         }
 
-        // Handle confirm event (OK button)
+        // Handle confirm event
         confirm() => {
             self.is-visible = false;
+            
+            // Handle different confirmation types
+            if (root.confirmation-type == "view-seed-phrase") {
+                // Then show PIN verification
+                root.show-pin-verification();
+            }
+            
+            // Reset confirmation type
+            root.confirmation-type = "";
         }
     }
 }

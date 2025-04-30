@@ -15,7 +15,7 @@ use crate::services::qr;
 use crate::ui::{AppState, SlintMainApp};
 use crate::utils::mutex::Mutex;
 
-/// Send screen manager for handling sign screen functionality
+/// Sign screen manager for handling sign screen functionality
 #[derive(Clone)]
 pub struct SignManager {
 	/// Thread-safe reference to the wallet
@@ -62,7 +62,7 @@ impl SignManager {
 			.get_resolution();
 
 		ui.on_sign_clicked(move || {
-			log::debug!("Send button clicked");
+			log::debug!("Sign button clicked");
 			let ui = ui_weak.unwrap();
 
 			// Show loading screen
@@ -107,7 +107,7 @@ impl SignManager {
 				});
 
 				// Switch to sign screen
-				ui.set_current_state(AppState::Send);
+				ui.set_current_state(AppState::Sign);
 				// Hide the loading screen
 				ui.invoke_hide_loading();
 			});
@@ -123,7 +123,7 @@ impl SignManager {
 		let flash = Arc::clone(&self.flash);
 
 		ui.on_sign_back_clicked(move || {
-			log::debug!("Send back button clicked");
+			log::debug!("Sign back button clicked");
 			let ui = ui_weak.unwrap();
 
 			// Stop the camera using the CameraController

@@ -59,6 +59,7 @@ export component MainSettingsContent {
     callback device-info-clicked();
     callback export-xpub-clicked();
     callback reset-device-clicked();
+    callback view-seed-phrase-clicked();
 
     VerticalLayout {
         spacing: 0px;
@@ -112,6 +113,17 @@ export component MainSettingsContent {
         // Danger Zone Section
         SectionHeader {
             title: "DANGER ZONE";
+        }
+
+        // View Seed Phrase option
+        SettingsOption {
+            title: "View Seed Phrase";
+            show-divider: true;
+            is-danger: true;
+
+            clicked => {
+                root.view-seed-phrase-clicked();
+            }
         }
 
         // Reset Device option

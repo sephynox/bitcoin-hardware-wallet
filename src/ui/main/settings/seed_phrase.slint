@@ -1,0 +1,62 @@
+// Seed phrase display screen for the settings
+import { Palette } from "../../theme.slint";
+import { SeedPhraseDisplayGrid } from "../../components/seed_phrase_display_grid.slint";
+
+// Seed phrase display component
+export component SeedPhraseScreen {
+    // Properties
+    in property <[string]> words: [];
+    in property <int> word-count: 24;
+
+    width: 100%;
+    height: 100%;
+
+    VerticalLayout {
+        padding: 16px;
+        spacing: 20px;
+
+        // Warning text
+        Rectangle {
+            background: #dd000022;
+            border-radius: 8px;
+            height: 100px;
+
+            VerticalLayout {
+                padding: 10px;
+                spacing: 5px;
+
+                Text {
+                    text: "SECURITY WARNING";
+                    color: #dd0000;
+                    font-size: 20px;
+                    font-weight: 700;
+                    horizontal-alignment: center;
+                }
+
+                Text {
+                    text: "Your seed phrase is the master key to your wallet. Never share it with anyone.";
+                    color: Palette.text;
+                    font-size: 16px;
+                    horizontal-alignment: center;
+                    wrap: word-wrap;
+                }
+            }
+        }
+
+        // Seed phrase display
+        Rectangle {
+            height: 500px;
+            border-radius: 8px;
+            background: #22222222;
+            border-width: 1px;
+            border-color: #444444;
+
+            SeedPhraseDisplayGrid {
+                width: 100%;
+                height: 100%;
+                words: root.words;
+                word-count: root.word-count;
+            }
+        }
+    }
+}

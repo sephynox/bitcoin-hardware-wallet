@@ -1,0 +1,92 @@
+// PIN verification screen for seed phrase access
+import { Palette } from "../../theme.slint";
+import { SlintPinPad, PinPadEventType } from "../../components/pin_pad.slint";
+import { PopupDialog } from "../../components/popup_dialog.slint";
+
+// PIN verification component
+export component PinVerification {
+    // Properties
+    in-out property <string> entered-pin: "";
+
+    // Callbacks
+    callback pin-entered(string);
+    callback cancel-clicked();
+
+    width: 100%;
+    height: 100%;
+
+    VerticalLayout {
+        padding: 20px;
+        spacing: 20px;
+
+        // Title
+        Text {
+            text: "Enter PIN";
+            color: Palette.text;
+            font-size: 24px;
+            font-weight: 700;
+            horizontal-alignment: center;
+        }
+
+        // Subtitle
+        Text {
+            text: "Please enter your PIN.";
+            color: Palette.text;
+            font-size: 16px;
+            horizontal-alignment: center;
+            wrap: word-wrap;
+        }
+
+        // Security warning
+        Rectangle {
+            background: #dd000033;
+            border-radius: 8px;
+            height: 80px;
+            VerticalLayout {
+                padding: 10px;
+                spacing: 5px;
+                Text {
+                    text: "SECURITY WARNING";
+                    color: #dd0000;
+                    font-size: 16px;
+                    font-weight: 700;
+                    horizontal-alignment: center;
+                }
+
+                Text {
+                    text: "Make sure no one is watching your screen.";
+                    color: Palette.text;
+                    font-size: 14px;
+                    horizontal-alignment: center;
+                    wrap: word-wrap;
+                }
+            }
+        }
+
+        // PIN pad
+        pin-pad := SlintPinPad {
+            entered-pin <=> root.entered-pin;
+            show-cancel-button: true;
+
+            event-occurred(event-type, data) => {
+                if (event-type == PinPadEventType.PinEntered) {
+                    // Pass the entered PIN to the parent
+                    root.pin-entered(data);
+                } else if (event-type == PinPadEventType.Cancelled) {
+                    // Handle cancel
+                    root.cancel-clicked();
+                }
+            }
+        }
+    }
+
+    // Error dialog for showing error messages
+    error-dialog := PopupDialog {
+        screen-width: parent.width;
+        screen-height: parent.height;
+        is-visible: false;
+        is-error: true;
+        primary-button-text: "OK";
+        primary-button-color: #dd0000;
+    }
+}

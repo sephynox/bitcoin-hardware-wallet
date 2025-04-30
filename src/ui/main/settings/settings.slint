@@ -4,13 +4,17 @@ import { MainSettingsContent } from "home.slint";
 import { Section, InfoItem } from "device.slint";
 import { DeviceInfoScreen } from "device.slint";
 import { ExportXpubScreen } from "export_xpub.slint";
+import { SeedPhraseScreen } from "seed_phrase.slint";
+import { PinVerification } from "pin_verification.slint";
 import { PopupDialog } from "../../components/popup_dialog.slint";
 
 // Settings screen states
 export enum SettingsScreenState {
     Main,
     DeviceInfo,
-    ExportXpub
+    ExportXpub,
+    PinVerification,
+    ViewSeedPhrase
 }
 
 // Main settings component
@@ -22,11 +26,13 @@ export component SlintSettings inherits Window {
     callback reset-device-clicked();
     callback device-info-clicked();
     callback export-xpub-clicked();
+    callback view-seed-phrase-clicked();
     callback back-clicked();
     callback confirm-clicked();
     callback cancel-clicked();
     callback export-format-selected(string);
     callback generate-qr-code(string);
+    callback verify-pin(string);
 
     // Properties
     in-out property <SettingsScreenState> current-state: SettingsScreenState.Main;
@@ -36,6 +42,11 @@ export component SlintSettings inherits Window {
     in-out property <image> qr-code-export;
     in-out property <string> format-description: "";
     in-out property <string> format-details: "";
+    in property <[string]> seed-phrase-words: [];
+    in property <int> seed-phrase-word-count: 24;
+
+    // Track the current confirmation dialog type
+    in-out property <string> confirmation-type: "";
 
     public function show-error(message: string) {
         // Show error in popup dialog
@@ -49,15 +60,14 @@ export component SlintSettings inherits Window {
         error-dialog.is-visible = false;
     }
 
-    // Show confirmation dialog
-    public function show-confirmation(title: string, message: string, cancel-text: string, confirm-text: string, cancel-danger: bool, confirm-danger: bool) {
-        confirmation-dialog.title = title;
-        confirmation-dialog.message = message;
-        confirmation-dialog.secondary-button-text = cancel-text;
-        confirmation-dialog.primary-button-text = confirm-text;
-        confirmation-dialog.secondary-button-color = cancel-danger ? #dd0000 : #444444;
-        confirmation-dialog.primary-button-color = confirm-danger ? #dd0000 : #007bff;
-        confirmation-dialog.is-visible = true;
+    // Show PIN verification screen
+    public function show-pin-verification() {
+        root.current-state = SettingsScreenState.PinVerification;
+    }
+
+    // Show seed phrase screen
+    public function show-seed-phrase() {
+        root.current-state = SettingsScreenState.ViewSeedPhrase;
     }
 
     width: Palette.screen-width;
@@ -146,6 +156,9 @@ export component SlintSettings inherits Window {
                 reset-device-clicked => {
                     root.reset-device-clicked();
                 }
+                view-seed-phrase-clicked => {
+                    root.view-seed-phrase-clicked();
+                }
             }
 
             device-info := DeviceInfoScreen {
@@ -173,6 +186,24 @@ export component SlintSettings inherits Window {
                     root.generate-qr-code(data);
                 }
             }
+
+            pin-verification := PinVerification {
+                visible: false;
+
+                pin-entered(pin) => {
+                    root.verify-pin(pin);
+                }
+                cancel-clicked => {
+                    // Go back to main settings
+                    root.current-state = SettingsScreenState.Main;
+                }
+            }
+
+            seed-phrase-view := SeedPhraseScreen {
+                visible: false;
+                words: root.seed-phrase-words;
+                word-count: root.seed-phrase-word-count;
+            }
         }
 
         // State management for title text
@@ -181,19 +212,41 @@ export component SlintSettings inherits Window {
                 main-settings.visible: true;
                 device-info.visible: false;
                 export-xpub.visible: false;
+                pin-verification.visible: false;
+                seed-phrase-view.visible: false;
                 title-text.text: "Settings";
             }
             device-info-screen when root.current-state == SettingsScreenState.DeviceInfo: {
                 main-settings.visible: false;
                 device-info.visible: true;
                 export-xpub.visible: false;
+                pin-verification.visible: false;
+                seed-phrase-view.visible: false;
                 title-text.text: "Device Information";
             }
             export-xpub-screen when root.current-state == SettingsScreenState.ExportXpub: {
                 main-settings.visible: false;
                 device-info.visible: false;
                 export-xpub.visible: true;
+                pin-verification.visible: false;
+                seed-phrase-view.visible: false;
                 title-text.text: "Export XPUB";
+            }
+            pin-verification-screen when root.current-state == SettingsScreenState.PinVerification: {
+                main-settings.visible: false;
+                device-info.visible: false;
+                export-xpub.visible: false;
+                pin-verification.visible: true;
+                seed-phrase-view.visible: false;
+                title-text.text: "PIN Verification";
+            }
+            seed-phrase-screen when root.current-state == SettingsScreenState.ViewSeedPhrase: {
+                main-settings.visible: false;
+                device-info.visible: false;
+                export-xpub.visible: false;
+                pin-verification.visible: false;
+                seed-phrase-view.visible: true;
+                title-text.text: "Seed Phrase";
             }
         ]
     }
@@ -213,13 +266,30 @@ export component SlintSettings inherits Window {
         // Handle confirm event
         confirm() => {
             self.is-visible = false;
-            root.confirm-clicked();
+
+            // Handle different confirmation types
+            if (root.confirmation-type == "view-seed-phrase") {
+                // Show PIN verification screen
+                root.show-pin-verification();
+            } else if (root.confirmation-type == "reset-device") {
+                // Forward to Rust handler
+                root.confirm-clicked();
+            } else {
+                // Default behavior
+                root.confirm-clicked();
+            }
+
+            // Reset confirmation type
+            root.confirmation-type = "";
         }
 
         // Handle secondary action (cancel)
         secondary-action() => {
             self.is-visible = false;
             root.cancel-clicked();
+
+            // Reset confirmation type
+            root.confirmation-type = "";
         }
     }
 

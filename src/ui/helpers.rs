@@ -16,7 +16,14 @@ pub trait SlintMainAppExt {
 		confirm_text: SharedString,
 		cancel_danger: bool,
 		confirm_danger: bool,
+		dialog_type: SharedString,
 	);
+
+	/// Show PIN verification screen
+	fn invoke_show_pin_verification(&self);
+
+	/// Show seed phrase screen
+	fn invoke_show_seed_phrase(&self);
 }
 
 impl SlintMainAppExt for SlintMainApp {
@@ -32,7 +39,24 @@ impl SlintMainAppExt for SlintMainApp {
 		confirm_text: SharedString,
 		cancel_danger: bool,
 		confirm_danger: bool,
+		dialog_type: SharedString,
 	) {
-		self.invoke_show_confirmation(title, message, cancel_text, confirm_text, cancel_danger, confirm_danger);
+		self.invoke_show_confirmation(
+			title,
+			message,
+			cancel_text,
+			confirm_text,
+			cancel_danger,
+			confirm_danger,
+			dialog_type,
+		);
+	}
+
+	fn invoke_show_pin_verification(&self) {
+		self.invoke_show_pin_verification();
+	}
+
+	fn invoke_show_seed_phrase(&self) {
+		self.invoke_show_seed_phrase();
 	}
 }
