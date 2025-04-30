@@ -19,10 +19,10 @@ bool touch_released();
 // Additional touch functions for Rust integration
 extern "C"
 {
-  bool touch_is_button_pressed(int x, int y, int w, int h, int touch_x, int touch_y);
-  int touch_get_last_x();
-  int touch_get_last_y();
-  bool touch_is_in_progress();
+	bool touch_is_button_pressed(int x, int y, int w, int h, int touch_x, int touch_y);
+	int touch_get_last_x();
+	int touch_get_last_y();
+	bool touch_is_in_progress();
 }
 
 // Additional touch functions

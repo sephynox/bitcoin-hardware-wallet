@@ -24,8 +24,8 @@ bool sd_write_bytes(const uint8_t *buffer, size_t len);
 // Additional SD functions for Rust integration
 extern "C"
 {
-    uint64_t sd_card_get_size();
-    uint64_t sd_get_file_size();
+	uint64_t sd_card_get_size();
+	uint64_t sd_get_file_size();
 }
 
 // External declarations

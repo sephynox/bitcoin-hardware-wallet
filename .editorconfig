@@ -1,0 +1,22 @@
+# Root EditorConfig file
+root = true
+
+[*.{rs,c,cpp,h,slint,toml}]
+# Unix-style newlines
+end_of_line = lf
+# Trim trailing whitespace on all lines
+trim_trailing_whitespace = true
+# Insert a newline at the end of files
+insert_final_newline = true
+# Use tabs for indentation
+indent_style = tab
+
+[*.py]
+# Python uses spaces for indentation
+indent_style = space
+# Python uses 4 spaces for indentation
+indent_size = 4
+
+[Makefile]
+# Makefile uses tabs for indentation
+indent_style = tab

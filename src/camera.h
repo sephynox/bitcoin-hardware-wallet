@@ -75,28 +75,28 @@ uint8_t process_camera_command(ArducamCamera *camera, uint8_t *commandBuff);
 // Camera functions exposed to Rust via FFI
 extern "C"
 {
-    // Setup the camera for use
-    bool setup_camera();
-    // Send a command to the camera
-    bool send_camera_command(uint8_t *command_data, uint8_t length);
-    // Start camera streaming
-    bool camera_start_streaming(uint8_t resolution);
-    // Stop camera streaming
-    bool camera_stop_streaming();
-    // Set autofocus mode
-    bool camera_set_autofocus_mode(uint8_t mode);
-    // Get current camera frame
-    bool camera_get_frame(uint8_t **buffer, uint32_t *size);
-    // Set picture resolution and format
-    bool camera_set_picture_resolution(uint8_t resolution, uint8_t format);
-    // Set camera brightness
-    bool camera_set_brightness(uint8_t brightness);
-    // Take a picture
-    bool camera_take_picture();
-    // Reset the camera
-    bool camera_reset();
-    // Close camera and release resources
-    bool camera_close();
+	// Setup the camera for use
+	bool setup_camera();
+	// Send a command to the camera
+	bool send_camera_command(uint8_t *command_data, uint8_t length);
+	// Start camera streaming
+	bool camera_start_streaming(uint8_t resolution);
+	// Stop camera streaming
+	bool camera_stop_streaming();
+	// Set autofocus mode
+	bool camera_set_autofocus_mode(uint8_t mode);
+	// Get current camera frame
+	bool camera_get_frame(uint8_t **buffer, uint32_t *size);
+	// Set picture resolution and format
+	bool camera_set_picture_resolution(uint8_t resolution, uint8_t format);
+	// Set camera brightness
+	bool camera_set_brightness(uint8_t brightness);
+	// Take a picture
+	bool camera_take_picture();
+	// Reset the camera
+	bool camera_reset();
+	// Close camera and release resources
+	bool camera_close();
 }
 
 #endif // CAMERA_H

@@ -71,6 +71,7 @@ export component SlintMainApp inherits Window {
     callback reset-device-clicked();
     callback view-seed-phrase-clicked();
     callback export-format-selected(string);
+    callback reset-device-confirmed();
     callback confirm-clicked();
     callback cancel-clicked();
     callback verify-pin(string);
@@ -387,6 +388,9 @@ export component SlintMainApp inherits Window {
             if (root.confirmation-type == "view-seed-phrase") {
                 // Then show PIN verification
                 root.show-pin-verification();
+            } else if (root.confirmation-type == "reset-device") {
+                // Forward to Rust handler
+                root.reset-device-confirmed();
             }
             
             // Reset confirmation type

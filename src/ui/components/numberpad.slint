@@ -11,9 +11,9 @@ component NumberKey {
 
     callback clicked;
 
-    // Use custom dimensions if provided, otherwise use default
-    width: custom-width != 0px ? custom-width : 0px; // Will be calculated by parent
-    height: custom-height;
+	// Use custom dimensions if provided, otherwise use default
+	width: custom-width != 0px ? custom-width : 0px; // Will be calculated by parent
+	height: custom-height;
     horizontal-stretch: 1;
 
     Rectangle {
@@ -31,7 +31,9 @@ component NumberKey {
         }
 
         ta := TouchArea {
-            clicked => { root.clicked(); }
+            clicked => {
+                root.clicked();
+            }
         }
     }
 }
@@ -47,8 +49,8 @@ export component VirtualNumberpad {
     width: 480px;
     height: 200px;
 
-    // Background container
-    Rectangle {
+	// Background container
+	Rectangle {
         x: 0px;
         y: 0px;
         width: 100%;
@@ -57,119 +59,143 @@ export component VirtualNumberpad {
         visible: root.is-visible;
         padding: 16px;
 
-        // Prevent clicks from passing through
-        TouchArea { }
+		// Prevent clicks from passing through
+		TouchArea { }
 
-        // Main container with 16px padding
-        Rectangle {
+		// Main container with 16px padding
+		Rectangle {
             x: 16px;
             y: 16px;
             width: parent.width - 32px; // 16px padding on each side
-            height: parent.height - 32px; // 16px padding on top and bottom
+			height: parent.height - 32px; // 16px padding on top and bottom
 
-            // Numberpad layout
-            VerticalLayout {
+			// Numberpad layout
+			VerticalLayout {
                 spacing: 4px; // Consistent spacing
 
-                // Row 1 - 1, 2, 3
-                HorizontalLayout {
+				// Row 1 - 1, 2, 3
+				HorizontalLayout {
                     height: parent.height / 4;
                     spacing: 8px; // Match vertical spacing
 
-                    NumberKey {
+					NumberKey {
                         text: "1";
-                        custom-width: 143px; 
-                        clicked => { root.text-entered(self.text); }
+                        custom-width: 143px;
+                        clicked => {
+                            root.text-entered(self.text);
+                        }
                     }
 
                     NumberKey {
                         text: "2";
-                        custom-width: 143px; 
-                        clicked => { root.text-entered(self.text); }
+                        custom-width: 143px;
+                        clicked => {
+                            root.text-entered(self.text);
+                        }
                     }
 
                     NumberKey {
                         text: "3";
-                        custom-width: 143px; 
-                        clicked => { root.text-entered(self.text); }
+                        custom-width: 143px;
+                        clicked => {
+                            root.text-entered(self.text);
+                        }
                     }
                 }
 
-                // Row 2 - 4, 5, 6
-                HorizontalLayout {
+				// Row 2 - 4, 5, 6
+				HorizontalLayout {
                     height: parent.height / 4;
                     spacing: 8px; // Match vertical spacing
 
-                    NumberKey {
+					NumberKey {
                         text: "4";
-                        custom-width: 143px; 
-                        clicked => { root.text-entered(self.text); }
+                        custom-width: 143px;
+                        clicked => {
+                            root.text-entered(self.text);
+                        }
                     }
 
                     NumberKey {
                         text: "5";
-                        custom-width: 143px; 
-                        clicked => { root.text-entered(self.text); }
+                        custom-width: 143px;
+                        clicked => {
+                            root.text-entered(self.text);
+                        }
                     }
 
                     NumberKey {
                         text: "6";
-                        custom-width: 143px; 
-                        clicked => { root.text-entered(self.text); }
+                        custom-width: 143px;
+                        clicked => {
+                            root.text-entered(self.text);
+                        }
                     }
                 }
 
-                // Row 3 - 7, 8, 9
-                HorizontalLayout {
+				// Row 3 - 7, 8, 9
+				HorizontalLayout {
                     height: parent.height / 4;
                     spacing: 8px; // Match vertical spacing
 
-                    NumberKey {
+					NumberKey {
                         text: "7";
-                        custom-width: 143px; 
-                        clicked => { root.text-entered(self.text); }
+                        custom-width: 143px;
+                        clicked => {
+                            root.text-entered(self.text);
+                        }
                     }
 
                     NumberKey {
                         text: "8";
-                        custom-width: 143px; 
-                        clicked => { root.text-entered(self.text); }
+                        custom-width: 143px;
+                        clicked => {
+                            root.text-entered(self.text);
+                        }
                     }
 
                     NumberKey {
                         text: "9";
-                        custom-width: 143px; 
-                        clicked => { root.text-entered(self.text); }
+                        custom-width: 143px;
+                        clicked => {
+                            root.text-entered(self.text);
+                        }
                     }
                 }
 
-                // Row 4 - ., 0, ⌫, ✓
-                HorizontalLayout {
+				// Row 4 - ., 0, ⌫, ✓
+				HorizontalLayout {
                     height: parent.height / 4;
                     spacing: 8px; // Match vertical spacing
 
-                    NumberKey {
+					NumberKey {
                         text: "⌫";
-                        custom-width: 100px; 
+                        custom-width: 100px;
                         is-special: true;
-                        clicked => { root.backspace-pressed(); }
+                        clicked => {
+                            root.backspace-pressed();
+                        }
                     }
 
                     NumberKey {
                         text: ".";
-                        custom-width: 108px; 
-                        clicked => { root.text-entered(self.text); }
+                        custom-width: 110px;
+                        clicked => {
+                            root.text-entered(self.text);
+                        }
                     }
 
                     NumberKey {
                         text: "0";
-                        custom-width: 108px;
-                        clicked => { root.text-entered(self.text); }
+                        custom-width: 110px;
+                        clicked => {
+                            root.text-entered(self.text);
+                        }
                     }
 
                     NumberKey {
                         text: "✓";
-                        custom-width: 100px; 
+                        custom-width: 100px;
                         is-special: true;
                         special-color: #007bff;
                         clicked => {
@@ -191,15 +217,15 @@ export component TextInputWithNumberpad {
     property <bool> numberpad-visible: false;
     property <bool> has-focus: false;
 
-    // Helper function to simulate string operations
-    callback append-text(string);
+	// Helper function to simulate string operations
+	callback append-text(string);
     callback delete-last-char();
 
     VerticalLayout {
         alignment: start;
 
-        // Custom input field with placeholder support
-        input-container := Rectangle {
+		// Custom input field with placeholder support
+		input-container := Rectangle {
             height: 36px;
             border-radius: 4px;
             border-width: 1px;
@@ -216,10 +242,10 @@ export component TextInputWithNumberpad {
                 }
             }
 
-            // Actual TextInput (invisible, just for focus and keyboard handling)
-            input := TextInput {
+			// Actual TextInput (invisible, just for focus and keyboard handling)
+			input := TextInput {
                 width: 0px; // Make it invisible
-                height: 0px;
+				height: 0px;
                 text <=> root.text;
                 input-type: InputType.number;
 
@@ -229,8 +255,8 @@ export component TextInputWithNumberpad {
             }
         }
 
-        // Touch area to show numberpad when clicking on the input
-        TouchArea {
+		// Touch area to show numberpad when clicking on the input
+		TouchArea {
             width: 100%;
             height: input-container.height;
             y: 0px;
@@ -244,14 +270,14 @@ export component TextInputWithNumberpad {
             is-visible: root.numberpad-visible;
 
             text-entered(txt) => {
-                // Simply append text for now (simplified approach)
-                root.text += txt;
+				// Simply append text for now (simplified approach)
+				root.text += txt;
                 input.focus();
             }
 
             backspace-pressed => {
-                // Call the delete-last-char callback to handle backspace
-                root.delete-last-char();
+				// Call the delete-last-char callback to handle backspace
+				root.delete-last-char();
                 input.focus();
             }
 

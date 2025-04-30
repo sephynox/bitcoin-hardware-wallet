@@ -1,3 +1,5 @@
+import { Palette } from "../theme.slint";
+
 // Event types for pin pad
 export enum PinPadEventType {
     PinEntered,
@@ -8,13 +10,12 @@ export enum PinPadEventType {
 // Define custom styles for pin pad
 global PinPadColors {
     // Default colors
-    out property <color> background: #000000;
-    out property <color> text: #ffffff;
-    out property <color> button: #4A49; // Dark gray
-    out property <color> buttonPressed: #007bff; // Blue for touch feedback
-    out property <color> buttonText: #ffffff;
-    out property <color> pinDot: #ffffff;
-    out property <color> pinDotEmpty: #4A49;
+    out property <color> text: Palette.text;
+    out property <color> button: Palette.default-button-color;
+    out property <color> buttonPressed: Palette.primary;
+    out property <color> buttonText: Palette.text;
+    out property <color> pinDot: Palette.text;
+    out property <color> pinDotEmpty: Palette.input-background;
 }
 
 // Circular button component for pin pad
@@ -22,7 +23,11 @@ component CircleButton {
     in property <string> text;
     property <bool> is-pressed: false;
     in property <int> value: -1;
+    in property <color> button-color: PinPadColors.button;
+    in property <color> button-pressed-color: PinPadColors.buttonPressed;
+
     callback clicked(int);
+
     width: 90px;
     height: 90px;
 
@@ -31,7 +36,7 @@ component CircleButton {
         width: 100%;
         height: 100%;
         border-radius: 45px; // Half of width/height for perfect circle
-        background: root.is-pressed ? PinPadColors.buttonPressed : PinPadColors.button;
+        background: root.is-pressed ? root.button-pressed-color : root.button-color;
         animate background { duration: 100ms; }
 
         // Button text
@@ -340,6 +345,8 @@ export component SlintPinPad {
                     CircleButton {
                         text: "⌫"; // Using Unicode backspace symbol as fallback for FontAwesome
                         value: -1;
+                        button-color: Palette.button-danger;
+                        button-pressed-color: Palette.danger;
                         clicked(value) => {
                             root.handle-delete();
                         }
@@ -356,6 +363,8 @@ export component SlintPinPad {
                     CircleButton {
                         text: "✓"; // Using Unicode check symbol as fallback for FontAwesome
                         value: -2;
+                        button-color: Palette.button-primary;
+                        button-pressed-color: Palette.primary;
                         clicked(value) => {
                             root.handle-ok();
                         }

@@ -7,16 +7,17 @@
 
 // ESP32 delay functions
 #ifdef __cplusplus
-extern "C" {
+extern "C"
+{
 #endif
 
-// Function declarations instead of macros
-void delayMs(uint32_t ms);
-void delayUs(uint32_t us);
+	// Function declarations instead of macros
+	void delayMs(uint32_t ms);
+	void delayUs(uint32_t us);
 
-// Arduino compatibility
-void arducamDelayMs(uint16_t ms);
-void arducamDelayUs(uint16_t us);
+	// Arduino compatibility
+	void arducamDelayMs(uint16_t ms);
+	void arducamDelayUs(uint16_t us);
 
 #ifdef __cplusplus
 }
