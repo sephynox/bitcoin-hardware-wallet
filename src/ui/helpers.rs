@@ -8,6 +8,7 @@ pub trait SlintMainAppExt {
 	fn invoke_show_error(&self, message: SharedString);
 
 	/// Show a confirmation dialog
+	#[allow(clippy::too_many_arguments)]
 	fn invoke_show_confirmation(
 		&self,
 		title: SharedString,
