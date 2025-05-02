@@ -75,6 +75,10 @@ lazy_static! {
 		log::debug!("Initializing global FlashLED instance");
 		Arc::new(Mutex::new(drivers::flash::FlashLED::new()))
 	};
+	pub static ref TROPIC: Arc<Mutex<drivers::tropic::Tropic>> = {
+		log::debug!("Initializing global Tropic secure element instance");
+		Arc::new(Mutex::new(drivers::tropic::Tropic::new()))
+	};
 	static ref WALLET: Arc<Mutex<Option<Box<dyn Wallet>>>> = Arc::new(Mutex::new(None));
 }
 
@@ -237,6 +241,23 @@ extern "C" fn system_setup() {
 	let camera = CAMERA
 		.lock()
 		.expect("Failed to lock Camera driver");
+	let tropic = TROPIC
+		.lock()
+		.expect("Failed to lock Tropic driver");
+
+	// Check if Tropic secure element is attached and responsive
+	if drivers::tropic::Tropic::is_attached() {
+		log::info!("Tropic secure element detected");
+
+		// Check if it's responsive
+		if drivers::tropic::Tropic::is_responsive() {
+			log::info!("Tropic secure element is responsive");
+		} else {
+			log::warn!("Tropic secure element is detected but not responding correctly");
+		}
+	} else {
+		log::warn!("Tropic secure element not detected");
+	}
 
 	if constants::RUN_DIAGNOSTICS {
 		// Run PSRAM test
@@ -257,6 +278,9 @@ extern "C" fn system_setup() {
 		// Run camera test
 		camera.test_camera(&tft, &touch_screen, &flash_led);
 
+		// Run Tropic secure element test
+		tropic.test_tropic();
+
 		log::debug!("Diagnostics completed.");
 	}
 
@@ -264,6 +288,8 @@ extern "C" fn system_setup() {
 	tft.boot_animation();
 
 	// Drop locks
+	drop(tropic);
+	drop(camera);
 	drop(flash_led);
 	drop(touch_screen);
 	drop(tft);

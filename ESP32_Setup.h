@@ -24,8 +24,8 @@
 
 // For GT911 touch controller (I2C)
 #define TOUCH_DRIVER 0x911 // GT911 driver
-#define TOUCH_GT911_SCL 20
-#define TOUCH_GT911_SDA 19
+#define TOUCH_GT911_SCL 16
+#define TOUCH_GT911_SDA 15
 #define TOUCH_GT911_INT 39 // Interrupt pin (adjust as needed)
 #define TOUCH_GT911_RST 38 // Reset pin (adjust as needed)
 
