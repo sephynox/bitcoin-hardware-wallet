@@ -30,10 +30,6 @@ extern "C"
 	// DMA-based transfer function - renamed to avoid conflict with Arduino ESP32 HAL
 	bool spiDmaTransferBytes(const uint8_t *tx_data, uint8_t *rx_data, uint16_t len);
 
-	// Flag control for TROPIC operations
-	void spiSetTropicMode(bool enable);
-	bool spiGetTropicMode(void);
-
 	// Arduino compatibility functions
 	void arducamSpiBegin();
 	void arducamSpiCsOutputMode(int cs);

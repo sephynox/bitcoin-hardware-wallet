@@ -10,19 +10,59 @@ SemaphoreHandle_t spi_mutex = NULL;
 SemaphoreHandle_t spi_trans_done = NULL;
 // Flag to indicate if the DMA transfer is complete
 volatile bool spi_dma_done = false;
-// Flag to indicate if SPI is in use by TROPIC operations
-volatile bool spi_for_tropic = false;
 
-// Set or clear the TROPIC mode flag
-void spiSetTropicMode(bool enable)
+extern "C"
 {
-	spi_for_tropic = enable;
+	void debug_println(uint8_t level, const char *msg);
 }
 
-// Get the current state of the TROPIC mode flag
-bool spiGetTropicMode(void)
+// Wait for all pending SPI transactions to complete
+static bool spi_wait_for_all_pending_transactions(uint32_t timeout_ms)
 {
-	return spi_for_tropic;
+	if (spi == NULL)
+	{
+		return true; // No device to wait for
+	}
+
+	// Wait for any in-progress transaction to complete
+	if (spi_dma_done == false && spi_trans_done != NULL)
+	{
+		debug_println(2, "Waiting for active DMA transaction to complete");
+		if (xSemaphoreTake(spi_trans_done, pdMS_TO_TICKS(timeout_ms)) != pdTRUE)
+		{
+			debug_println(0, "Timeout waiting for active DMA transaction");
+			return false;
+		}
+	}
+
+	// Now check for any queued transactions
+	spi_transaction_t *rtrans;
+	esp_err_t ret;
+	int count = 0;
+
+	// Process all queued transactions (up to max queue size)
+	for (int i = 0; i < 7; i++) // Queue size is 7
+	{
+		ret = spi_device_get_trans_result(spi, &rtrans, 0); // Don't wait, just check
+		if (ret == ESP_ERR_TIMEOUT)
+		{
+			// No more transactions pending
+			break;
+		}
+		else if (ret != ESP_OK)
+		{
+			debug_println(0, "Error getting transaction result");
+			return false;
+		}
+		count++;
+	}
+
+	if (count > 0)
+	{
+		debug_println(2, "Processed pending transactions");
+	}
+
+	return true;
 }
 
 extern "C"
@@ -73,8 +113,8 @@ void spiBegin()
 	devcfg.cs_ena_posttrans = 0;
 	devcfg.clock_speed_hz = CAMERA_SPI_CLK_FREQ;
 	devcfg.input_delay_ns = 0;
-	devcfg.spics_io_num = -1;				   // CS pin handled manually
-	devcfg.queue_size = 7;					   // Queue 7 transactions at a time (like STM32 ref)
+	devcfg.spics_io_num = -1; // CS pin handled manually
+	devcfg.queue_size = 7;
 	devcfg.pre_cb = NULL;					   // No pre-transfer callback
 	devcfg.post_cb = spi_transaction_complete; // Transaction done callback
 
@@ -173,9 +213,6 @@ uint8_t spiReadWriteByte(uint8_t val)
 // DMA-based transfer for multiple bytes
 bool spiDmaTransferBytes(const uint8_t *tx_data, uint8_t *rx_data, uint16_t len)
 {
-	// Flag that SPI is being used for TROPIC
-	spi_for_tropic = true;
-
 	// Reset DMA done flag
 	spi_dma_done = false;
 
@@ -196,7 +233,6 @@ bool spiDmaTransferBytes(const uint8_t *tx_data, uint8_t *rx_data, uint16_t len)
 		{
 			debug_println(0, "Failed to queue SPI transaction");
 			xSemaphoreGive(spi_mutex);
-			spi_for_tropic = false;
 			return false;
 		}
 
@@ -207,7 +243,6 @@ bool spiDmaTransferBytes(const uint8_t *tx_data, uint8_t *rx_data, uint16_t len)
 			{
 				debug_println(0, "Timeout waiting for SPI transaction");
 				xSemaphoreGive(spi_mutex);
-				spi_for_tropic = false;
 				return false;
 			}
 		}
@@ -220,18 +255,15 @@ bool spiDmaTransferBytes(const uint8_t *tx_data, uint8_t *rx_data, uint16_t len)
 			{
 				debug_println(0, "Failed to get SPI transaction result");
 				xSemaphoreGive(spi_mutex);
-				spi_for_tropic = false;
 				return false;
 			}
 		}
 
 		// Release mutex
 		xSemaphoreGive(spi_mutex);
-		spi_for_tropic = false;
 		return true;
 	}
 
-	spi_for_tropic = false;
 	return false;
 }
 
@@ -262,19 +294,9 @@ uint8_t arducamSpiTransfer(uint8_t val)
 
 void arducamSpiTransferBlock(uint8_t *buff, uint16_t len)
 {
-	// For compatibility with existing code, we use polling for non-TROPIC operations
-	if (spi_for_tropic)
+	// Use polling for other operations
+	for (int i = 0; i < len; i++)
 	{
-		// Use DMA for TROPIC operations
-		uint8_t *rx_buff = buff; // Use same buffer for rx
-		spiDmaTransferBytes(buff, rx_buff, len);
-	}
-	else
-	{
-		// Use polling for other operations
-		for (int i = 0; i < len; i++)
-		{
-			buff[i] = spiReadWriteByte(buff[i]);
-		}
+		buff[i] = spiReadWriteByte(buff[i]);
 	}
 }

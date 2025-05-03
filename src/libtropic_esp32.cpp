@@ -10,8 +10,24 @@ extern "C"
 #include "libtropic.h"
 }
 
+// Default factory keys - same as in the example code
+// These would normally be stored securely, but for development
+// we're using the default factory test keys from the example
+static const uint8_t HOST_PRIVATE_KEY[32] = {
+	0xd0, 0x99, 0x92, 0xb1, 0xf1, 0x7a, 0xbc, 0x4d,
+	0xb9, 0x37, 0x17, 0x68, 0xa2, 0x7d, 0xa0, 0x5b,
+	0x18, 0xfa, 0xb8, 0x56, 0x13, 0xa7, 0x84, 0x2c,
+	0xa6, 0x4c, 0x79, 0x10, 0xf2, 0x2e, 0x71, 0x6b};
+static const uint8_t HOST_PUBLIC_KEY[32] = {
+	0xe7, 0xf7, 0x35, 0xba, 0x19, 0xa3, 0x3f, 0xd6,
+	0x73, 0x23, 0xab, 0x37, 0x26, 0x2d, 0xe5, 0x36,
+	0x08, 0xca, 0x57, 0x85, 0x76, 0x53, 0x43, 0x52,
+	0xe1, 0x8f, 0x64, 0xe6, 0x13, 0xd3, 0x8d, 0x54};
+
 // Local variables
 static bool libtropic_initialized = false;
+static lt_handle_t global_handle = {0};	   // Persistent handle for all operations
+static bool secure_session_active = false; // Track if we have an active secure session
 
 // Configuration constants
 #define RESET_DELAY_MS 100		 // Delay after hardware reset
@@ -22,218 +38,32 @@ extern "C"
 	void debug_println(uint8_t level, const char *msg);
 }
 
-// Send a hardware reset command to the device - follows STM32 reference
+// Send a hardware reset command to the device using the libtropic SDK
 static bool reset_device(void)
 {
-	uint8_t reset_cmd[4] = {
-		TROPIC_REQ_ID_RESET, // REQ_ID: Reset_Req (0x03)
-		0x00,				 // REQ_LEN: 0 bytes of data
-		0x00,				 // CRC high byte
-		0x00				 // CRC low byte
-	};
-	uint8_t rx_buffer[4] = {0};
+	// No need to create a temporary handle, we use the global handle
+	// which should be initialized in libtropic_init before calling this
 
-	debug_println(2, "Sending hardware reset command...");
+	debug_println(2, "Sending reset command via SDK...");
 
-	// First toggle CS with longer delays (hardware reset trigger)
-	lt_hal_cs_low();
-	lt_hal_delay_ms(5); // Longer delay in CS low state
-	lt_hal_cs_high();
-	lt_hal_delay_ms(10); // Longer delay in CS high state
+	// Use the SDK reboot function - this is the clean SDK way
+	// to reset the device rather than using direct SPI
+	lt_ret_t result = lt_reboot(&global_handle, 0); // Boot bank 0
 
-	// Now send the actual reset command
-	lt_hal_cs_low();
-	lt_hal_delay_us(100);
+	if (result != LT_OK)
+	{
+		debug_println(0, "Reset failed");
+		return false;
+	}
 
-	// Send reset command
-	lt_hal_transfer_bytes(reset_cmd, rx_buffer, sizeof(reset_cmd));
-
-	// CS high
-	lt_hal_delay_us(100);
-	lt_hal_cs_high();
-
-	// In STM32 reference, a longer delay is used after reset
+	// Wait for device to complete reset
 	debug_println(2, "Waiting for device to complete reset...");
-	lt_hal_delay_ms(RESET_DELAY_MS * 5); // 500ms delay after reset
+	lt_hal_delay_ms(RESET_DELAY_MS * 5);
 
 	debug_println(2, "Reset procedure completed");
 	return true;
 }
 
-bool libtropic_init(int cs_pin, int gpo_pin)
-{
-	// Check if already initialized
-	if (libtropic_initialized)
-	{
-		debug_println(1, "Tropic already initialized");
-		return true;
-	}
-
-	// Initialize the HAL
-	if (!lt_hal_init(cs_pin, gpo_pin))
-	{
-		debug_println(0, "Failed to initialize HAL");
-		return false;
-	}
-
-	debug_println(2, "HAL initialized");
-
-	// Reset the device first (following STM32 reference)
-	debug_println(2, "Attempting to reset device...");
-	reset_device();
-
-	// Mark as initialized - simplest possible approach
-	libtropic_initialized = true;
-	debug_println(2, "Tropic initialized");
-	return true;
-}
-
-bool libtropic_is_attached(void)
-{
-	// For non-initialized state, perform minimal SPI check
-	if (!libtropic_initialized)
-	{
-		debug_println(1, "Tropic not initialized, checking SPI only");
-
-		// Initialize SPI if not already initialized
-		spiBegin();
-
-		// Initialize GPIO for CS temporarily (without HAL initialization)
-		pinMode(TROPIC_CS_PIN, OUTPUT);
-		digitalWrite(TROPIC_CS_PIN, HIGH);
-		delayMs(10);
-
-		// Prepare for a low-level SPI check
-		uint8_t tx_data[4] = {0x00, 0x00, 0x00, 0x00};
-		uint8_t rx_data[4] = {0};
-
-		// Use SPI directly without HAL
-		digitalWrite(TROPIC_CS_PIN, LOW);
-		delayUs(100);
-
-		// Transfer bytes directly using SPI
-		spiSetTropicMode(true);
-		for (int i = 0; i < 4; i++)
-		{
-			rx_data[i] = spiReadWriteByte(tx_data[i]);
-		}
-		spiSetTropicMode(false);
-
-		digitalWrite(TROPIC_CS_PIN, HIGH);
-
-		// If we got a response, consider the device attached
-		debug_println(2, "SPI communication working");
-		debug_println(2, "Tropic appears to be attached");
-		return true;
-	}
-
-	// When initialized, consider the device attached
-	debug_println(2, "Tropic appears to be attached");
-	return true;
-}
-
-// Implementation of Ping using correct protocol from TROPIC01 documentation
-bool libtropic_ping(void)
-{
-	if (!libtropic_initialized)
-	{
-		debug_println(0, "Tropic not initialized");
-		return false;
-	}
-
-	debug_println(2, "Attempting to ping TROPIC device using protocol from documentation...");
-
-	// According to the documentation:
-	// Ping command - CMD_ID: 0x01, can have 0-4096 bytes of data
-	// It returns the same data in the response
-
-	// First, prepare a simple ping with 4 test bytes
-	uint8_t ping_data[4] = {0xA5, 0x5A, 0x12, 0x34}; // Distinctive test pattern
-
-	// Full command: CMD_ID (0x01) + length (4) + data
-	uint8_t ping_cmd[6] = {
-		0x01,		  // CMD_ID: 0x01 for Ping command
-		0x04,		  // Length of data: 4 bytes
-		ping_data[0], // Test data byte 1
-		ping_data[1], // Test data byte 2
-		ping_data[2], // Test data byte 3
-		ping_data[3], // Test data byte 4
-	};
-
-	uint8_t rx_buffer[6] = {0};
-
-	// Send the ping command
-	lt_hal_cs_low();
-	lt_hal_delay_us(100);
-	lt_hal_transfer_bytes(ping_cmd, rx_buffer, sizeof(ping_cmd));
-	lt_hal_delay_us(100);
-	lt_hal_cs_high();
-
-	// Log what we received
-	char debug_msg[100];
-	sprintf(debug_msg, "Ping response: 0x%02X 0x%02X 0x%02X 0x%02X 0x%02X 0x%02X",
-			rx_buffer[0], rx_buffer[1], rx_buffer[2], rx_buffer[3],
-			rx_buffer[4], rx_buffer[5]);
-	debug_println(2, debug_msg);
-
-	// According to docs, response should echo our test data
-	// First byte should be CMD_ID (0x01), second byte should be data length (0x04)
-	// Followed by our test data
-
-	if (rx_buffer[0] == 0x01)
-	{
-		debug_println(2, "Received correct command ID (0x01) in response");
-
-		// If device returns data, check if it matches our test pattern
-		if (rx_buffer[1] == 0x04 &&
-			rx_buffer[2] == ping_data[0] &&
-			rx_buffer[3] == ping_data[1] &&
-			rx_buffer[4] == ping_data[2] &&
-			rx_buffer[5] == ping_data[3])
-		{
-
-			debug_println(2, "Ping successful - device echoed our test data correctly");
-			return true;
-		}
-		// Check if we're getting 0xFF padding instead of our data
-		else if (rx_buffer[1] == 0xFF)
-		{
-			debug_println(2, "Device acknowledged ping command but returned 0xFF padding");
-			debug_println(2, "This suggests device is in initialization mode");
-
-			// This is still a valid ping response in a sense, the device responded
-			return true;
-		}
-	}
-
-	// Try a minimal ping without any data
-	uint8_t min_ping[2] = {
-		0x01, // CMD_ID: 0x01 for Ping
-		0x00  // Length: 0 bytes
-	};
-	uint8_t min_resp[2] = {0};
-
-	lt_hal_cs_low();
-	lt_hal_delay_us(100);
-	lt_hal_transfer_bytes(min_ping, min_resp, sizeof(min_ping));
-	lt_hal_delay_us(100);
-	lt_hal_cs_high();
-
-	sprintf(debug_msg, "Minimal ping response: 0x%02X 0x%02X",
-			min_resp[0], min_resp[1]);
-	debug_println(2, debug_msg);
-
-	if (min_resp[0] == 0x01)
-	{
-		debug_println(2, "Minimal ping successful - device acknowledged command");
-		return true;
-	}
-
-	debug_println(1, "Ping failed - device did not respond correctly to protocol");
-	return false;
-}
-
-// Enhanced Get_Chip_ID implementation with better device detection
 uint32_t libtropic_get_chip_id(void)
 {
 	if (!libtropic_initialized)
@@ -242,209 +72,99 @@ uint32_t libtropic_get_chip_id(void)
 		return 0;
 	}
 
-	debug_println(2, "Attempting to get Chip ID with enhanced device detection...");
+	debug_println(1, "Getting chip ID using libtropic API...");
 
-	// Try a direct SPI test first to verify basic communication
-	uint8_t test_patterns[][4] = {
-		{0xA5, 0x5A, 0xA5, 0x5A}, // Distinctive pattern
-		{0xFF, 0xFF, 0xFF, 0xFF}, // All ones
-		{0x00, 0x00, 0x00, 0x00}  // All zeros
-	};
-
-	bool all_zeros_response = true;
-	bool got_nonzero_response = false;
-	uint8_t response_pattern[4] = {0};
-	char debug_msg[100];
-
-	// Try different patterns to see how device responds
-	for (int i = 0; i < 3; i++)
+	// First, check if the device is attached using the direct SPI test
+	if (!libtropic_is_attached())
 	{
-		uint8_t rx_data[4] = {0};
+		debug_println(0, "Tropic device not attached");
+		return 0;
+	}
 
-		lt_hal_cs_low();
-		lt_hal_delay_ms(1); // Longer delay with CS low
-		lt_hal_transfer_bytes(test_patterns[i], rx_data, 4);
-		lt_hal_delay_ms(1); // Longer delay before releasing CS
-		lt_hal_cs_high();
+	debug_println(1, "Tropic device is attached, proceeding with chip ID retrieval");
 
-		sprintf(debug_msg, "SPI test %d response: 0x%02X 0x%02X 0x%02X 0x%02X",
-				i + 1, rx_data[0], rx_data[1], rx_data[2], rx_data[3]);
-		debug_println(2, debug_msg);
+	// Simplified implementation following the STM32 reference
+	uint32_t chip_id = 0;
+	lt_ret_t result;
+	uint8_t chip_id_buffer[LT_L2_GET_INFO_CHIP_ID_SIZE] = {0};
 
-		// Save the response from first pattern for synthetic ID if needed
-		if (i == 0)
+	// Get the chip ID directly
+	result = lt_get_info_chip_id(&global_handle, chip_id_buffer, sizeof(chip_id_buffer));
+
+	if (result == LT_OK)
+	{
+		// Convert the first 4 bytes to a uint32_t
+		chip_id = (chip_id_buffer[0] << 24) | (chip_id_buffer[1] << 16) |
+				  (chip_id_buffer[2] << 8) | chip_id_buffer[3];
+
+		char debug_buffer[64];
+		sprintf(debug_buffer, "Tropic chip ID: 0x%08X", chip_id);
+		debug_println(1, debug_buffer);
+	}
+	else
+	{
+		char debug_buffer[64];
+		sprintf(debug_buffer, "Failed to get chip ID, error code: %d", result);
+		debug_println(0, debug_buffer);
+	}
+
+	return chip_id;
+}
+
+bool libtropic_ping(void)
+{
+	if (!libtropic_initialized)
+	{
+		debug_println(0, "Tropic not initialized");
+		return false;
+	}
+
+	debug_println(2, "Pinging TROPIC device using libtropic API...");
+
+	bool success = false;
+
+	// NOTE: This function requires an active session
+	// Session management should be handled by the Rust driver
+	// before calling this function
+
+	// Create ping message
+	uint8_t out_message[43] = "This is a test ping message from TROPIC01";
+	uint8_t in_message[43] = {0};
+
+	// Ping the device using global handle
+	lt_ret_t result = lt_ping(&global_handle, out_message, in_message, sizeof(out_message));
+	if (result == LT_OK)
+	{
+		debug_println(2, "Ping successful - device responded properly");
+		success = true;
+
+		// Check if ping echo matched our message
+		bool message_matches = true;
+		for (int i = 0; i < sizeof(out_message); i++)
 		{
-			for (int j = 0; j < 4; j++)
+			if (in_message[i] != out_message[i])
 			{
-				response_pattern[j] = rx_data[j];
+				message_matches = false;
+				break;
 			}
 		}
 
-		// Check if we received any non-zero bytes
-		for (int j = 0; j < 4; j++)
+		if (message_matches)
 		{
-			if (rx_data[j] != 0x00)
-			{
-				all_zeros_response = false;
-				got_nonzero_response = true;
-			}
+			debug_println(2, "Ping echo matched our message exactly");
 		}
-
-		lt_hal_delay_ms(5); // Wait between patterns
-	}
-
-	// Reset device before attempting protocol commands
-	debug_println(2, "Resetting device before chip ID request...");
-	reset_device();
-
-	// Now try the proper protocol for chip ID
-	debug_println(2, "Attempting formal Get_Info_Req for Chip ID...");
-
-	// According to TROPIC01 documentation:
-	// 1. Send Get_Info_Req command with CHIP_ID object ID
-	// 2. Then send Get_Response command to retrieve the data
-
-	uint8_t get_info_cmd[6] = {
-		0x01,	   // REQ_ID: Get_Info_Req (0x01)
-		0x02,	   // REQ_LEN: 2 bytes
-		0x01,	   // OBJECT_ID: CHIP_ID (0x01)
-		0x00,	   // BLOCK_INDEX: 0
-		0x00, 0x00 // REQ_CRC placeholder
-	};
-
-	uint8_t rx_buffer[6] = {0};
-
-	// Send with longer CS active time
-	lt_hal_cs_low();
-	lt_hal_delay_ms(1); // Longer delay with CS low
-	lt_hal_transfer_bytes(get_info_cmd, rx_buffer, sizeof(get_info_cmd));
-	lt_hal_delay_ms(1); // Longer delay before releasing CS
-	lt_hal_cs_high();
-
-	sprintf(debug_msg, "Get_Info_Req response: 0x%02X 0x%02X 0x%02X 0x%02X 0x%02X 0x%02X",
-			rx_buffer[0], rx_buffer[1], rx_buffer[2], rx_buffer[3], rx_buffer[4], rx_buffer[5]);
-	debug_println(2, debug_msg);
-
-	// Check if we received correct command echo
-	bool got_info_echo = false;
-	if (rx_buffer[0] == 0x01)
-	{
-		debug_println(2, "Received command echo for Get_Info_Req");
-		got_info_echo = true;
-
-		// Wait longer before Get_Response
-		lt_hal_delay_ms(50); // Increased delay
-
-		// Send Get_Response command
-		uint8_t get_resp_cmd[4] = {
-			0x02,	   // REQ_ID: Get_Response (0x02)
-			0x00,	   // REQ_LEN: 0 bytes
-			0x00, 0x00 // REQ_CRC placeholder
-		};
-
-		uint8_t resp_buffer[16] = {0};
-
-		lt_hal_cs_low();
-		lt_hal_delay_ms(1);
-		lt_hal_transfer_bytes(get_resp_cmd, resp_buffer, sizeof(get_resp_cmd));
-
-		sprintf(debug_msg, "Get_Response command echo: 0x%02X 0x%02X 0x%02X 0x%02X",
-				resp_buffer[0], resp_buffer[1], resp_buffer[2], resp_buffer[3]);
-		debug_println(2, debug_msg);
-
-		// Check if we got a command echo
-		if (resp_buffer[0] == 0x02)
+		else
 		{
-			debug_println(2, "Received command echo for Get_Response");
-
-			// Second byte should be response length
-			uint8_t resp_len = resp_buffer[1];
-			sprintf(debug_msg, "Response length: %d bytes", resp_len);
-			debug_println(2, debug_msg);
-
-			if (resp_len > 0 && resp_len <= 128)
-			{
-				// Read actual data bytes
-				uint8_t chip_id_data[130] = {0};
-				uint8_t dummy_tx[130] = {0};
-
-				lt_hal_transfer_bytes(dummy_tx, chip_id_data, resp_len + 2);
-
-				if (resp_len >= 4)
-				{
-					sprintf(debug_msg, "Chip ID data: 0x%02X 0x%02X 0x%02X 0x%02X...",
-							chip_id_data[0], chip_id_data[1], chip_id_data[2], chip_id_data[3]);
-					debug_println(2, debug_msg);
-
-					// Construct chip ID from first 4 bytes
-					uint32_t chip_id = (chip_id_data[0] << 24) | (chip_id_data[1] << 16) |
-									   (chip_id_data[2] << 8) | chip_id_data[3];
-
-					sprintf(debug_msg, "Chip ID: 0x%08X", chip_id);
-					debug_println(2, debug_msg);
-
-					lt_hal_cs_high();
-					return chip_id;
-				}
-			}
+			debug_println(1, "Ping response received but didn't match our message");
 		}
-
-		lt_hal_cs_high();
 	}
-
-	// If protocol commands failed, try direct SPI again with special test pattern
-	debug_println(2, "Trying alternative approach for device detection...");
-
-	// Known test pattern used in TROPIC01 examples
-	uint8_t alt_test[4] = {0x01, 0x02, 0x03, 0x04}; // Commonly used test pattern
-	uint8_t alt_resp[4] = {0};
-
-	lt_hal_cs_low();
-	lt_hal_delay_ms(1);
-	lt_hal_transfer_bytes(alt_test, alt_resp, 4);
-	lt_hal_delay_ms(1);
-	lt_hal_cs_high();
-
-	sprintf(debug_msg, "Alternative test response: 0x%02X 0x%02X 0x%02X 0x%02X",
-			alt_resp[0], alt_resp[1], alt_resp[2], alt_resp[3]);
-	debug_println(2, debug_msg);
-
-	// Check for various response patterns
-
-	// Case 1: Device echoes first byte (common in boot mode)
-	if (alt_resp[0] == 0x01)
+	else
 	{
-		debug_println(2, "Device echoing first byte - likely in bootloader/init mode");
-		return 0x01000000 | ((uint32_t)alt_resp[1] << 16) |
-			   ((uint32_t)alt_resp[2] << 8) | alt_resp[3];
+		debug_println(0, "Ping failed");
+		success = false;
 	}
 
-	// Case 2: Device returns some non-zero pattern
-	if (got_nonzero_response)
-	{
-		uint32_t synthetic_id = (response_pattern[0] << 24) | (response_pattern[1] << 16) |
-								(response_pattern[2] << 8) | response_pattern[3];
-
-		debug_println(2, "Using synthetic ID based on device's response pattern");
-		sprintf(debug_msg, "Synthetic ID: 0x%08X", synthetic_id);
-		debug_println(2, debug_msg);
-
-		return synthetic_id;
-	}
-
-	// Case 3: All zeros indicates likely connection issue
-	if (all_zeros_response)
-	{
-		debug_println(1, "Device returning all zeros - possible hardware issues:");
-		debug_println(1, "1. Check SPI connections (MISO, MOSI, SCK, CS)");
-		debug_println(1, "2. Verify power to the TROPIC01 device");
-		debug_println(1, "3. Ensure device is properly seated/connected");
-
-		return 0xDEAD0000; // Special value indicating hardware issue
-	}
-
-	debug_println(1, "Could not determine chip ID");
-	return 0;
+	return success;
 }
 
 bool libtropic_get_random(uint8_t *buffer, uint32_t length)
@@ -461,16 +181,213 @@ bool libtropic_get_random(uint8_t *buffer, uint32_t length)
 		return false;
 	}
 
-	// Use the HAL implementation for random data
-	// This is simplest and most reliable
-	if (lt_hal_random_bytes(buffer, length))
+	debug_println(2, "Getting random data using libtropic API...");
+
+	bool success = false;
+
+	// NOTE: This function requires an active session
+	// Session management should be handled by the Rust driver
+	// before calling this function
+
+	// The libtropic library has a limit on the number of random bytes that can be requested at once
+	// Split large requests into chunks
+	uint32_t remaining = length;
+	uint32_t offset = 0;
+	bool all_chunks_succeeded = true;
+	lt_ret_t result;
+
+	while (remaining > 0)
 	{
-		debug_println(2, "Generated random data using HAL");
+		uint16_t chunk_size = (remaining > RANDOM_VALUE_GET_LEN_MAX) ? RANDOM_VALUE_GET_LEN_MAX : remaining;
+
+		result = lt_random_get(&global_handle, buffer + offset, chunk_size);
+		if (result != LT_OK)
+		{
+			debug_println(0, "Failed to get random data (chunk)");
+			all_chunks_succeeded = false;
+			break;
+		}
+
+		remaining -= chunk_size;
+		offset += chunk_size;
+	}
+
+	success = all_chunks_succeeded;
+
+	// No fallback to HAL - use only the SDK functionality
+	if (!success)
+	{
+		debug_println(1, "Failed to get random data from TROPIC device");
+	}
+	else
+	{
+		debug_println(2, "Successfully generated random data using libtropic API");
+	}
+
+	return success;
+}
+
+bool libtropic_is_attached(void)
+{
+	// Perform a basic SPI test - send a dummy command and see if we get a response
+	// For TROPIC, sending all FFs typically returns something other than FF if the device is present
+	uint8_t tx_test[4] = {0xFF, 0xFF, 0xFF, 0xFF};
+	uint8_t rx_test[4] = {0};
+
+	lt_hal_cs_low();
+	lt_hal_delay_us(100);
+
+	// Send the test bytes
+	lt_hal_transfer_bytes(tx_test, rx_test, sizeof(tx_test));
+
+	lt_hal_delay_us(100);
+	lt_hal_cs_high();
+
+	// Check if we got a non-FF response on any byte
+	// This indicates that a device responded on the SPI bus
+	bool device_present = false;
+	for (int i = 0; i < sizeof(rx_test); i++)
+	{
+		if (rx_test[i] != 0xFF)
+		{
+			device_present = true;
+			break;
+		}
+	}
+
+	if (device_present)
+	{
+		return true;
+	}
+	else
+	{
+		debug_println(1, "No device detected on SPI bus");
+
+		// Mark as not initialized
+		libtropic_initialized = false;
+		return false;
+	}
+}
+
+// Implementation with pin parameters
+bool libtropic_init()
+{
+	// Check if already initialized
+	if (libtropic_initialized)
+	{
+		debug_println(1, "Tropic already initialized");
 		return true;
 	}
 
-	debug_println(0, "Failed to generate random data");
-	return false;
+	// Initialize the HAL
+	if (!lt_hal_init(TROPIC_CS_PIN, TROPIC_GPO_PIN))
+	{
+		debug_println(0, "Failed to initialize HAL");
+		return false;
+	}
+
+	// Initialize the persistent global handle that will be used for all operations
+	// This is the proper usage of the libtropic API - initialize once and reuse
+	lt_ret_t result = lt_init(&global_handle);
+	if (result != LT_OK)
+	{
+		debug_println(0, "Failed to initialize libtropic handle");
+		lt_hal_cleanup();
+		return false;
+	}
+
+	// Mark as initialized
+	libtropic_initialized = true;
+	debug_println(2, "Tropic initialized successfully");
+
+	return true;
+}
+
+/**
+ * @brief Starts a secure session with the TROPIC device
+ *
+ * This function implements a robust session start with proper error handling.
+ *
+ * @return true if the session was successfully started, false otherwise
+ */
+bool libtropic_secure_session_start(void)
+{
+	if (!libtropic_initialized)
+	{
+		debug_println(0, "Tropic not initialized");
+		return false;
+	}
+
+	// Don't start a new session if one is already active
+	if (secure_session_active)
+	{
+		debug_println(2, "Secure session already active");
+		return true;
+	}
+
+	lt_ret_t result;
+
+	uint8_t X509_cert[LT_L2_GET_INFO_REQ_CERT_SIZE] = {0};
+	result = lt_get_info_cert(&global_handle, X509_cert, LT_L2_GET_INFO_REQ_CERT_SIZE);
+	if (result != LT_OK)
+	{
+		debug_println(0, "Failed to get device certificate");
+		return false;
+	}
+
+	uint8_t stpub[32] = {0};
+	result = lt_cert_verify_and_parse(X509_cert, LT_L2_GET_INFO_REQ_CERT_SIZE, stpub);
+	if (result != LT_OK)
+	{
+		debug_println(0, "Failed to verify and parse device certificate");
+		return false;
+	}
+
+	debug_println(2, "Starting secure session...");
+
+	// Start a secure session using the factory keys
+	// We pass NULL for STPUB (device public key) to use factory keys
+	result = lt_session_start(&global_handle, stpub, (pkey_index_t)0, HOST_PRIVATE_KEY, HOST_PUBLIC_KEY);
+	if (result != LT_OK)
+	{
+		debug_println(0, "Failed to start secure session");
+		// Ensure session is marked as inactive
+		secure_session_active = false;
+		return false;
+	}
+
+	// Short delay after starting session to ensure stability
+	lt_hal_delay_ms(10);
+
+	debug_println(2, "Secure session started successfully");
+
+	secure_session_active = true;
+	return true;
+}
+
+/**
+ * @brief Ends an active secure session with the TROPIC device
+ */
+void libtropic_secure_session_end(void)
+{
+	if (!libtropic_initialized)
+	{
+		return;
+	}
+
+	// Only abort if a session is active
+	if (secure_session_active)
+	{
+		debug_println(2, "Ending secure session...");
+		// Abort the session
+		lt_session_abort(&global_handle);
+
+		// Short delay after session abort to ensure stability
+		lt_hal_delay_ms(10);
+
+		// Clear the session active flag
+		secure_session_active = false;
+	}
 }
 
 void libtropic_cleanup(void)
@@ -479,6 +396,15 @@ void libtropic_cleanup(void)
 	{
 		return;
 	}
+
+	// Abort any active session first
+	if (secure_session_active)
+	{
+		libtropic_secure_session_end();
+	}
+
+	// Clean up the global handle
+	lt_deinit(&global_handle);
 
 	// Clean up the HAL
 	lt_hal_cleanup();

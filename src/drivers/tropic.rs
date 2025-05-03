@@ -9,10 +9,12 @@
 //! driver provides a Rust interface to the libtropic C library, which is the
 //! official SDK for the Tropic secure element.
 
+use alloc::string::String;
 use alloc::vec::Vec;
 use core::sync::atomic::{AtomicBool, Ordering};
 
 use crate::drivers::errors::{DriverError, DriverResult};
+use crate::utils::thread;
 
 // Static flag to track initialization state
 static TROPIC_SETUP: AtomicBool = AtomicBool::new(false);
@@ -106,25 +108,14 @@ impl Default for Tropic {
 }
 
 impl Tropic {
+	// Stack size for the secure element transaction thread
+	// Set to 32KB to prevent stack overflow during session management
+	const TRANSACTION_THREAD_STACK_SIZE: usize = 32 * 1024;
+
 	/// Creates a new Tropic instance and initializes the secure element
 	pub fn new() -> Self {
-		// Only initialize once
-		if !TROPIC_SETUP.load(Ordering::Relaxed) {
-			// First check if the device is attached
-			if !Self::is_attached() {
-				log::warn!("Tropic secure element not detected");
-				return Tropic;
-			}
-
-			unsafe {
-				if tropic_init() {
-					TROPIC_SETUP.store(true, Ordering::Relaxed);
-					log::debug!("Tropic secure element initialized successfully");
-				} else {
-					log::error!("Failed to initialize Tropic secure element");
-				}
-			}
-		}
+		// Initialize if needed
+		Self::init();
 
 		Tropic
 	}
@@ -140,27 +131,6 @@ impl Tropic {
 	/// to determine if it is physically attached to the system.
 	pub fn is_attached() -> bool {
 		unsafe { tropic_is_attached() }
-	}
-
-	/// Check if the Tropic secure element is responding correctly
-	///
-	/// This method performs a more thorough check than is_attached() by
-	/// attempting a ping operation, which checks both connectivity and
-	/// basic functionality.
-	pub fn is_responsive() -> bool {
-		// First check if it's attached
-		if !Self::is_attached() {
-			return false;
-		}
-
-		// Create an instance
-		let instance = Self::new();
-
-		// Check if ping works
-		match instance.ping() {
-			Ok(result) => result,
-			Err(_) => false,
-		}
 	}
 
 	/// Assert that the Tropic secure element is initialized
@@ -179,6 +149,21 @@ impl Tropic {
 		} else {
 			Ok(())
 		}
+	}
+
+	pub fn init() -> bool {
+		if !Self::is_initialized() {
+			unsafe {
+				if tropic_init() {
+					TROPIC_SETUP.store(true, Ordering::Relaxed);
+					log::debug!("Tropic secure element initialized successfully");
+				} else {
+					log::error!("Failed to initialize Tropic secure element");
+				}
+			}
+		}
+
+		Self::is_initialized()
 	}
 
 	/// Deinitialize the Tropic secure element
@@ -201,7 +186,7 @@ impl Tropic {
 	/// Send a ping command to check if the Tropic secure element is responsive
 	///
 	/// The underlying implementation handles device readiness.
-	pub fn ping(&self) -> DriverResult<bool> {
+	pub fn ping() -> DriverResult<bool> {
 		Self::assert_initialized()?;
 
 		let result = unsafe { tropic_ping() };
@@ -211,7 +196,7 @@ impl Tropic {
 	/// Get the chip ID of the Tropic secure element
 	///
 	/// The underlying implementation handles device readiness.
-	pub fn get_chip_id(&self) -> DriverResult<u32> {
+	pub fn get_chip_id() -> DriverResult<u32> {
 		Self::assert_initialized()?;
 
 		let chip_id = unsafe { tropic_get_chip_id() };
@@ -220,33 +205,50 @@ impl Tropic {
 
 	/// Perform a transaction with the Tropic secure element
 	///
-	/// This method handles the complete transaction, including checking
-	/// device readiness and properly beginning/ending the transaction.
-	/// All device state management is handled by the C/C++ layer.
+	/// This method handles the complete transaction by creating a dedicated
+	/// thread with a larger stack for secure session management.
 	pub fn transaction<F, T>(&self, f: F) -> DriverResult<T>
 	where
-		F: FnOnce() -> DriverResult<T>,
+		F: FnOnce() -> DriverResult<T> + Send + 'static,
+		T: Send + 'static,
 	{
 		Self::assert_initialized()?;
 
-		// Begin transaction - this handles device readiness internally
-		let transaction_started = unsafe { tropic_transaction_begin() };
-		if !transaction_started {
-			return Err(DriverError::DeviceBusy {
-				message: "Failed to start transaction with Tropic secure element".to_string(),
-			});
-		}
+		// Create a thread builder with a larger stack
+		let builder = thread::Builder::new()
+			.name(String::from("tropic_transaction"))
+			.stack_size(Self::TRANSACTION_THREAD_STACK_SIZE);
 
-		// Execute the function within the transaction
-		let result = f();
+		// Spawn the thread to handle the transaction
+		let handle = builder
+			.spawn(move || {
+				// Begin transaction
+				log::debug!("Starting secure transaction in dedicated thread");
+				let transaction_started = unsafe { tropic_transaction_begin() };
+				if !transaction_started {
+					return Err(DriverError::DeviceBusy {
+						message: "Failed to start transaction with Tropic secure element".to_string(),
+					});
+				}
 
-		// End transaction
-		unsafe { tropic_transaction_end() };
+				// Execute the function within the transaction
+				let result = f();
 
-		// Return the result
-		result
+				// End transaction
+				unsafe { tropic_transaction_end() };
+
+				// Return the result
+				result
+			})
+			.map_err(|e| DriverError::IOError { message: format!("Failed to spawn transaction thread: {:?}", e) })?;
+
+		// Wait for the transaction to complete
+		handle
+			.join()
+			.map_err(|_| DriverError::IOError { message: "Transaction thread panicked".to_string() })?
 	}
 
+	/// TODO
 	/// Generate a random key in the specified ECC slot
 	///
 	/// This is a placeholder for the actual implementation that would use the
@@ -254,15 +256,13 @@ impl Tropic {
 	pub fn generate_ecc_key(&self, slot: EccSlot, curve_type: EccCurveType) -> DriverResult<()> {
 		Self::assert_initialized()?;
 
-		// Execute within a transaction
-		self.transaction(|| {
-			// This would call the appropriate libtropic function
-			// For now, we'll just return a success
-			log::debug!("Generated ECC key in slot {:?} with curve type {:?}", slot, curve_type);
-			Ok(())
-		})
+		// This would call the appropriate libtropic function
+		// For now, we'll just return a success
+		log::debug!("Generated ECC key in slot {:?} with curve type {:?}", slot, curve_type);
+		Ok(())
 	}
 
+	/// TODO
 	/// Read the public key from the specified ECC slot
 	///
 	/// This is a placeholder for the actual implementation that would use the
@@ -270,17 +270,15 @@ impl Tropic {
 	pub fn read_ecc_key(&self, slot: EccSlot) -> DriverResult<(Vec<u8>, EccCurveType, EccKeyOrigin)> {
 		Self::assert_initialized()?;
 
-		// Execute within a transaction
-		self.transaction(|| {
-			// This would call the appropriate libtropic function
-			// For now, we'll just return a dummy key
-			log::debug!("Read ECC key from slot {:?}", slot);
+		// This would call the appropriate libtropic function
+		// For now, we'll just return a dummy key
+		log::debug!("Read ECC key from slot {:?}", slot);
 
-			// Return a dummy key (32 bytes of zeros), P256 curve, Generated origin
-			Ok((vec![0u8; 32], EccCurveType::P256, EccKeyOrigin::Generated))
-		})
+		// Return a dummy key (32 bytes of zeros), P256 curve, Generated origin
+		Ok((vec![0u8; 32], EccCurveType::P256, EccKeyOrigin::Generated))
 	}
 
+	/// TODO
 	/// Sign a message using the private key in the specified ECC slot
 	///
 	/// This is a placeholder for the actual implementation that would use the
@@ -288,17 +286,15 @@ impl Tropic {
 	pub fn sign_ecdsa(&self, slot: EccSlot, message: &[u8]) -> DriverResult<Vec<u8>> {
 		Self::assert_initialized()?;
 
-		// Execute within a transaction
-		self.transaction(|| {
-			// This would call the appropriate libtropic function
-			// For now, we'll just return a dummy signature
-			log::debug!("Signed message ({} bytes) with key in slot {:?}", message.len(), slot);
+		// This would call the appropriate libtropic function
+		// For now, we'll just return a dummy signature
+		log::debug!("Signed message ({} bytes) with key in slot {:?}", message.len(), slot);
 
-			// Return a dummy signature (64 bytes of zeros)
-			Ok(vec![0u8; 64])
-		})
+		// Return a dummy signature (64 bytes of zeros)
+		Ok(vec![0u8; 64])
 	}
 
+	/// TODO
 	/// Sign a message using the private key in the specified ECC slot with
 	/// EdDSA
 	///
@@ -307,15 +303,12 @@ impl Tropic {
 	pub fn sign_eddsa(&self, slot: EccSlot, message: &[u8]) -> DriverResult<Vec<u8>> {
 		Self::assert_initialized()?;
 
-		// Execute within a transaction
-		self.transaction(|| {
-			// This would call the appropriate libtropic function
-			// For now, we'll just return a dummy signature
-			log::debug!("Signed message ({} bytes) with EdDSA key in slot {:?}", message.len(), slot);
+		// This would call the appropriate libtropic function
+		// For now, we'll just return a dummy signature
+		log::debug!("Signed message ({} bytes) with EdDSA key in slot {:?}", message.len(), slot);
 
-			// Return a dummy signature (64 bytes of zeros)
-			Ok(vec![0u8; 64])
-		})
+		// Return a dummy signature (64 bytes of zeros)
+		Ok(vec![0u8; 64])
 	}
 
 	/// Verify an EdDSA signature
@@ -341,11 +334,16 @@ impl Tropic {
 	pub fn test_tropic(&self) {
 		log::info!("Testing Tropic secure element...");
 
-		// First check if the device is attached
+		// Check if the device is attached
 		if !Self::is_attached() {
 			log::warn!("Tropic secure element not attached - skipping tests");
 			return;
+		} else {
+			log::info!("Tropic secure element attached.");
 		}
+
+		// Initialize if needed
+		Self::init();
 
 		// Check if the Tropic secure element is initialized
 		if !Self::is_initialized() {
@@ -353,30 +351,8 @@ impl Tropic {
 			return;
 		}
 
-		// Check if the device is responsive
-		if !Self::is_responsive() {
-			log::warn!("Tropic secure element is detected but not responding correctly");
-			log::warn!("Tests will likely fail but will be attempted anyway");
-		}
-
-		// Test ping
-		match self.ping() {
-			Ok(result) => {
-				if result {
-					log::info!("Tropic ping test passed");
-				} else {
-					log::error!("Tropic ping test failed");
-					log::warn!("This may indicate that the device is physically present but not responding correctly");
-					log::warn!("Check the SPI connections and device power");
-				}
-			}
-			Err(e) => {
-				log::error!("Tropic ping test error: {}", e);
-			}
-		}
-
 		// Test chip ID
-		match self.get_chip_id() {
+		match Self::get_chip_id() {
 			Ok(chip_id) => {
 				if chip_id == 0 {
 					log::error!("Tropic chip ID is 0, which indicates no response from the device");
@@ -392,16 +368,28 @@ impl Tropic {
 			}
 		}
 
-		// Test a signing operation using a transaction
-		match self.sign_ecdsa(EccSlot::Slot0, &[0x01, 0x02, 0x03, 0x04]) {
-			Ok(signature) => {
-				log::info!("Tropic transaction and signing test passed");
-				log::debug!("Generated signature of {} bytes", signature.len());
+		// Start a transaction
+		if let Err(e) = self.transaction(move || {
+			// Test ping
+			match Self::ping() {
+				Ok(result) => {
+					if result {
+						log::info!("Tropic ping test passed");
+					} else {
+						log::error!("Tropic ping test failed");
+					}
+				}
+				Err(e) => {
+					log::error!("Tropic ping test error: {}", e);
+				}
 			}
-			Err(e) => {
-				log::error!("Tropic transaction and signing test error: {}", e);
-			}
+			Ok(())
+		}) {
+			log::error!("Tropic transaction test error: {}", e);
 		}
+
+		// Clean up
+		self.deinit();
 
 		log::info!("Tropic secure element test completed");
 	}

@@ -245,20 +245,6 @@ extern "C" fn system_setup() {
 		.lock()
 		.expect("Failed to lock Tropic driver");
 
-	// Check if Tropic secure element is attached and responsive
-	if drivers::tropic::Tropic::is_attached() {
-		log::info!("Tropic secure element detected");
-
-		// Check if it's responsive
-		if drivers::tropic::Tropic::is_responsive() {
-			log::info!("Tropic secure element is responsive");
-		} else {
-			log::warn!("Tropic secure element is detected but not responding correctly");
-		}
-	} else {
-		log::warn!("Tropic secure element not detected");
-	}
-
 	if constants::RUN_DIAGNOSTICS {
 		// Run PSRAM test
 		psram.test_psram();

@@ -18,7 +18,6 @@ static bool tropic_initialized = false;
 
 /**
  * Ensures the device is ready before executing an operation
- * Based on STM32 reference implementation, which doesn't wait for GPO pin state changes
  *
  * @param bypass_ready_check Not used in STM32 reference implementation (kept for API compatibility)
  * @return Always returns true (device is considered ready)
@@ -55,7 +54,7 @@ bool tropic_init(void)
 	}
 
 	// Initialize the libtropic ESP32 wrapper
-	if (!libtropic_init(TROPIC_CS_PIN, TROPIC_GPO_PIN))
+	if (!libtropic_init())
 	{
 		debug_println(0, "Failed to initialize libtropic ESP32 wrapper");
 		return false;
@@ -124,7 +123,7 @@ bool tropic_is_attached(void)
 }
 
 // Begin a transaction with the Tropic secure element
-// Based on STM32 reference implementation - no GPO state checking
+// This implements the approach from the hello_world example
 bool tropic_transaction_begin(void)
 {
 	if (!tropic_initialized)
@@ -133,14 +132,20 @@ bool tropic_transaction_begin(void)
 		return false;
 	}
 
-	// Set CS pin low to start transaction
-	lt_hal_cs_low();
+	debug_println(2, "Beginning transaction with secure session...");
+
+	// First start a secure session following the hello_world example
+	if (!libtropic_secure_session_start())
+	{
+		debug_println(0, "Failed to start secure session for transaction");
+		return false;
+	}
 
 	return true;
 }
 
 // End a transaction with the Tropic secure element
-// This sets the CS pin high
+// This ends the secure session
 void tropic_transaction_end(void)
 {
 	if (!tropic_initialized)
@@ -148,9 +153,10 @@ void tropic_transaction_end(void)
 		return;
 	}
 
-	// Set CS pin high to end transaction
-	lt_hal_cs_high();
-	debug_println(2, "Transaction ended");
+	debug_println(2, "Ending transaction and secure session...");
+
+	// End the secure session
+	libtropic_secure_session_end();
 
 	// Short delay after transaction to ensure device has time to process
 	delayMs(1);

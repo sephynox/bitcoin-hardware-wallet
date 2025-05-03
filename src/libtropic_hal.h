@@ -1,5 +1,11 @@
-#ifndef LIBTROPIC_HAL_H
-#define LIBTROPIC_HAL_H
+#ifndef LT_HAL_ESP32_H
+#define LT_HAL_ESP32_H
+
+/**
+ * @file lt_hal_esp32.h
+ * @brief ESP32-specific hardware abstraction layer for libtropic
+ * @author Tropic Square s.r.o.
+ */
 
 #include <stdint.h>
 #include <stdbool.h>
@@ -41,17 +47,6 @@ extern "C"
 	 * @return true if the GPO pin is high, false otherwise
 	 */
 	bool lt_hal_read_gpo(void);
-
-	/**
-	 * @brief Wait for a change in the GPO pin state
-	 *
-	 * This function uses GPIO interrupts to efficiently wait for the GPO pin
-	 * to change state, rather than polling.
-	 *
-	 * @param timeout_ms Timeout in milliseconds. Use 0 for no timeout (wait forever).
-	 * @return true if the GPO pin state changed, false if timeout occurred
-	 */
-	bool lt_hal_wait_for_gpo_change(uint32_t timeout_ms);
 
 	/**
 	 * @brief Transfer bytes over SPI
@@ -98,4 +93,4 @@ extern "C"
 }
 #endif
 
-#endif /* LIBTROPIC_HAL_H */
+#endif /* LT_HAL_ESP32_H */

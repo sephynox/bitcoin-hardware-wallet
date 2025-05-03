@@ -1,117 +1,105 @@
+#include "tropic.h"
 #include "libtropic_hal.h"
 #include "spi.h"
 #include "delay.h"
 #include <Arduino.h>
 
+// Configuration constants to match STM32 reference
+#define SPI_RESET_DELAY_MS 500 // Delay after reset
+
 // Local variables
 static bool lt_hal_initialized = false;
-static int lt_hal_cs_pin = -1;
-static int lt_hal_gpo_pin = -1;
-
-// Current state of the GPO pin for diagnostic purposes only
-static bool lt_hal_gpo_state = false;
+static int lt_hal_cs_pin = TROPIC_CS_PIN;
+// No GPO tracking needed - following STM32 reference implementation
 
 extern "C"
 {
 	void debug_println(uint8_t level, const char *msg);
 }
 
+/**
+ * @brief Initialize the hardware abstraction layer
+ *
+ * This implementation follows the STM32 reference timing and patterns
+ *
+ * @param cs_pin Chip select pin
+ * @param gpo_pin GPO pin (ignored in this implementation)
+ * @return true if successful
+ */
 bool lt_hal_init(int cs_pin, int gpo_pin)
 {
 	if (lt_hal_initialized)
 	{
-		lt_hal_log(0, "HAL already initialized");
 		return true;
 	}
 
-	// Store pin assignments
+	// Store CS pin assignment (ignore GPO pin - not used in STM32 reference)
 	lt_hal_cs_pin = cs_pin;
-	lt_hal_gpo_pin = gpo_pin;
 
 	// Configure CS pin as output
 	pinMode(lt_hal_cs_pin, OUTPUT);
 	digitalWrite(lt_hal_cs_pin, HIGH);
 
-	// Configure GPO pin as input if provided, but make it optional
-	// NOTE: Based on STM32 reference implementation, GPO pin is not used
-	if (lt_hal_gpo_pin >= 0)
-	{
-		// Configure GPIO as simple input without interrupts
-		gpio_config_t io_conf = {};
-		io_conf.intr_type = GPIO_INTR_DISABLE; // No interrupts needed
-		io_conf.mode = GPIO_MODE_INPUT;
-		io_conf.pin_bit_mask = (1ULL << lt_hal_gpo_pin);
-		io_conf.pull_down_en = GPIO_PULLDOWN_DISABLE;
-		io_conf.pull_up_en = GPIO_PULLUP_DISABLE;
-
-		gpio_config(&io_conf);
-
-		// Read initial state for diagnostic purposes only
-		lt_hal_gpo_state = (gpio_get_level((gpio_num_t)lt_hal_gpo_pin) == 1);
-		lt_hal_log(2, lt_hal_gpo_state ? "GPO pin is initially HIGH" : "GPO pin is initially LOW");
-		lt_hal_log(2, "GPO pin configured but not used for state management (as per STM32 reference)");
-	}
-	else
-	{
-		lt_hal_log(2, "No GPO pin specified, operation will proceed without GPO state checking");
-	}
-
 	// Initialize SPI and enable TROPIC mode for DMA transfers
+	// Note: ESP32 SPI hardware is configured for MODE 0 by default
+	// (CPOL=0, CPHA=0) which matches the STM32 reference
 	spiBegin();
-	spiSetTropicMode(true);
+
+	// Initial hardware reset cycle
+	digitalWrite(lt_hal_cs_pin, HIGH);
+	lt_hal_delay_ms(10);
+	digitalWrite(lt_hal_cs_pin, LOW);
+	lt_hal_delay_ms(5);
+	digitalWrite(lt_hal_cs_pin, HIGH);
+	lt_hal_delay_ms(SPI_RESET_DELAY_MS);
 
 	lt_hal_initialized = true;
-	lt_hal_log(2, "HAL initialized with DMA and GPIO interrupts");
+	lt_hal_log(2, "HAL initialized successfully");
 	return true;
 }
 
 void lt_hal_cleanup(void)
 {
-	// No interrupt handlers or semaphores to clean up (following STM32 reference)
-
-	// Disable TROPIC mode
-	spiSetTropicMode(false);
-
 	lt_hal_initialized = false;
-	lt_hal_cs_pin = -1;
-	lt_hal_gpo_pin = -1;
-	lt_hal_log(2, "HAL cleaned up");
 }
 
+/**
+ * @brief Set CS pin low with proper timing
+ *
+ * This follows the STM32 reference implementation more closely by waiting
+ * for the pin to actually change state
+ */
 void lt_hal_cs_low(void)
 {
 	if (lt_hal_cs_pin >= 0)
 	{
 		digitalWrite(lt_hal_cs_pin, LOW);
+		// Wait for the pin to actually go low (matches STM32 reference)
+		uint8_t retry = 10;
+		while (digitalRead(lt_hal_cs_pin) != LOW && retry-- > 0)
+		{
+			lt_hal_delay_us(1);
+		}
 	}
 }
-
+/**
+ * @brief Set CS pin high with proper timing
+ *
+ * This follows the STM32 reference implementation more closely by waiting
+ * for the pin to actually change state
+ */
 void lt_hal_cs_high(void)
 {
 	if (lt_hal_cs_pin >= 0)
 	{
 		digitalWrite(lt_hal_cs_pin, HIGH);
+		// Wait for the pin to actually go high (matches STM32 reference)
+		uint8_t retry = 10;
+		while (digitalRead(lt_hal_cs_pin) != HIGH && retry-- > 0)
+		{
+			lt_hal_delay_us(1);
+		}
 	}
-}
-
-bool lt_hal_read_gpo(void)
-{
-	if (lt_hal_gpo_pin >= 0)
-	{
-		// Read the GPO pin state directly (for diagnostic purposes only)
-		return gpio_get_level((gpio_num_t)lt_hal_gpo_pin) == 1;
-	}
-	return false;
-}
-
-bool lt_hal_wait_for_gpo_change(uint32_t timeout_ms)
-{
-	// Based on STM32 reference implementation, GPO pin is not used for state change detection
-	// This function always returns true immediately, similar to STM32 reference
-	lt_hal_log(2, "GPO wait bypassed (STM32 reference doesn't wait for GPO state changes)");
-
-	// Return success immediately
-	return true;
 }
 
 bool lt_hal_transfer_bytes(const uint8_t *tx_data, uint8_t *rx_data, uint16_t length)
@@ -122,17 +110,14 @@ bool lt_hal_transfer_bytes(const uint8_t *tx_data, uint8_t *rx_data, uint16_t le
 		return false;
 	}
 
-	// Use DMA-based transfer for better performance
-	if (length > 1)
+	// Simplified implementation that matches the STM32 reference
+	// For Tropic secure element, use polling-based transfer for all operations
+	for (uint16_t i = 0; i < length; i++)
 	{
-		return spiDmaTransferBytes(tx_data, rx_data, length);
+		rx_data[i] = spiReadWriteByte(tx_data ? tx_data[i] : 0xFF);
 	}
-	else
-	{
-		// For single byte, use polling-based transfer
-		rx_data[0] = spiReadWriteByte(tx_data ? tx_data[0] : 0xFF);
-		return true;
-	}
+
+	return true;
 }
 
 void lt_hal_delay_ms(uint32_t ms)
@@ -159,6 +144,13 @@ bool lt_hal_random_bytes(uint8_t *buffer, uint32_t length)
 		buffer[i] = (uint8_t)random(256);
 	}
 
+	return true;
+}
+
+bool lt_hal_read_gpo(void)
+{
+	// In STM32 reference implementation, GPO is not used
+	// Always return true (ready state) to indicate device is ready
 	return true;
 }
 
