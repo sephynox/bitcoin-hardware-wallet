@@ -11,8 +11,8 @@
 #define PIN_NUM_MOSI 4
 #define PIN_NUM_CLK 6
 
-#define CAMERA_HOST HSPI
-#define CAMERA_SPI_CLK_FREQ (4 * 1000 * 1000) // 4MHz
+#define SPI_HOST HSPI
+#define SPI_CLK_FREQ (8 * 1000 * 1000) // 8MHz
 #define MAX_FIFO_SIZE 0x8000
 
 #ifdef __cplusplus

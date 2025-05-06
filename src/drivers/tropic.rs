@@ -1,13 +1,7 @@
-//! Tropic secure element driver module
+//! Secure element driver module
 //!
-//! This module provides a safe Rust interface to the Tropic secure element
-//! hardware. It wraps the C functions defined in src/tropic.h and
-//! src/tropic.cpp.
-//!
-//! The Tropic secure element is a hardware security module that provides secure
-//! key storage, cryptographic operations, and other security features. This
-//! driver provides a Rust interface to the libtropic C library, which is the
-//! official SDK for the Tropic secure element.
+//! This module provides a safe Rust interface to various secure element
+//! hardware.
 
 use alloc::string::String;
 use alloc::vec::Vec;
@@ -17,12 +11,7 @@ use crate::drivers::errors::{DriverError, DriverResult};
 use crate::utils::thread;
 
 // Static flag to track initialization state
-static TROPIC_SETUP: AtomicBool = AtomicBool::new(false);
-
-// Constants from libtropic.h
-pub const TROPIC_MAX_TRANSFER_SIZE: usize = 64;
-pub const TROPIC_OK: u8 = 0;
-pub const TROPIC_ERROR: u8 = 1;
+static SECURE_ELEMENT_SETUP: AtomicBool = AtomicBool::new(false);
 
 /// ECC key slot indexes
 #[repr(u8)]
@@ -80,72 +69,73 @@ pub enum EccKeyOrigin {
 
 extern "C" {
 	// Initialization functions
-	fn tropic_init() -> bool;
-	fn tropic_deinit() -> bool;
+	fn secure_element_init() -> bool;
+	fn secure_element_deinit() -> bool;
 
 	// Higher-level functions
-	fn tropic_ping() -> bool;
-	fn tropic_get_chip_id() -> u32;
-	fn tropic_is_attached() -> bool;
+	fn secure_element_ping() -> bool;
+	fn secure_element_get_chip_id() -> u32;
+	fn secure_element_is_attached() -> bool;
+	fn secure_element_get_fw_version() -> u32;
 
 	// Transaction support functions - these handle device readiness internally
-	fn tropic_transaction_begin() -> bool;
-	fn tropic_transaction_end();
+	fn secure_element_transaction_begin() -> bool;
+	fn secure_element_transaction_end();
 }
 
-/// Tropic secure element driver
+/// Secure element driver
 ///
 /// This struct provides a safe Rust interface to the TROPIC01 secure element.
 /// It abstracts away the low-level details like pin state management,
 /// focusing only on the high-level functionality.
 #[derive(Clone, Copy, Debug)]
-pub struct Tropic;
+pub struct SecureElement;
 
-impl Default for Tropic {
+impl Default for SecureElement {
 	fn default() -> Self {
 		Self::new()
 	}
 }
 
-impl Tropic {
+impl SecureElement {
 	// Stack size for the secure element transaction thread
 	// Set to 32KB to prevent stack overflow during session management
 	const TRANSACTION_THREAD_STACK_SIZE: usize = 32 * 1024;
 
-	/// Creates a new Tropic instance and initializes the secure element
+	/// Creates a new SecureElement instance and initializes the secure element
 	pub fn new() -> Self {
 		// Initialize if needed
 		Self::init();
 
-		Tropic
+		SecureElement
 	}
 
-	/// Check if the Tropic secure element is initialized
+	/// Check if the secure element is initialized
 	pub fn is_initialized() -> bool {
-		TROPIC_SETUP.load(Ordering::Relaxed)
+		SECURE_ELEMENT_SETUP.load(Ordering::Relaxed)
 	}
 
-	/// Check if the Tropic secure element is physically attached
+	/// Check if the secure element is physically attached
 	///
-	/// This method attempts to communicate with the Tropic secure element
+	/// This method attempts to communicate with the secure element
 	/// to determine if it is physically attached to the system.
 	pub fn is_attached() -> bool {
-		unsafe { tropic_is_attached() }
+		unsafe { secure_element_is_attached() }
 	}
 
-	/// Assert that the Tropic secure element is initialized
+	/// Assert that the secure element is initialized
 	fn assert_initialized() -> DriverResult<()> {
 		if !Self::is_initialized() {
-			Err(DriverError::DeviceUnavailable { message: "Tropic secure element not initialized".to_string() })
+			Err(DriverError::DeviceUnavailable { message: "Secure element not initialized".to_string() })
 		} else {
 			Ok(())
 		}
 	}
 
-	/// Assert that the Tropic secure element is attached
+	/// Assert that the secure element is attached
 	fn assert_attached() -> DriverResult<()> {
 		if !Self::is_attached() {
-			Err(DriverError::DeviceUnavailable { message: "Tropic secure element not attached".to_string() })
+			Err(DriverError::DeviceUnavailable { message: "Secure element not attached".to_string() })
 		} else {
 			Ok(())
 		}
@@ -154,11 +144,11 @@ impl Tropic {
 	pub fn init() -> bool {
 		if !Self::is_initialized() {
 			unsafe {
-				if tropic_init() {
-					TROPIC_SETUP.store(true, Ordering::Relaxed);
-					log::debug!("Tropic secure element initialized successfully");
+				if secure_element_init() {
+					SECURE_ELEMENT_SETUP.store(true, Ordering::Relaxed);
+					log::debug!("Secure element initialized successfully");
 				} else {
-					log::error!("Failed to initialize Tropic secure element");
+					log::error!("Failed to initialize secure element");
 				}
 			}
 		}
@@ -166,15 +156,15 @@ impl Tropic {
 		Self::is_initialized()
 	}
 
-	/// Deinitialize the Tropic secure element
+	/// Deinitialize the secure element
 	pub fn deinit(&self) -> bool {
 		if Self::is_initialized() {
-			let result = unsafe { tropic_deinit() };
+			let result = unsafe { secure_element_deinit() };
 			if result {
-				TROPIC_SETUP.store(false, Ordering::Relaxed);
-				log::debug!("Tropic secure element deinitialized");
+				SECURE_ELEMENT_SETUP.store(false, Ordering::Relaxed);
+				log::debug!("Secure element deinitialized");
 			} else {
-				log::error!("Failed to deinitialize Tropic secure element");
+				log::error!("Failed to deinitialize secure element");
 			}
 			result
 		} else {
@@ -183,27 +173,37 @@ impl Tropic {
 		}
 	}
 
-	/// Send a ping command to check if the Tropic secure element is responsive
+	/// Send a ping command to check if the secure element is responsive
 	///
 	/// The underlying implementation handles device readiness.
 	pub fn ping() -> DriverResult<bool> {
 		Self::assert_initialized()?;
 
-		let result = unsafe { tropic_ping() };
+		let result = unsafe { secure_element_ping() };
 		Ok(result)
 	}
 
-	/// Get the chip ID of the Tropic secure element
+	/// Get the chip ID of the secure element
 	///
 	/// The underlying implementation handles device readiness.
 	pub fn get_chip_id() -> DriverResult<u32> {
 		Self::assert_initialized()?;
 
-		let chip_id = unsafe { tropic_get_chip_id() };
+		let chip_id = unsafe { secure_element_get_chip_id() };
 		Ok(chip_id)
 	}
 
-	/// Perform a transaction with the Tropic secure element
+	/// Get the firmware version of the secure element
+	///
+	/// The underlying implementation handles device readiness.
+	pub fn get_fw_version() -> DriverResult<u32> {
+		Self::assert_initialized()?;
+
+		let fw_version = unsafe { secure_element_get_fw_version() };
+		Ok(fw_version)
+	}
+
+	/// Perform a transaction with the  secure element
 	///
 	/// This method handles the complete transaction by creating a dedicated
 	/// thread with a larger stack for secure session management.
@@ -216,7 +216,7 @@ impl Tropic {
 
 		// Create a thread builder with a larger stack
 		let builder = thread::Builder::new()
-			.name(String::from("tropic_transaction"))
+			.name(String::from("secure_element_transaction"))
 			.stack_size(Self::TRANSACTION_THREAD_STACK_SIZE);
 
 		// Spawn the thread to handle the transaction
@@ -224,10 +224,10 @@ impl Tropic {
 			.spawn(move || {
 				// Begin transaction
 				log::debug!("Starting secure transaction in dedicated thread");
-				let transaction_started = unsafe { tropic_transaction_begin() };
+				let transaction_started = unsafe { secure_element_transaction_begin() };
 				if !transaction_started {
 					return Err(DriverError::DeviceBusy {
-						message: "Failed to start transaction with Tropic secure element".to_string(),
+						message: "Failed to start transaction with secure element".to_string(),
 					});
 				}
 
@@ -235,7 +235,7 @@ impl Tropic {
 				let result = f();
 
 				// End transaction
-				unsafe { tropic_transaction_end() };
+				unsafe { secure_element_transaction_end() };
 
 				// Return the result
 				result
@@ -327,44 +327,72 @@ impl Tropic {
 		Ok(true)
 	}
 
-	/// Run a basic test of the Tropic secure element
+	/// Run a basic test of the secure element
 	///
-	/// This method tests the basic functionality of the Tropic secure element,
+	/// This method tests the basic functionality of the secure element,
 	/// including initialization, ping, and chip ID.
 	pub fn test_tropic(&self) {
-		log::info!("Testing Tropic secure element...");
-
-		// Check if the device is attached
-		if !Self::is_attached() {
-			log::warn!("Tropic secure element not attached - skipping tests");
-			return;
-		} else {
-			log::info!("Tropic secure element attached.");
-		}
+		log::info!("Testing secure element...");
 
 		// Initialize if needed
 		Self::init();
 
-		// Check if the Tropic secure element is initialized
+		// Create a thread builder with a larger stack
+		let builder = thread::Builder::new()
+			.name(String::from("secure_element_transaction"))
+			.stack_size(64 * 1024);
+
+		// Spawn the thread to handle the transaction
+		let handle = builder
+			.spawn(move || {
+				// Check if the device is attached
+				if !Self::is_attached() {
+					log::warn!("Secure element not attached");
+				} else {
+					log::info!("Secure element attached.");
+				}
+				// Wait for the transaction to complete
+			})
+			.expect("Failed to spawn transaction thread");
+
+		handle
+			.join()
+			.map_err(|_| DriverError::IOError { message: "Transaction thread panicked".to_string() })
+			.unwrap();
+
+		// Check if the secure element is initialized
 		if !Self::is_initialized() {
-			log::error!("Tropic secure element not initialized");
-			return;
+			log::error!("Secure element not initialized");
 		}
 
 		// Test chip ID
 		match Self::get_chip_id() {
 			Ok(chip_id) => {
 				if chip_id == 0 {
-					log::error!("Tropic chip ID is 0, which indicates no response from the device");
+					log::error!("Chip ID is 0, which indicates no response from the device");
 				} else if chip_id == 0xFFFFFFFF {
-					log::error!("Tropic chip ID is 0xFFFFFFFF, which likely indicates no device connected");
+					log::error!("Chip ID is 0xFFFFFFFF, which likely indicates no device connected");
 					log::warn!("This is typical when the SPI bus is working but no device is responding");
 				} else {
-					log::info!("Tropic chip ID: 0x{:08X}", chip_id);
+					log::info!("Secure element chip ID: 0x{:08X}", chip_id);
 				}
 			}
 			Err(e) => {
-				log::error!("Failed to get Tropic chip ID: {}", e);
+				log::error!("Failed to get secure element chip ID: {}", e);
+			}
+		}
+
+		// Test firmware version
+		match Self::get_fw_version() {
+			Ok(fw_version) => {
+				if fw_version == 0 {
+					log::error!("Firmware version is 0, which indicates no response from the device");
+				} else {
+					log::info!("Secure element firmware version: 0x{:08X}", fw_version);
+				}
+			}
+			Err(e) => {
+				log::error!("Failed to get secure element firmware version: {}", e);
 			}
 		}
 
@@ -374,23 +402,41 @@ impl Tropic {
 			match Self::ping() {
 				Ok(result) => {
 					if result {
-						log::info!("Tropic ping test passed");
+						log::info!("Secure element ping test passed");
 					} else {
-						log::error!("Tropic ping test failed");
+						log::error!("Secure element ping test failed");
 					}
 				}
 				Err(e) => {
-					log::error!("Tropic ping test error: {}", e);
+					log::error!("Secure element ping test error: {}", e);
 				}
 			}
+
+			// Test chip ID
+			match Self::get_chip_id() {
+				Ok(chip_id) => {
+					if chip_id == 0 {
+						log::error!("Chip ID is 0, which indicates no response from the device");
+					} else if chip_id == 0xFFFFFFFF {
+						log::error!("Chip ID is 0xFFFFFFFF, which likely indicates no device connected");
+						log::warn!("This is typical when the SPI bus is working but no device is responding");
+					} else {
+						log::info!("Secure element chip ID: 0x{:08X}", chip_id);
+					}
+				}
+				Err(e) => {
+					log::error!("Failed to get secure element chip ID: {}", e);
+				}
+			}
+
 			Ok(())
 		}) {
-			log::error!("Tropic transaction test error: {}", e);
+			log::error!("Secure element transaction test error: {}", e);
 		}
 
 		// Clean up
 		self.deinit();
 
-		log::info!("Tropic secure element test completed");
+		log::info!("Secure element test completed");
 	}
 }

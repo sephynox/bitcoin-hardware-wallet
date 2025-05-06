@@ -55,6 +55,10 @@ lazy_static! {
 		log::debug!("Initializing global PSRAM driver instance");
 		Arc::new(Mutex::new(drivers::psram::PSRAM::new()))
 	};
+	pub static ref TROPIC: Arc<Mutex<drivers::tropic::SecureElement>> = {
+		log::debug!("Initializing global Tropic secure element instance");
+		Arc::new(Mutex::new(drivers::tropic::SecureElement::new()))
+	};
 	pub static ref FS: Arc<Mutex<drivers::fs::FS>> = {
 		log::debug!("Initializing global FS driver instance");
 		Arc::new(Mutex::new(drivers::fs::FS::new()))
@@ -74,10 +78,6 @@ lazy_static! {
 	pub static ref FLASH_LED: Arc<Mutex<drivers::flash::FlashLED>> = {
 		log::debug!("Initializing global FlashLED instance");
 		Arc::new(Mutex::new(drivers::flash::FlashLED::new()))
-	};
-	pub static ref TROPIC: Arc<Mutex<drivers::tropic::Tropic>> = {
-		log::debug!("Initializing global Tropic secure element instance");
-		Arc::new(Mutex::new(drivers::tropic::Tropic::new()))
 	};
 	static ref WALLET: Arc<Mutex<Option<Box<dyn Wallet>>>> = Arc::new(Mutex::new(None));
 }
@@ -249,6 +249,9 @@ extern "C" fn system_setup() {
 		// Run PSRAM test
 		psram.test_psram();
 
+		// Run Tropic secure element test
+		tropic.test_tropic();
+
 		// Run FS test
 		fs.test_fs();
 
@@ -263,9 +266,6 @@ extern "C" fn system_setup() {
 
 		// Run camera test
 		camera.test_camera(&tft, &touch_screen, &flash_led);
-
-		// Run Tropic secure element test
-		tropic.test_tropic();
 
 		log::debug!("Diagnostics completed.");
 	}

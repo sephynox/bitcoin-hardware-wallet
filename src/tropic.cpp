@@ -1,7 +1,4 @@
-#include <Arduino.h>
 #include "tropic.h"
-#include "libtropic_esp32.h"
-#include "libtropic_hal.h"
 
 // Debug function
 extern "C"
@@ -10,7 +7,7 @@ extern "C"
 }
 
 // Local variables
-static bool tropic_initialized = false;
+static bool secure_element_initialized = false;
 
 // Timeout configuration
 #define READY_WAIT_TIMEOUT_MS 10000 // Increased timeout to 10 seconds
@@ -24,7 +21,7 @@ static bool tropic_initialized = false;
  */
 static bool ensure_device_ready(bool bypass_ready_check)
 {
-	if (!tropic_initialized)
+	if (!secure_element_initialized)
 	{
 		debug_println(0, "Tropic not initialized");
 		return false;
@@ -45,9 +42,9 @@ static bool ensure_device_ready(void)
 }
 
 // Initialize the Tropic secure element
-bool tropic_init(void)
+bool secure_element_init(void)
 {
-	if (tropic_initialized)
+	if (secure_element_initialized)
 	{
 		debug_println(1, "Tropic already initialized");
 		return true;
@@ -60,14 +57,14 @@ bool tropic_init(void)
 		return false;
 	}
 
-	tropic_initialized = true;
+	secure_element_initialized = true;
 	return true;
 }
 
 // Deinitialize the Tropic secure element
-void tropic_deinit(void)
+void secure_element_deinit(void)
 {
-	if (!tropic_initialized)
+	if (!secure_element_initialized)
 	{
 		return;
 	}
@@ -75,14 +72,14 @@ void tropic_deinit(void)
 	// Clean up the libtropic ESP32 wrapper
 	libtropic_cleanup();
 
-	tropic_initialized = false;
+	secure_element_initialized = false;
 	debug_println(2, "Tropic deinitialized");
 }
 
 // Send ping command to check if Tropic is responsive
-bool tropic_ping(void)
+bool secure_element_ping(void)
 {
-	if (!tropic_initialized)
+	if (!secure_element_initialized)
 	{
 		debug_println(0, "Tropic not initialized");
 		return false;
@@ -93,9 +90,9 @@ bool tropic_ping(void)
 }
 
 // Get the chip ID of the Tropic secure element
-uint32_t tropic_get_chip_id(void)
+uint32_t secure_element_get_chip_id(void)
 {
-	if (!tropic_initialized)
+	if (!secure_element_initialized)
 	{
 		debug_println(0, "Tropic not initialized");
 		return 0;
@@ -105,13 +102,26 @@ uint32_t tropic_get_chip_id(void)
 	return libtropic_get_chip_id();
 }
 
+// Get the RISCV firmware version of the Tropic secure element
+uint32_t secure_element_get_fw_version(void)
+{
+	if (!secure_element_initialized)
+	{
+		debug_println(0, "Tropic not initialized");
+		return 0;
+	}
+
+	// This function is now just a wrapper around the libtropic ESP32 wrapper
+	return libtropic_get_riscv_fw_version();
+}
+
 // Check if the Tropic secure element is attached
-bool tropic_is_attached(void)
+bool secure_element_is_attached(void)
 {
 	// If not initialized, try to initialize
-	if (!tropic_initialized)
+	if (!secure_element_initialized)
 	{
-		if (!tropic_init())
+		if (!secure_element_init())
 		{
 			debug_println(0, "Failed to initialize Tropic");
 			return false;
@@ -124,9 +134,9 @@ bool tropic_is_attached(void)
 
 // Begin a transaction with the Tropic secure element
 // This implements the approach from the hello_world example
-bool tropic_transaction_begin(void)
+bool secure_element_transaction_begin(void)
 {
-	if (!tropic_initialized)
+	if (!secure_element_initialized)
 	{
 		debug_println(0, "Tropic not initialized");
 		return false;
@@ -146,9 +156,9 @@ bool tropic_transaction_begin(void)
 
 // End a transaction with the Tropic secure element
 // This ends the secure session
-void tropic_transaction_end(void)
+void secure_element_transaction_end(void)
 {
-	if (!tropic_initialized)
+	if (!secure_element_initialized)
 	{
 		return;
 	}
@@ -160,33 +170,4 @@ void tropic_transaction_end(void)
 
 	// Short delay after transaction to ensure device has time to process
 	delayMs(1);
-}
-
-// Helper function to log data in a consistent format
-void tropic_log_data(const char *prefix, uint8_t *data, uint8_t len)
-{
-	if (!data || len == 0)
-	{
-		return;
-	}
-
-	char debug_msg[100];
-	sprintf(debug_msg, "%s", prefix);
-
-	// Log up to the first 8 bytes (or less if len < 8)
-	uint8_t display_len = len > 8 ? 8 : len;
-
-	for (int i = 0; i < display_len; i++)
-	{
-		char byte_str[8];
-		sprintf(byte_str, "%02X ", data[i]);
-		strcat(debug_msg, byte_str);
-	}
-
-	if (len > display_len)
-	{
-		strcat(debug_msg, "...");
-	}
-
-	debug_println(2, debug_msg);
 }

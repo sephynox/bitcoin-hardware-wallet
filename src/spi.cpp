@@ -103,15 +103,12 @@ void spiBegin()
 	// Initialize the SPI device configuration struct in declaration order
 	spi_device_interface_config_t devcfg;
 	memset(&devcfg, 0, sizeof(devcfg));
-	devcfg.command_bits = 0;
-	devcfg.address_bits = 0;
-	devcfg.dummy_bits = 0;
 	devcfg.mode = 0; // SPI mode 0
 	devcfg.duty_cycle_pos = 0;
 	devcfg.flags = SPI_DEVICE_NO_DUMMY; // No dummy bits
 	devcfg.cs_ena_pretrans = 0;
 	devcfg.cs_ena_posttrans = 0;
-	devcfg.clock_speed_hz = CAMERA_SPI_CLK_FREQ;
+	devcfg.clock_speed_hz = SPI_CLK_FREQ;
 	devcfg.input_delay_ns = 0;
 	devcfg.spics_io_num = -1; // CS pin handled manually
 	devcfg.queue_size = 7;
@@ -119,7 +116,7 @@ void spiBegin()
 	devcfg.post_cb = spi_transaction_complete; // Transaction done callback
 
 	// Initialize the SPI bus with DMA
-	esp_err_t ret = spi_bus_initialize((spi_host_device_t)CAMERA_HOST, &buscfg, SPI_DMA_CH_AUTO);
+	esp_err_t ret = spi_bus_initialize((spi_host_device_t)SPI_HOST, &buscfg, SPI_DMA_CH_AUTO);
 	if (ret != ESP_OK)
 	{
 		debug_println(0, "Failed to initialize SPI bus");
@@ -127,7 +124,7 @@ void spiBegin()
 	}
 
 	// Add the SPI device
-	ret = spi_bus_add_device((spi_host_device_t)CAMERA_HOST, &devcfg, &spi);
+	ret = spi_bus_add_device((spi_host_device_t)SPI_HOST, &devcfg, &spi);
 	if (ret != ESP_OK)
 	{
 		debug_println(0, "Failed to add SPI device");

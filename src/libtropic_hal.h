@@ -18,6 +18,22 @@ extern "C"
 #endif
 
 	/**
+	 * @brief Reset the TROPIC chip using special SPI sequence
+	 *
+	 * This implementation attempts to reset the TROPIC chip through
+	 * a special SPI sequence since we don't have direct access to a reset pin.
+	 * It follows the pattern of the STM32 reference but adapts to our setup.
+	 *
+	 * It performs these steps:
+	 * 1. Toggle CS with specific timing to trigger reset condition
+	 * 2. Send a specific SPI sequence that might reset the device
+	 * 3. Apply appropriate delays for device to stabilize
+	 *
+	 * @return int 0 if successful
+	 */
+	int lt_reset_target(void);
+
+	/**
 	 * @brief Initialize the HAL for the Tropic secure element
 	 *
 	 * @param cs_pin The GPIO pin to use for chip select
@@ -30,6 +46,14 @@ extern "C"
 	 * @brief Clean up resources used by the HAL
 	 */
 	void lt_hal_cleanup(void);
+
+	/**
+	 * @brief Read the state of a pin
+	 *
+	 * @param pin Pin to read
+	 * @return true if high, false if low
+	 */
+	bool lt_hal_read_pin(int pin);
 
 	/**
 	 * @brief Set the CS pin low (active)

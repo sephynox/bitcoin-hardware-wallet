@@ -1,25 +1,20 @@
 #ifndef __TROPIC_H
 #define __TROPIC_H
 
+#include <Arduino.h>
 #include <stdio.h>
 #include "driver/spi_master.h"
 #include "driver/gpio.h"
 #include "spi.h"
 #include "delay.h"
-
-// Pin definitions for Tropic secure element
-#define TROPIC_CS_PIN 2	  // Chip select
-#define TROPIC_SCK_PIN 6  // Clock (same as PIN_NUM_CLK)
-#define TROPIC_SDO_PIN 5  // Data out (same as PIN_NUM_MISO)
-#define TROPIC_SDI_PIN 4  // Data in (same as PIN_NUM_MOSI)
-#define TROPIC_GPO_PIN 19 // General Purpose Output from Tropic (interrupt/status)
+#include "libtropic_esp32.h"
+#include "libtropic_hal.h"
 
 // Status codes
 #define TROPIC_OK 0
 #define TROPIC_ERROR 1
 
 // SPI configuration
-#define TROPIC_SPI_CLK_FREQ (1 * 1000 * 1000) // 1MHz - slower for stability
 #define TROPIC_MAX_TRANSFER_SIZE 64
 
 // Tropic command codes (based on TROPIC01 User API documentation)
@@ -50,35 +45,26 @@ extern "C"
 #endif
 
 	// Initialization functions
-	bool tropic_init(void);
-	void tropic_deinit(void);
-
-	// Low-level SPI communication functions (deprecated, use libtropic_esp32.h functions instead)
-	// These functions are kept for backward compatibility but should not be used in new code
-	// They will print a warning message when used
-	bool tropic_cs_low(void) __attribute__((deprecated));
-	bool tropic_cs_high(void) __attribute__((deprecated));
-	uint8_t tropic_transfer_byte(uint8_t data) __attribute__((deprecated));
-	bool tropic_transfer_bytes(uint8_t *tx_data, uint8_t *rx_data, uint16_t len) __attribute__((deprecated));
+	bool secure_element_init(void);
+	void secure_element_deinit(void);
 
 	// Command handling functions (deprecated, use libtropic_esp32.h functions instead)
 	// These functions are kept for backward compatibility but should not be used in new code
 	// They will print a warning message when used
-	bool tropic_send_command(uint8_t *cmd, uint8_t cmd_len, uint8_t *resp_data, uint8_t *resp_len, uint16_t max_resp_len) __attribute__((deprecated));
-	bool tropic_send_get_response(uint8_t *resp_data, uint8_t *resp_len, uint16_t max_resp_len) __attribute__((deprecated));
-
-	// Helper function for logging data
-	void tropic_log_data(const char *prefix, uint8_t *data, uint8_t len);
+	bool secure_element_send_command(uint8_t *cmd, uint8_t cmd_len, uint8_t *resp_data, uint8_t *resp_len, uint16_t max_resp_len) __attribute__((deprecated));
+	bool secure_element_get_response(uint8_t *resp_data, uint8_t *resp_len, uint16_t max_resp_len) __attribute__((deprecated));
 
 	// Higher-level functions
-	bool tropic_ping(void);
-	uint32_t tropic_get_chip_id(void);
-	bool tropic_is_attached(void);
+	bool secure_element_ping(void);
+	bool secure_element_is_attached(void);
+	uint32_t secure_element_get_chip_id(void);
+	uint32_t secure_element_get_fw_version(void);
+	uint32_t secure_element_get_spect_fw_version(void);
 
 	// Transaction support functions
 	// These functions automatically handle device readiness and CS pin management
-	bool tropic_transaction_begin(void);
-	void tropic_transaction_end(void);
+	bool secure_element_transaction_begin(void);
+	void secure_element_transaction_end(void);
 
 #ifdef __cplusplus
 }

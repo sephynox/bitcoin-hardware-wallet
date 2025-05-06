@@ -12,6 +12,7 @@
 #include "sd_card.h"
 #include "camera.h"
 #include "touch.h"
+#include "tropic.h"
 #include "spiffs_storage.h"
 
 // Define pins
