@@ -555,20 +555,21 @@ extern "C"
 		}
 
 		// Set default brightness (medium)
-		camera_set_brightness(CAM_BRIGHTNESS_LEVEL_3);
+		camera_set_brightness(CAM_BRIGHTNESS_LEVEL_DEFAULT);
 		// Set default contrast (medium)
-		camera_set_contrast(CAM_CONTRAST_LEVEL_3);
+		camera_set_contrast(CAM_CONTRAST_LEVEL_DEFAULT);
 		// Set default saturation (medium)
-		camera_set_saturation(CAM_STAURATION_LEVEL_2);
+		camera_set_saturation(CAM_STAURATION_LEVEL_DEFAULT);
 		// Set default white balance (auto)
 		camera_set_white_balance(CAM_WHITE_BALANCE_MODE_DEFAULT);
 		// Enable auto exposure by default
-		camera_set_exposure_value(0);
+		camera_set_exposure_value(CAM_EV_LEVEL_DEFAULT);
 		// Enable auto focus by default
 		camera_set_autofocus_mode(AUTOFOCUS_MODE_PERSISTENT);
 
 		// Reset frame flags
 		new_frame_available = false;
+
 		return true;
 	}
 

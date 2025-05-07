@@ -299,7 +299,7 @@ fn check_stack_usage() -> (usize, usize, usize) {
 		// For other tasks, we'll use a reasonable default
 		let total_stack_words = if task_handle == esp_idf_sys::xTaskGetIdleTaskHandle() {
 			// Idle task has a fixed size
-			esp_idf_sys::configMINIMAL_STACK_SIZE as u32
+			esp_idf_sys::configMINIMAL_STACK_SIZE
 		} else {
 			// For other tasks, estimate based on task name
 			let task_name_ptr = esp_idf_sys::pcTaskGetName(task_handle);

@@ -125,6 +125,9 @@ impl SecureElement {
 
 	/// Assert that the secure element is initialized
 	fn assert_initialized() -> DriverResult<()> {
+		// Check if attached first
+		Self::assert_attached()?;
+
 		if !Self::is_initialized() {
 			Err(DriverError::DeviceUnavailable { message: "Secure element not initialized".to_string() })
 		} else {

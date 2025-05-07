@@ -11,6 +11,12 @@ pub struct QrDetectResult {
 	pub content: Option<String>,
 }
 
+impl Default for QrDetectResult {
+	fn default() -> Self {
+		Self::new()
+	}
+}
+
 impl QrDetectResult {
 	/// Create a new empty QR detection result
 	pub fn new() -> Self {
@@ -309,8 +315,7 @@ impl QrDetectionState {
 							for x in 0..luma_img.width() {
 								let pixel = luma_img.get_pixel(x, y)[0];
 								// Convert grayscale to RGB565 format (same value for R, G, B)
-								let color = ((pixel as u16) >> 3) << 11 | // R
-                                        ((pixel as u16) >> 2) << 5 |  // G
+								let color = (((pixel as u16) >> 3) << 11) | (((pixel as u16) >> 2) << 5) |  // G
                                         ((pixel as u16) >> 3); // B
 								lcd.draw_pixel(x_start + x as i16, y_start + y as i16, color);
 							}

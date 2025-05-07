@@ -370,7 +370,7 @@ impl Camera {
 			let frame_processor_ptr = params.frame_processor;
 
 			// Unbox the frame processor
-			let mut frame_processor = unsafe { Box::from_raw(frame_processor_ptr as *mut dyn FnMut(*mut u8, u32)) };
+			let mut frame_processor = unsafe { Box::from_raw(frame_processor_ptr) };
 
 			// Start streaming with specified resolution
 			if !camera.start_streaming(resolution) {
