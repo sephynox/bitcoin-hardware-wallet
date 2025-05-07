@@ -31,11 +31,17 @@ bool lt_hal_transfer_bytes(const uint8_t *tx_data, uint8_t *rx_data, uint16_t le
 		return false;
 	}
 
+	// Assert CS pin
+	lt_hal_cs_low();
+
 	// Use byte-by-byte transfer
 	for (int i = 0; i < length; i++)
 	{
 		rx_data[i] = spiReadWriteByte(tx_data[i]);
 	}
+
+	// Deassert CS pin
+	lt_hal_cs_high();
 
 	return true;
 }

@@ -9,7 +9,6 @@ use crate::drivers::lcd::TFT;
 use crate::drivers::touch::TouchScreen;
 use crate::utils::delay::sleep;
 use crate::utils::mutex::MutexGuard;
-use crate::utils::thread;
 
 extern "C" {
 	// Camera functions
@@ -21,6 +20,9 @@ extern "C" {
 	fn camera_close() -> bool;
 	fn camera_set_picture_resolution(resolution: u8, format: u8) -> bool;
 	fn camera_set_brightness(brightness: u8) -> bool;
+	fn camera_set_contrast(contrast: u8) -> bool;
+	fn camera_set_white_balance(mode: u8) -> bool;
+	fn camera_set_sharpness(sharpness: u8) -> bool;
 	fn camera_take_picture() -> bool;
 	fn camera_reset() -> bool;
 	fn tick_camera_process(camera: *const core::ffi::c_void);
@@ -69,6 +71,39 @@ impl From<CameraResolution> for (u32, u32) {
 			CameraResolution::WQXGA => (2592, 1944),
 		}
 	}
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[repr(u8)]
+pub enum CameraWhiteBalance {
+	Auto = 0,
+	Sunny = 1,
+	Cloudy = 2,
+	Office = 3,
+	Home = 4,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[repr(u8)]
+pub enum CameraSharpness {
+	Auto = 0,
+	Normal = 1,
+	Sharp = 2,
+	Sharper = 3,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[repr(u8)]
+pub enum CameraContrast {
+	Default = 0,
+	Plus1 = 1,
+	Minus1 = 2,
+	Plus2 = 3,
+	Minus2 = 4,
+	Plus3 = 5,
+	Minus3 = 6,
+	Plus4 = 7,
+	Minus4 = 8,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -230,6 +265,24 @@ impl Camera {
 		unsafe { camera_set_brightness(brightness as u8) }
 	}
 
+	/// Set the camera white balance mode
+	pub fn set_white_balance(&self, mode: CameraWhiteBalance) -> bool {
+		// Call the C function directly
+		unsafe { camera_set_white_balance(mode as u8) }
+	}
+
+	/// Set the camera sharpness
+	pub fn set_sharpness(&self, sharpness: CameraSharpness) -> bool {
+		// Call the C function directly
+		unsafe { camera_set_sharpness(sharpness as u8) }
+	}
+
+	/// Set the camera contrast
+	pub fn set_contrast(&self, contrast: CameraContrast) -> bool {
+		// Call the C function directly
+		unsafe { camera_set_contrast(contrast as u8) }
+	}
+
 	/// Take a picture
 	///
 	/// This triggers the camera to take a still picture.
@@ -247,14 +300,14 @@ impl Camera {
 		unsafe { camera_reset() }
 	}
 
-	// We're now using the C functions directly (camera_start_streaming,
-	// camera_stop_streaming, etc.) instead of sending commands through a common
-	// interface.
-
+	/// TODO: We need a larger stack that we can allocate so we need to
+	/// use a different way to create the task in order to use PSRAM. This
+	/// needs to eventually be refactored and handled differently.
+	///
 	/// Start the camera task with a custom frame processor
 	///
 	/// This allows providing a custom function to process each frame
-	pub fn start_camera_task_with_processor<F>(&self, resolution: CameraResolution, mut frame_processor: F) -> bool
+	pub fn start_camera_task_with_processor<F>(&self, resolution: CameraResolution, frame_processor: F) -> bool
 	where
 		F: FnMut(*mut u8, u32) + Send + 'static,
 	{
@@ -276,45 +329,163 @@ impl Camera {
 		// Clone self to move into thread
 		let camera = self.clone();
 
-		// Start camera task thread with larger stack size
-		thread::Builder::new()
-			.name("camera_processor".to_string())
-			.stack_size(128 * 1024)
-			.spawn(move || {
-				log::info!("Camera processor task started");
+		// Box the frame processor so we can pass it to the task
+		let frame_processor_box = Box::new(frame_processor);
+		let frame_processor_ptr = Box::into_raw(frame_processor_box);
 
-				// Start streaming with QVGA resolution (160x120)
-				if !camera.start_streaming(resolution as u8) {
-					log::error!("Failed to start streaming in camera processor task");
-					CAMERA_TASK_RUNNING.store(false, Ordering::SeqCst);
-					return;
-				}
+		// Create a camera task parameter struct
+		struct CameraTaskParams {
+			camera: Camera,
+			resolution: u8,
+			frame_processor: *mut dyn FnMut(*mut u8, u32),
+		}
 
-				// Set autofocus to persistent mode
-				if !camera.set_autofocus(CameraAutofocusMode::Persistent) {
-					log::warn!("Failed to set persistent autofocus mode");
-					// Continue anyway, not critical
-				}
+		// Box the parameters
+		let params = Box::new(CameraTaskParams {
+			camera,
+			resolution: resolution as u8,
+			frame_processor: frame_processor_ptr as *mut dyn FnMut(*mut u8, u32),
+		});
+		let params_ptr = Box::into_raw(params);
 
-				// Main task loop
-				while CAMERA_TASK_RUNNING.load(Ordering::SeqCst) {
-					// Call the C++ tick_camera_process function to process frames
-					unsafe {
-						tick_camera_process(core::ptr::null());
+		// Camera task function
+		extern "C" fn camera_task_function(parameter: *mut core::ffi::c_void) {
+			log::info!("Camera task function started");
+
+			if parameter.is_null() {
+				log::error!("Camera task received NULL parameter");
+				unsafe {
+					extern "C" {
+						fn vTaskDelete(xTaskToDelete: *mut core::ffi::c_void);
 					}
+					vTaskDelete(core::ptr::null_mut());
+				}
+				return;
+			}
 
-					// Process any available frames
-					if let Some((buffer, size)) = camera.get_frame() {
-						// Call the custom frame processor
-						frame_processor(buffer, size);
+			// Unbox the parameters
+			let params = unsafe { Box::from_raw(parameter as *mut CameraTaskParams) };
+			let camera = params.camera;
+			let resolution = params.resolution;
+			let frame_processor_ptr = params.frame_processor;
+
+			// Unbox the frame processor
+			let mut frame_processor = unsafe { Box::from_raw(frame_processor_ptr as *mut dyn FnMut(*mut u8, u32)) };
+
+			// Start streaming with specified resolution
+			if !camera.start_streaming(resolution) {
+				log::error!("Failed to start streaming in camera task");
+				CAMERA_TASK_RUNNING.store(false, Ordering::SeqCst);
+				unsafe {
+					extern "C" {
+						fn vTaskDelete(xTaskToDelete: *mut core::ffi::c_void);
 					}
+					vTaskDelete(core::ptr::null_mut());
+				}
+				return;
+			}
+
+			log::info!("Camera streaming started in task");
+
+			// Set autofocus to persistent mode
+			if !camera.set_autofocus(CameraAutofocusMode::Persistent) {
+				log::warn!("Failed to set persistent autofocus mode");
+				// Continue anyway, not critical
+			}
+
+			// Main task loop
+			let mut iteration = 0;
+			while CAMERA_TASK_RUNNING.load(Ordering::SeqCst) {
+				if iteration % 50 == 0 {
+					crate::utils::thread::log_stack_usage("Camera task");
 				}
 
-				log::info!("Camera processor task stopped");
-			})
-			.expect("Failed to spawn camera processor thread");
+				// Call the C++ tick_camera_process function to process frames
+				unsafe {
+					tick_camera_process(core::ptr::null());
+				}
 
-		true
+				// Process any available frames
+				if let Some((buffer, size)) = camera.get_frame() {
+					// Call the custom frame processor
+					frame_processor(buffer, size);
+				}
+
+				// Small delay to prevent CPU hogging
+				unsafe {
+					extern "C" {
+						fn vTaskDelay(xTicksToDelay: u32);
+					}
+					vTaskDelay(1); // 10ms at 10ms per tick
+				}
+
+				iteration += 1;
+			}
+
+			log::info!("Camera task stopping after {} iterations", iteration);
+
+			// Stop streaming
+			if !camera.stop_streaming() {
+				log::warn!("Failed to stop camera streaming");
+			}
+
+			log::info!("Camera task completed");
+
+			// Explicitly delete the task
+			unsafe {
+				extern "C" {
+					fn vTaskDelete(xTaskToDelete: *mut core::ffi::c_void);
+				}
+				vTaskDelete(core::ptr::null_mut());
+			}
+		}
+
+		// Use our C function that creates a task with PSRAM stack
+		unsafe {
+			extern "C" {
+				fn create_task_with_psram_stack(
+					pvTaskCode: extern "C" fn(*mut core::ffi::c_void),
+					pcName: *const i8,
+					usStackDepth: u32,
+					pvParameters: *mut core::ffi::c_void,
+					uxPriority: u32,
+					xCoreID: i32,
+				) -> *mut core::ffi::c_void;
+			}
+
+			// Create a C string for the task name
+			let task_name = alloc::ffi::CString::new("camera_task").unwrap();
+			let stack_size_words = 128 * 1024; // 512KB stack
+
+			log::info!(
+				"Creating camera task with stack of {} words ({} KB)",
+				stack_size_words,
+				(stack_size_words * 4) / 1024
+			);
+
+			let task_handle = create_task_with_psram_stack(
+				camera_task_function,
+				task_name.as_ptr() as *const i8,
+				stack_size_words,
+				params_ptr as *mut core::ffi::c_void,
+				5, // Priority
+				0, // Core ID
+			);
+
+			if !task_handle.is_null() {
+				log::info!("Camera task created successfully with handle: {:p}", task_handle);
+				true
+			} else {
+				log::error!("Failed to create camera task");
+
+				// Clean up allocated memory
+				let _ = Box::from_raw(params_ptr);
+				let _ = Box::from_raw(frame_processor_ptr);
+
+				CAMERA_TASK_RUNNING.store(false, Ordering::SeqCst);
+				false
+			}
+		}
 	}
 
 	/// Stop the camera task

@@ -193,6 +193,7 @@ bool libtropic_factory_init(void)
 	debug_println(2, "Factory initialization completed successfully");
 	return true;
 }
+
 uint32_t libtropic_get_chip_id(void)
 {
 	if (!libtropic_initialized)
@@ -201,18 +202,9 @@ uint32_t libtropic_get_chip_id(void)
 		return 0;
 	}
 
-	debug_println(1, "Getting chip ID using direct SPI approach...");
+	debug_println(1, "Getting chip ID...");
 
-	// First, check if the device is attached using the direct SPI test
-	if (!libtropic_is_attached())
-	{
-		debug_println(0, "Tropic device not attached");
-		return 0;
-	}
-
-	debug_println(1, "Tropic device is attached, proceeding with chip ID retrieval");
-
-	// Use our dedicated function to get the chip ID directly via SPI
+	// Use the libtopic library function to get the chip ID
 	uint8_t chip_id[LT_L2_GET_INFO_CHIP_ID_SIZE];
 	lt_ret_t result = lt_get_info_chip_id(&global_handle, chip_id, LT_L2_GET_INFO_CHIP_ID_SIZE);
 

@@ -100,9 +100,23 @@ impl SignManager {
 					// Use the screen dimensions for QR code display
 					let camera_height = 120; // QVGA height
 
+					// Process frame for QR detection
+					// We'll use the QrDetectionState to handle frame skipping internally
 					unsafe {
 						// Process the frame with the QR detection state
-						qr_state.process_frame(buffer_ptr, size, screen_width, header_height, camera_height);
+						if let Some(result) =
+							qr_state.process_frame(buffer_ptr, size, screen_width, header_height, camera_height)
+						{
+							if let Some(content) = &result.content {
+								log::info!("QR Code detected: {}", content);
+
+								// Here you would handle the detected QR code content
+								// For example, send it to the UI thread for processing
+
+								// For now, just log it
+								log::info!("Successfully decoded QR code: {}", content);
+							}
+						}
 					}
 				});
 

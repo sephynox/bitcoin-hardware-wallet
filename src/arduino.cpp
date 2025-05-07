@@ -304,4 +304,188 @@ extern "C"
 	{
 		return touch_get_points(x_array, y_array, max_points);
 	}
+
+// Maximum number of tasks we'll track
+#define MAX_PSRAM_TASKS 10
+
+	// Structure to track task resources
+	typedef struct
+	{
+		TaskHandle_t handle;
+		StackType_t *stack;
+		StaticTask_t *tcb;
+	} PsramTaskResources;
+
+	// Array to store task resources
+	static PsramTaskResources psram_tasks[MAX_PSRAM_TASKS];
+
+	// Initialize the array
+	void init_psram_tasks()
+	{
+		static bool initialized = false;
+		if (!initialized)
+		{
+			memset(psram_tasks, 0, sizeof(psram_tasks));
+			initialized = true;
+		}
+	}
+
+	// Find a free slot in the array
+	int find_free_psram_task_slot()
+	{
+		init_psram_tasks();
+		for (int i = 0; i < MAX_PSRAM_TASKS; i++)
+		{
+			if (psram_tasks[i].handle == NULL)
+			{
+				return i;
+			}
+		}
+		return -1; // No free slots
+	}
+
+	// Find a task in the array
+	int find_psram_task(TaskHandle_t handle)
+	{
+		init_psram_tasks();
+		for (int i = 0; i < MAX_PSRAM_TASKS; i++)
+		{
+			if (psram_tasks[i].handle == handle)
+			{
+				return i;
+			}
+		}
+		return -1; // Not found
+	}
+
+	/**
+	 * Create a FreeRTOS task with a stack in PSRAM and TCB in internal memory
+	 *
+	 * @param pvTaskCode Function pointer to the task entry point
+	 * @param pcName Task name
+	 * @param usStackDepth Stack size in words (not bytes)
+	 * @param pvParameters Parameters to pass to the task
+	 * @param uxPriority Task priority
+	 * @param xCoreID Core ID (0 or 1) for pinned tasks, or -1 for unpinned
+	 * @return TaskHandle_t Handle to the created task, or NULL if failed
+	 */
+	TaskHandle_t create_task_with_psram_stack(
+		TaskFunction_t pvTaskCode,
+		const char *pcName,
+		uint32_t usStackDepth,
+		void *pvParameters,
+		UBaseType_t uxPriority,
+		BaseType_t xCoreID)
+	{
+		// Find a free slot to track this task
+		int slot = find_free_psram_task_slot();
+		if (slot < 0)
+		{
+			// No free slots to track this task
+			debug_println(0, "No free slots to track PSRAM task");
+			return NULL;
+		}
+
+		// Create the task using the dynamic API with explicit memory allocation
+		TaskHandle_t xHandle = NULL;
+		BaseType_t result;
+
+		// Add more detailed logging
+		char msg[128];
+		// Add more detailed logging
+		sprintf(msg, "Creating task with name: %s, stack: %lu words, priority: %lu, core: %ld",
+				pcName, usStackDepth, uxPriority, xCoreID);
+		debug_println(1, msg);
+		sprintf(msg, "Task function pointer: %p, parameters: %p", pvTaskCode, pvParameters);
+		debug_println(1, msg);
+
+		// According to ESP-IDF docs, we should use xTaskCreatePinnedToCore
+		// and set CONFIG_SPIRAM_ALLOW_STACK_EXTERNAL_MEMORY=y in sdkconfig
+		if (xCoreID < 0)
+		{
+			debug_println(1, "Creating unpinned PSRAM task");
+			result = xTaskCreate(
+				pvTaskCode,
+				pcName,
+				usStackDepth,
+				pvParameters,
+				uxPriority,
+				&xHandle);
+		}
+		else
+		{
+			debug_println(1, "Creating pinned PSRAM task");
+			result = xTaskCreatePinnedToCore(
+				pvTaskCode,
+				pcName,
+				usStackDepth,
+				pvParameters,
+				uxPriority,
+				&xHandle,
+				xCoreID);
+		}
+
+		if (result != pdPASS || xHandle == NULL)
+		{
+			char msg[128];
+			sprintf(msg, "Failed to create task: %s, result: %d, handle: %p", pcName, result, xHandle);
+			debug_println(0, msg);
+			return NULL;
+		}
+
+		debug_println(1, "Task created successfully");
+
+		// Store the task handle
+		psram_tasks[slot].handle = xHandle;
+		psram_tasks[slot].stack = NULL; // We don't have direct access
+		psram_tasks[slot].tcb = NULL;	// We don't have direct access
+
+		return xHandle;
+	}
+
+	/**
+	 * Delete a task created with create_task_with_psram_stack
+	 *
+	 * @param xHandle Handle to the task to delete
+	 */
+	void delete_task_with_psram_stack(TaskHandle_t xHandle)
+	{
+		if (xHandle == NULL)
+		{
+			return;
+		}
+
+		// Find the task in our tracking array
+		int slot = find_psram_task(xHandle);
+		if (slot < 0)
+		{
+			// Task not found in our tracking array
+			// Just delete the task and return
+			vTaskDelete(xHandle);
+			return;
+		}
+
+		// Get the resources
+		StackType_t *puxStackBuffer = psram_tasks[slot].stack;
+		StaticTask_t *pxTaskBuffer = psram_tasks[slot].tcb;
+
+		// Delete the task
+		vTaskDelete(xHandle);
+
+		// Free the allocated memory
+		if (puxStackBuffer != NULL)
+		{
+			heap_caps_free(puxStackBuffer);
+		}
+
+		if (pxTaskBuffer != NULL)
+		{
+			heap_caps_free(pxTaskBuffer);
+		}
+
+		// Clear the slot
+		psram_tasks[slot].handle = NULL;
+		psram_tasks[slot].stack = NULL;
+		psram_tasks[slot].tcb = NULL;
+	}
 }

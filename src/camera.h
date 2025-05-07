@@ -65,6 +65,9 @@
 #define AUTOFOCUS_MODE_PERSISTENT 2
 #define AUTOFOCUS_MODE_STOP 3
 
+// Image read buffer size
+#define READ_IMAGE_LENGTH 255
+
 // Initialize camera hardware
 bool init_camera();
 
@@ -91,6 +94,16 @@ extern "C"
 	bool camera_set_picture_resolution(uint8_t resolution, uint8_t format);
 	// Set camera brightness
 	bool camera_set_brightness(uint8_t brightness);
+	// Set camera contrast
+	bool camera_set_contrast(uint8_t contrast);
+	// Set camera white balance mode
+	bool camera_set_white_balance(uint8_t mode);
+	// Set camera saturation
+	bool camera_set_saturation(uint8_t saturation);
+	// Set camera exposure value
+	bool camera_set_exposure_value(uint8_t value);
+	// Set camera sharpness
+	bool camera_set_sharpness(uint8_t sharpness);
 	// Take a picture
 	bool camera_take_picture();
 	// Reset the camera

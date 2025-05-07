@@ -89,6 +89,7 @@ uint8_t process_camera_command(ArducamCamera *camera, uint8_t *commandBuff)
 		setAutoFocus(camera, commandBuff[1]);
 		if (commandBuff[1] == 0)
 		{
+			// If open mode, set to persistent mode
 			setAutoFocus(camera, 0x02);
 		}
 		break;
@@ -261,7 +262,7 @@ extern "C"
 		// Initialize the command queue
 		if (command_queue == NULL)
 		{
-			command_queue = xQueueCreate(5, sizeof(CommandData)); // Buffer for 5 commands
+			command_queue = xQueueCreate(20, sizeof(CommandData)); // Buffer for 20 commands
 			if (command_queue == NULL)
 			{
 				debug_println(0, "Failed to create command queue");
@@ -274,80 +275,6 @@ extern "C"
 
 		camera_initialized = true;
 		any_spi_initialized = true;
-
-		return true;
-	}
-
-	// Start camera streaming with specified resolution
-	bool camera_start_streaming(uint8_t resolution)
-	{
-		if (!camera_initialized)
-		{
-			// Initialize camera if not already initialized
-			if (!setup_camera())
-			{
-				debug_println(0, "Failed to initialize camera");
-				return false;
-			}
-		}
-
-		debug_println(3, "Starting camera stream...");
-
-		// Map resolution value to camera mode
-		CAM_VIDEO_MODE mode;
-
-		switch (resolution)
-		{
-		case 0:
-			mode = CAM_VIDEO_MODE_0; // QVGA
-			break;
-		case 1:
-			mode = CAM_VIDEO_MODE_1; // QVGA
-			break;
-		default:
-			mode = CAM_VIDEO_MODE_0; // Default to QVGA
-			break;
-		}
-
-		// Create command buffer for SET_VIDEO_RESOLUTION
-		uint8_t cmd_buffer[2] = {0};
-		cmd_buffer[0] = SET_VIDEO_RESOLUTION; // Command ID
-		cmd_buffer[1] = (uint8_t)mode;		  // Mode parameter
-
-		// Send the command to the buffer
-		if (!send_camera_command(cmd_buffer, 2))
-		{
-			debug_println(0, "Failed to send start stream command");
-			return false;
-		}
-
-		// Reset frame flags
-		new_frame_available = false;
-		return true;
-	}
-
-	// Stop camera streaming
-	bool camera_stop_streaming()
-	{
-		if (!camera_initialized)
-		{
-			debug_println(0, "Camera not initialized");
-			return false;
-		}
-
-		// Clean up frame buffer
-		clearBuffer();
-
-		// Create command buffer for STOP_STREAM
-		uint8_t cmd_buffer[1] = {0};
-		cmd_buffer[0] = STOP_STREAM; // Command ID
-
-		// Send the command to the buffer
-		if (!send_camera_command(cmd_buffer, 1))
-		{
-			debug_println(0, "Failed to send stop stream command");
-			return false;
-		}
 
 		return true;
 	}
@@ -370,6 +297,126 @@ extern "C"
 		if (!send_camera_command(cmd_buffer, 2))
 		{
 			debug_println(0, "Failed to send set autofocus command");
+			return false;
+		}
+
+		return true;
+	}
+
+	// Set camera brightness
+	bool camera_set_brightness(uint8_t brightness)
+	{
+		if (!camera_initialized)
+		{
+			debug_println(0, "Camera not initialized, cannot set brightness");
+			return false;
+		}
+
+		// Create command buffer for SET_BRIGHTNESS
+		uint8_t cmd_buffer[2] = {0};
+		cmd_buffer[0] = SET_BRIGHTNESS; // Command ID
+		cmd_buffer[1] = brightness;		// Brightness parameter
+
+		// Send the command to the buffer
+		if (!send_camera_command(cmd_buffer, 2))
+		{
+			debug_println(0, "Failed to send set brightness command");
+			return false;
+		}
+
+		return true;
+	}
+
+	// Set camera contrast
+	bool camera_set_contrast(uint8_t contrast)
+	{
+		if (!camera_initialized)
+		{
+			debug_println(0, "Camera not initialized, cannot set contrast");
+			return false;
+		}
+
+		// Create command buffer for SET_CONTRAST
+		uint8_t cmd_buffer[2] = {0};
+		cmd_buffer[0] = SET_CONTRAST; // Command ID
+		cmd_buffer[1] = contrast;	  // Contrast parameter
+
+		// Send the command to the buffer
+		if (!send_camera_command(cmd_buffer, 2))
+		{
+			debug_println(0, "Failed to send set contrast command");
+			return false;
+		}
+
+		return true;
+	}
+
+	// Set camera saturation
+	bool camera_set_saturation(uint8_t saturation)
+	{
+		if (!camera_initialized)
+		{
+			debug_println(0, "Camera not initialized, cannot set saturation");
+			return false;
+		}
+
+		// Create command buffer for SET_SATURATION
+		uint8_t cmd_buffer[2] = {0};
+		cmd_buffer[0] = SET_SATURATION; // Command ID
+		cmd_buffer[1] = saturation;		// Saturation parameter
+
+		// Send the command to the buffer
+		if (!send_camera_command(cmd_buffer, 2))
+		{
+			debug_println(0, "Failed to send set saturation command");
+			return false;
+		}
+
+		return true;
+	}
+
+	// Set camera white balance
+	bool camera_set_white_balance(uint8_t mode)
+	{
+		if (!camera_initialized)
+		{
+			debug_println(0, "Camera not initialized, cannot set white balance");
+			return false;
+		}
+
+		// Create command buffer for SET_WHITEBALANCE
+		uint8_t cmd_buffer[2] = {0};
+		cmd_buffer[0] = SET_WHITEBALANCE; // Command ID
+		cmd_buffer[1] = mode;			  // White balance mode
+
+		// Send the command to the buffer
+		if (!send_camera_command(cmd_buffer, 2))
+		{
+			debug_println(0, "Failed to send set white balance command");
+			return false;
+		}
+
+		return true;
+	}
+
+	// Set camera exposure value
+	bool camera_set_exposure_value(uint8_t value)
+	{
+		if (!camera_initialized)
+		{
+			debug_println(0, "Camera not initialized, cannot set exposure value");
+			return false;
+		}
+
+		// Create command buffer for SET_EXPOSUREANDGAIN_CONTROL
+		uint8_t cmd_buffer[2] = {0};
+		cmd_buffer[0] = SET_EXPOSUREANDGAIN_CONTROL; // Command ID
+		cmd_buffer[1] = value;						 // Exposure value
+
+		// Send the command to the buffer
+		if (!send_camera_command(cmd_buffer, 2))
+		{
+			debug_println(0, "Failed to send set exposure value command");
 			return false;
 		}
 
@@ -464,8 +511,69 @@ extern "C"
 		return send_camera_command(cmd, 2);
 	}
 
-	// Set camera brightness
-	bool camera_set_brightness(uint8_t brightness)
+	// Start camera streaming with specified resolution
+	bool camera_start_streaming(uint8_t resolution)
+	{
+		if (!camera_initialized)
+		{
+			// Initialize camera if not already initialized
+			if (!setup_camera())
+			{
+				debug_println(0, "Failed to initialize camera");
+				return false;
+			}
+		}
+
+		debug_println(3, "Starting camera stream...");
+
+		// Map resolution value to camera mode
+		CAM_VIDEO_MODE mode;
+
+		switch (resolution)
+		{
+		case 0:
+			mode = CAM_VIDEO_MODE_0; // QVGA
+			break;
+		case 1:
+			mode = CAM_VIDEO_MODE_1; // QVGA
+			break;
+		default:
+			mode = CAM_VIDEO_MODE_0; // Default to QVGA
+			break;
+		}
+
+		// Create command buffer for SET_VIDEO_RESOLUTION
+		uint8_t cmd_buffer[2] = {0};
+		cmd_buffer[0] = SET_VIDEO_RESOLUTION; // Command ID
+		cmd_buffer[1] = (uint8_t)mode;		  // Mode parameter
+
+		// Send the command to the buffer
+		if (!send_camera_command(cmd_buffer, 2))
+		{
+			debug_println(0, "Failed to send start stream command");
+			return false;
+		}
+
+		// Set default brightness (medium)
+		camera_set_brightness(CAM_BRIGHTNESS_LEVEL_3);
+		// Set default contrast (medium)
+		camera_set_contrast(CAM_CONTRAST_LEVEL_3);
+		// Set default saturation (medium)
+		camera_set_saturation(CAM_STAURATION_LEVEL_2);
+		// Set default white balance (auto)
+		camera_set_white_balance(CAM_WHITE_BALANCE_MODE_DEFAULT);
+		// Enable auto exposure by default
+		camera_set_exposure_value(0);
+		// Enable auto focus by default
+		camera_set_autofocus_mode(AUTOFOCUS_MODE_PERSISTENT);
+
+		// Reset frame flags
+		new_frame_available = false;
+		return true;
+	}
+
+	// Stop camera streaming
+	bool camera_stop_streaming()
 	{
 		if (!camera_initialized)
 		{
@@ -473,11 +581,21 @@ extern "C"
 			return false;
 		}
 
-		// Create command data
-		uint8_t cmd[2] = {SET_BRIGHTNESS, brightness};
+		// Clean up frame buffer
+		clearBuffer();
 
-		// Send the command
-		return send_camera_command(cmd, 2);
+		// Create command buffer for STOP_STREAM
+		uint8_t cmd_buffer[1] = {0};
+		cmd_buffer[0] = STOP_STREAM; // Command ID
+
+		// Send the command to the buffer
+		if (!send_camera_command(cmd_buffer, 1))
+		{
+			debug_println(0, "Failed to send stop stream command");
+			return false;
+		}
+
+		return true;
 	}
 
 	// Take a picture

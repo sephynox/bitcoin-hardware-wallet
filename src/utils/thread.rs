@@ -273,3 +273,85 @@ where
 		.name(name.to_string())
 		.spawn(f)
 }
+
+/// Check the stack usage of the current task
+///
+/// Returns a tuple of (used_bytes, free_bytes, total_bytes)
+fn check_stack_usage() -> (usize, usize, usize) {
+	unsafe {
+		extern "C" {
+			fn uxTaskGetStackHighWaterMark(xTask: *mut core::ffi::c_void) -> u32;
+		}
+
+		// Get the current task handle
+		let task_handle = esp_idf_sys::xTaskGetCurrentTaskHandle();
+
+		// Get the high water mark (in words)
+		// Cast the TaskHandle_t to *mut c_void for the function call
+		let high_water_mark = uxTaskGetStackHighWaterMark(task_handle as *mut core::ffi::c_void);
+
+		// We don't know the total stack size directly from FreeRTOS API
+		// For ESP-IDF tasks, we need to estimate based on creation parameters
+		// This is an approximation - the actual size depends on how the task was
+		// created
+
+		// For camera task, we know we allocated 128K words (512KB)
+		// For other tasks, we'll use a reasonable default
+		let total_stack_words = if task_handle == esp_idf_sys::xTaskGetIdleTaskHandle() {
+			// Idle task has a fixed size
+			esp_idf_sys::configMINIMAL_STACK_SIZE as u32
+		} else {
+			// For other tasks, estimate based on task name
+			let task_name_ptr = esp_idf_sys::pcTaskGetName(task_handle);
+			if !task_name_ptr.is_null() {
+				let task_name = core::ffi::CStr::from_ptr(task_name_ptr)
+					.to_str()
+					.unwrap_or("unknown");
+
+				if task_name.contains("camera") {
+					128 * 1024 // 128K words = 512KB for camera tasks
+				} else {
+					32 * 1024 // 32K words = 128KB for other tasks
+				}
+			} else {
+				32 * 1024 // Default to 32K words = 128KB
+			}
+		};
+
+		// Calculate used stack (in words)
+		let used_stack_words = total_stack_words.saturating_sub(high_water_mark);
+
+		// Convert to bytes
+		let used_bytes = used_stack_words as usize * 4;
+		let free_bytes = high_water_mark as usize * 4;
+		let total_bytes = total_stack_words as usize * 4;
+
+		(used_bytes, free_bytes, total_bytes)
+	}
+}
+
+/// Log the current task's stack usage
+pub fn log_stack_usage(tag: &str) {
+	let (used_bytes, free_bytes, total_bytes) = check_stack_usage();
+
+	// Convert bytes to KB for display
+	let used_kb = used_bytes as f32 / 1024.0;
+	let free_kb = free_bytes as f32 / 1024.0;
+	let total_kb = total_bytes as f32 / 1024.0;
+
+	// Calculate percentage used
+	let percent_used = if total_bytes > 0 {
+		(used_bytes as f32 / total_bytes as f32) * 100.0
+	} else {
+		0.0
+	};
+
+	log::info!(
+		"{}: Stack usage: {:.1}KB used, {:.1}KB free, {:.1}KB total ({:.1}%)",
+		tag,
+		used_kb,
+		free_kb,
+		total_kb,
+		percent_used
+	);
+}

@@ -11,7 +11,7 @@ mod detector;
 pub mod generator;
 
 // Re-export the public API
-pub use detector::{has_finder_patterns, Point, QrDetectResult, QrDetectionState, QrLocation};
+pub use detector::{QrDetectResult, QrDetectionState};
 pub use generator::{
 	// QrCode struct with fluent API
 	QrCode,

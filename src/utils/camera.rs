@@ -7,7 +7,10 @@ use alloc::sync::Arc;
 use alloc::time::Duration;
 use core::sync::atomic::{AtomicBool, Ordering};
 
-use crate::drivers::camera::{Camera, CameraAutofocusMode, CameraFormat, CameraResolution};
+use crate::drivers::camera::{
+	Camera, CameraAutofocusMode, CameraBrightness, CameraContrast, CameraFormat, CameraResolution, CameraSharpness,
+	CameraWhiteBalance,
+};
 use crate::drivers::lcd::TFT;
 use crate::drivers::touch::TouchScreen;
 use crate::utils::mutex::Mutex;
@@ -81,6 +84,30 @@ impl CameraController {
 		// Try to start streaming with QGA resolution (320x240)
 		if !camera_guard.start_streaming(0) {
 			log::error!("Failed to start camera streaming");
+			return false;
+		}
+
+		// Set white balance
+		if !camera_guard.set_white_balance(CameraWhiteBalance::Office) {
+			log::error!("Failed to set camera white balance");
+			return false;
+		}
+
+		// Set sharpness
+		if !camera_guard.set_sharpness(CameraSharpness::Sharper) {
+			log::error!("Failed to set camera sharpness");
+			return false;
+		}
+
+		// Set contrast
+		if !camera_guard.set_contrast(CameraContrast::Plus4) {
+			log::error!("Failed to set camera contrast");
+			return false;
+		}
+
+		// Set brightness
+		if !camera_guard.set_brightness(CameraBrightness::Plus4) {
+			log::error!("Failed to set camera brightness");
 			return false;
 		}
 
@@ -273,7 +300,7 @@ impl CameraController {
 				);
 
 				// Trigger single autofocus immediately on every touch
-				if !camera.set_autofocus(crate::drivers::camera::CameraAutofocusMode::Single) {
+				if !camera.set_autofocus(crate::drivers::camera::CameraAutofocusMode::Open) {
 					log::error!("Failed to trigger autofocus");
 				} else {
 					// Draw focus indicator directly with the provided LCD guard
