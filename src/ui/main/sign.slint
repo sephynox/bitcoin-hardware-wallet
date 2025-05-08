@@ -1,26 +1,98 @@
-// Sign screen component for scanning QR codes
+// Sign screen component for scanning QR codes and sending payments
 import { Palette, Icons } from "../theme.slint";
-import { Button } from "std-widgets.slint";
+import { Button, LineEdit } from "std-widgets.slint";
+
+// Custom form input component
+component FormInput {
+    // Properties
+    in property <string> label;
+    in property <string> value;
+    in property <string> placeholder;
+    in property <bool> is-active;
+
+    // Callbacks
+    callback clicked;
+
+    // Layout
+    height: 48px;
+
+    Rectangle {
+        border-radius: 8px;
+        border-width: 1px;
+        border-color: root.is-active ? Palette.primary : Palette.secondary;
+        background: Palette.input-background;
+
+        // Input layout
+        HorizontalLayout {
+            padding: 10px;
+            spacing: 8px;
+
+            // Label
+            Text {
+                text: root.label;
+                font-weight: 500;
+                font-size: 14px;
+                color: Palette.text-secondary;
+                width: 90px;
+                vertical-alignment: center;
+            }
+
+            // Value or placeholder
+            Text {
+                text: root.value != "" ? root.value : root.placeholder;
+                color: root.value != "" ? Palette.text : Palette.text-secondary;
+                vertical-alignment: center;
+                horizontal-stretch: 1;
+            }
+        }
+
+        // Touch area for activation
+        TouchArea {
+            clicked => {
+                root.clicked();
+            }
+        }
+    }
+}
 
 // Sign screen component
-export component SlintSign inherits Window {
+export component SlintSign {
     // Properties
     in-out property <bool> is-visible: false;
     in-out property <bool> flashlight-on: false;
+    in-out property <bool> show-scan-view: true;
+
+    // Send form properties
+    in-out property <string> send-address: "";
+    in-out property <string> send-amount: "";
+    in-out property <string> send-label: "";
+    in-out property <string> send-message: "";
+    in-out property <string> send-fee-rate: "1.0";
+
+    // Active input tracking
+    in-out property <string> active-input: "none"; // "none", "address", "amount", "label", "message", "fee-rate"
+    in-out property <bool> keyboard-visible: false;
+    in-out property <bool> numberpad-visible: false;
 
     // Callbacks
     callback back-clicked();
     callback toggle-flash();
+    callback sign-confirm-clicked();
+    callback backspace-pressed(string);
+    callback validate-and-update-amount(string, string);
+    callback validate-and-update-fee(string, string);
+    callback restart-camera();
+    callback show-error(string);
+    callback show-success(string, string);
 
     // Layout
     width: 100%;
     height: 100%;
 
-    // Main container
+    // Main container with vertical layout
     VerticalLayout {
-        width: 100%;
-        height: 100%;
         spacing: 0px;
+        padding: 0px;
 
         // Header with back button and centered title
         header := Rectangle {
@@ -52,13 +124,23 @@ export component SlintSign inherits Window {
                 }
 
                 clicked => {
-                    root.back-clicked();
+					// Reset form state if we're in send mode
+					if (!root.show-scan-view) {
+                        root.active-input = "none";
+                        root.keyboard-visible = false;
+                        root.numberpad-visible = false;
+                        root.show-scan-view = true;
+						// Signal to restart camera
+						root.restart-camera();
+                    } else {
+                        root.back-clicked();
+                    }
                 }
             }
 
             // Title (centered relative to screen width)
             Text {
-                text: "Scan QR Code";
+                text: root.show-scan-view ? "Scan QR Code" : "Send Bitcoin";
                 font-size: 18px;
                 font-weight: 600;
                 horizontal-alignment: center;
@@ -68,49 +150,201 @@ export component SlintSign inherits Window {
             }
         }
 
-        // Camera view area - this is a placeholder as the camera feed will
-        // be drawn directly to the screen (QVGA resolution: 320x240)
-        camera-area := Rectangle {
-            width: 100%;
-            height: 240px;
-            background: #000000;
-        }
-
-        // Spacer
+        // Content area (takes remaining space)
         Rectangle {
-            height: 1px;
             vertical-stretch: 1;
-        }
 
-        // Bottom controls
-        HorizontalLayout {
-            height: 80px;
-            padding: 16px;
-            spacing: 16px;
+            // Scan view
+            scan-view := Rectangle {
+                visible: root.show-scan-view;
+                width: 100%;
+                height: 100%;
 
-            // Flash toggle button
-            TouchArea {
-                width: 48px;
-                height: 48px;
-
+                // Camera view area
                 Rectangle {
+                    x: 0;
+                    y: 0;
                     width: 100%;
-                    height: 100%;
-                    border-radius: 24px;
-                    background: root.flashlight-on ? Palette.warning : Palette.input-background;
-
-                    // Flash icon
-                    Text {
-                        text: "⚡";
-                        font-size: 24px;
-                        color: root.flashlight-on ? #000000 : Palette.text;
-                        horizontal-alignment: center;
-                        vertical-alignment: center;
-                    }
+                    height: 240px;
+                    background: #000000;
                 }
 
-                clicked => {
-                    root.toggle-flash();
+                // Flash toggle button
+                TouchArea {
+                    x: 16px;
+                    y: parent.height - 64px;
+                    width: 48px;
+                    height: 48px;
+
+                    Rectangle {
+                        width: 100%;
+                        height: 100%;
+                        border-radius: 24px;
+                        background: root.flashlight-on ? Palette.warning : Palette.input-background;
+
+                        // Flash icon
+                        Text {
+                            text: "⚡";
+                            font-size: 24px;
+                            color: root.flashlight-on ? #000000 : Palette.text;
+                            horizontal-alignment: center;
+                            vertical-alignment: center;
+                        }
+                    }
+
+                    clicked => {
+                        root.toggle-flash();
+                    }
+                }
+            }
+
+            // Send form view
+            send-view := Rectangle {
+                visible: !root.show-scan-view;
+                width: 100%;
+                height: 100%;
+
+                // Use Flickable to allow scrolling if content is too large
+                Flickable {
+                    width: 100%;
+                    height: 100%;
+                    viewport-height: form-content.preferred-height;
+                    viewport-width: parent.width;
+                    interactive: true;
+
+                    // Form content
+                    form-content := VerticalLayout {
+                        padding-left: 16px;
+                        padding-right: 16px;
+                        padding-top: 16px;
+                        padding-bottom: 16px;
+                        spacing: 16px;
+
+                        // Payment details card
+                        Rectangle {
+                            width: parent.width - 32px;
+                            height: 350px; // Increased height to fit all fields
+                            border-radius: 12px;
+                            background: Palette.card-background;
+                            drop-shadow-offset-x: 0px;
+                            drop-shadow-offset-y: 2px;
+                            drop-shadow-blur: 8px;
+                            drop-shadow-color: #00000015;
+
+                            // Title
+                            Text {
+                                x: 12px;
+                                y: 12px;
+                                text: "Payment Details";
+                                font-size: 16px;
+                                font-weight: 600;
+                            }
+
+                            // Form fields
+                            address-field := FormInput {
+                                x: 12px;
+                                y: 40px;
+                                width: parent.width - 24px;
+                                label: "Address";
+                                value: root.send-address;
+                                placeholder: "Required";
+                                is-active: root.active-input == "address";
+
+                                clicked => {
+                                    root.active-input = "address";
+                                    root.keyboard-visible = true;
+                                    root.numberpad-visible = false;
+                                }
+                            }
+
+                            amount-field := FormInput {
+                                x: 12px;
+                                y: address-field.y + address-field.height + 10px;
+                                width: parent.width - 24px;
+                                label: "Amount";
+                                value: root.send-amount;
+                                placeholder: "Required";
+                                is-active: root.active-input == "amount";
+
+                                clicked => {
+                                    root.active-input = "amount";
+                                    root.numberpad-visible = true;
+                                    root.keyboard-visible = false;
+                                }
+                            }
+
+                            fee-field := FormInput {
+                                x: 12px;
+                                y: amount-field.y + amount-field.height + 10px;
+                                width: parent.width - 24px;
+                                label: "Fee Rate";
+                                value: root.send-fee-rate;
+                                placeholder: "sat/vB";
+                                is-active: root.active-input == "fee-rate";
+
+                                clicked => {
+                                    root.active-input = "fee-rate";
+                                    root.numberpad-visible = true;
+                                    root.keyboard-visible = false;
+                                }
+                            }
+
+                            label-field := FormInput {
+                                x: 12px;
+                                y: fee-field.y + fee-field.height + 10px;
+                                width: parent.width - 24px;
+                                label: "Label";
+                                value: root.send-label;
+                                placeholder: "Optional";
+                                is-active: root.active-input == "label";
+
+                                clicked => {
+                                    root.active-input = "label";
+                                    root.keyboard-visible = true;
+                                    root.numberpad-visible = false;
+                                }
+                            }
+
+                            message-field := FormInput {
+                                x: 12px;
+                                y: label-field.y + label-field.height + 10px;
+                                width: parent.width - 24px;
+                                label: "Message";
+                                value: root.send-message;
+                                placeholder: "Optional";
+                                is-active: root.active-input == "message";
+
+                                clicked => {
+                                    root.active-input = "message";
+                                    root.keyboard-visible = true;
+                                    root.numberpad-visible = false;
+                                }
+                            }
+                        }
+
+                        // Send button
+                        Button {
+                            width: 100%;
+                            height: 50px;
+                            text: "Send Bitcoin";
+                            primary: true;
+
+                            clicked => {
+                                // Clear any keyboard/numberpad state
+                                root.keyboard-visible = false;
+                                root.numberpad-visible = false;
+                                root.active-input = "none";
+
+                                // Call to send Bitcoin
+                                root.sign-confirm-clicked();
+                            }
+                        }
+
+                        // Add some bottom padding to ensure the button is not too close to the bottom
+                        Rectangle {
+                            height: 20px;
+                        }
+                    }
                 }
             }
         }

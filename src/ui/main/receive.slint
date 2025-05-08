@@ -2,8 +2,6 @@
 import { Palette, Icons } from "../theme.slint";
 import { Button, LineEdit } from "std-widgets.slint";
 import { QRCode } from "../components/qr_code.slint";
-import { VirtualKeyboard } from "../components/keyboard.slint";
-import { VirtualNumberpad } from "../components/numberpad.slint";
 
 // BIP21 QR code modal component
 component BIP21QRModal {
@@ -269,7 +267,6 @@ export component SlintReceive inherits Window {
         if (root.show-qr-modal) {
             root.generate-new-address();
         }
-
         root.show-qr-modal = false;
         root.amount = "";
         root.label = "";
@@ -336,7 +333,7 @@ export component SlintReceive inherits Window {
     // Main content
     content := Rectangle {
         y: header.height;
-        height: parent.height - header.height - (root.keyboard-visible ? keyboard.height : (root.numberpad-visible ? numberpad.height : 0px));
+        height: parent.height - header.height;
 
         // Content area with adaptive spacing
         VerticalLayout {
@@ -474,100 +471,6 @@ export component SlintReceive inherits Window {
                     // Call to generate QR code
                     root.generate-qr-code();
                 }
-            }
-        }
-    }
-
-    // Virtual keyboard
-    keyboard := Rectangle {
-        width: parent.width;
-        height: 240px;
-        x: -10px; // TODO Hack
-        y: parent.height - self.height;
-        visible: root.keyboard-visible;
-        z: 10;
-
-        // Visual separator
-        Rectangle {
-            height: 1px;
-            width: 100%;
-            background: Palette.secondary;
-        }
-
-        VirtualKeyboard {
-            x: 0px;
-            y: 0px;
-            width: 100%;
-            height: 100%;
-            is-visible <=> root.keyboard-visible;
-
-            text-entered(txt) => {
-                if (root.active-input == "label") {
-                    // Update the label property directly
-                    root.label = root.label + txt;
-                } else if (root.active-input == "message") {
-                    // Update the message property directly
-                    root.message = root.message + txt;
-                }
-            }
-
-            backspace-pressed => {
-                // Handle backspace for keyboard
-                if (root.active-input == "amount") {
-                    root.backspace-pressed("amount");
-                } else if (root.active-input == "label") {
-                    root.backspace-pressed("label");
-                } else if (root.active-input == "message") {
-                    root.backspace-pressed("message");
-                }
-            }
-
-            keyboard-closed => {
-                root.keyboard-visible = false;
-                root.active-input = "none";
-            }
-        }
-    }
-
-    // Virtual numberpad
-    numberpad := Rectangle {
-        width: parent.width;
-        height: 240px;
-        x: 0px;
-        y: parent.height - self.height;
-        visible: root.numberpad-visible;
-        z: 10;
-
-        // Visual separator
-        Rectangle {
-            height: 1px;
-            width: 100%;
-            background: Palette.secondary;
-        }
-
-        VirtualNumberpad {
-            x: 0px;
-            y: 0px;
-            width: 100%;
-            height: 100%;
-            is-visible <=> root.numberpad-visible;
-
-            text-entered(txt) => {
-                if (root.active-input == "amount") {
-                    // For amount, we'll validate in Rust
-                    root.validate-and-update-amount(root.amount, txt);
-                }
-            }
-
-            backspace-pressed => {
-                if (root.active-input == "amount") {
-                    root.backspace-pressed("amount");
-                }
-            }
-
-            keyboard-closed => {
-                root.numberpad-visible = false;
-                root.active-input = "none";
             }
         }
     }

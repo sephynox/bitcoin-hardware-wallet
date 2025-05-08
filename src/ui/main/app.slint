@@ -8,6 +8,8 @@ import { SlintSettings } from "settings/mod.slint";
 import { SlintSign } from "sign.slint";
 import { Section } from "settings/device.slint";
 import { Palette, Icons } from "../theme.slint";
+import { VirtualKeyboard } from "../components/keyboard.slint";
+import { VirtualNumberpad } from "../components/numberpad.slint";
 
 // Application states
 export enum AppState {
@@ -43,6 +45,12 @@ export component SlintMainApp inherits Window {
 
     // Sign screen properties
     in-out property <bool> flashlight-on: false;
+    in-out property <bool> show-scan-view: true;
+    in-out property <string> send-address: "";
+    in-out property <string> send-amount: "";
+    in-out property <string> send-label: "";
+    in-out property <string> send-message: "";
+    in-out property <string> send-fee-rate: "1.0";
 
     // Settings properties
     in property <[Section]> device-info-sections: [];
@@ -83,7 +91,11 @@ export component SlintMainApp inherits Window {
 
     // Sign screen callbacks
     callback sign-back-clicked();
+    callback sign-confirm-clicked();
     callback toggle-flash();
+    callback validate-and-update-fee(string, string);
+    callback sign-show-success(string, string);
+    callback sign-restart-camera();
 
     // Track the current confirmation dialog type
     in-out property <string> confirmation-type: "";
@@ -344,6 +356,15 @@ export component SlintMainApp inherits Window {
         sign-screen := SlintSign {
             is-visible: true;
             flashlight-on <=> root.flashlight-on;
+            send-address <=> root.send-address;
+            send-amount <=> root.send-amount;
+            send-label <=> root.send-label;
+            send-message <=> root.send-message;
+            send-fee-rate <=> root.send-fee-rate;
+            show-scan-view <=> root.show-scan-view;
+            active-input <=> root.active-input;
+            keyboard-visible <=> root.keyboard-visible;
+            numberpad-visible <=> root.numberpad-visible;
 
             back-clicked => {
                 // Forward back button click to parent
@@ -353,6 +374,40 @@ export component SlintMainApp inherits Window {
             toggle-flash => {
                 // Toggle flashlight
                 root.toggle-flash();
+            }
+
+            sign-confirm-clicked => {
+                // Forward send button click to parent
+                root.sign-confirm-clicked();
+            }
+
+            backspace-pressed(field) => {
+                root.backspace-pressed(field);
+            }
+
+            validate-and-update-amount(current-amount, new-char) => {
+                // Forward to Rust for validation
+                root.validate-and-update-amount(current-amount, new-char);
+            }
+
+            validate-and-update-fee(current-fee, new-char) => {
+                // Forward to Rust for validation
+                root.validate-and-update-fee(current-fee, new-char);
+            }
+
+            restart-camera => {
+				// Restart camera when going back to scan view
+				root.sign-restart-camera();
+            }
+
+            show-error(message) => {
+                // Show error message
+                root.show-error(message);
+            }
+
+            show-success(title, message) => {
+                // Show success message
+                root.sign-show-success(title, message);
             }
         }
     }
@@ -383,7 +438,7 @@ export component SlintMainApp inherits Window {
         // Handle confirm event
         confirm() => {
             self.is-visible = false;
-            
+
             // Handle different confirmation types
             if (root.confirmation-type == "view-seed-phrase") {
                 // Then show PIN verification
@@ -392,9 +447,108 @@ export component SlintMainApp inherits Window {
                 // Forward to Rust handler
                 root.reset-device-confirmed();
             }
-            
+
             // Reset confirmation type
             root.confirmation-type = "";
+        }
+    }
+
+    // Virtual keyboard (shared across screens)
+    keyboard := Rectangle {
+        visible: root.keyboard-visible;
+        x: -10px; // TODO Hack
+        y: parent.height - 240px;
+        width: parent.width;
+        height: 240px;
+        z: 100; // Ensure it's above all other content
+
+        // Visual separator
+        Rectangle {
+            height: 1px;
+            width: 100%;
+            background: Palette.secondary;
+        }
+
+        VirtualKeyboard {
+            width: 100%;
+            height: 100%;
+            is-visible <=> root.keyboard-visible;
+
+            text-entered(txt) => {
+                if (root.active-input == "address") {
+                    // Update the address property directly
+                    root.send-address = root.send-address + txt;
+                } else if (root.active-input == "label") {
+                    if (root.current-state == AppState.Receive) {
+                        root.receive-label = root.receive-label + txt;
+                    } else {
+                        root.send-label = root.send-label + txt;
+                    }
+                } else if (root.active-input == "message") {
+                    if (root.current-state == AppState.Receive) {
+                        root.receive-message = root.receive-message + txt;
+                    } else {
+                        root.send-message = root.send-message + txt;
+                    }
+                }
+            }
+
+            backspace-pressed => {
+                // Handle backspace for keyboard
+                root.backspace-pressed(root.active-input);
+            }
+
+            keyboard-closed => {
+                root.keyboard-visible = false;
+                root.active-input = "none";
+            }
+        }
+    }
+
+    // Virtual numberpad (shared across screens)
+    numberpad := Rectangle {
+        visible: root.numberpad-visible;
+        x: 0;
+        y: parent.height - 240px;
+        width: parent.width;
+        height: 240px;
+        z: 100; // Ensure it's above all other content
+
+        // Visual separator
+        Rectangle {
+            height: 1px;
+            width: 100%;
+            background: Palette.secondary;
+        }
+
+        VirtualNumberpad {
+            width: 100%;
+            height: 100%;
+            is-visible <=> root.numberpad-visible;
+
+            text-entered(txt) => {
+                if (root.active-input == "amount") {
+                    if (root.current-state == AppState.Receive) {
+                        // For amount, we'll validate in Rust
+                        root.validate-and-update-amount(root.receive-amount, txt);
+                    } else {
+                        // For amount, we'll validate in Rust
+                        root.validate-and-update-amount(root.send-amount, txt);
+                    }
+                } else if (root.active-input == "fee-rate") {
+                    // For fee rate, we'll validate in Rust
+                    root.validate-and-update-fee(root.send-fee-rate, txt);
+                }
+            }
+
+            backspace-pressed => {
+                root.backspace-pressed(root.active-input);
+            }
+
+            keyboard-closed => {
+                root.numberpad-visible = false;
+                root.active-input = "none";
+            }
         }
     }
 }
