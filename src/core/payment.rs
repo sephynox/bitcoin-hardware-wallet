@@ -108,7 +108,7 @@ impl TryFrom<&PaymentFields<'_>> for UriRef<String> {
 	}
 }
 
-impl<'a> FromStr for PaymentFields<'a> {
+impl FromStr for PaymentFields<'_> {
 	type Err = PaymentError;
 
 	fn from_str(s: &str) -> Result<Self, Self::Err> {
