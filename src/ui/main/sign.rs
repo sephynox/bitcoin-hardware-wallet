@@ -2,9 +2,11 @@
 
 use alloc::sync::Arc;
 use alloc::time::Duration;
+use core::str::FromStr;
 
 use slint::{ComponentHandle, Timer};
 
+use crate::core::payment::PaymentFields;
 use crate::core::Wallet;
 use crate::drivers::camera::{Camera, CameraResolution};
 use crate::drivers::flash::FlashLED;
@@ -110,11 +112,8 @@ impl SignManager {
 							if let Some(content) = &result.content {
 								log::info!("QR Code detected: {}", content);
 
-								// Here you would handle the detected QR code content
-								// For example, send it to the UI thread for processing
-
-								// For now, just log it
-								log::info!("Successfully decoded QR code: {}", content);
+								let payment_fields = PaymentFields::from_str(content).unwrap();
+								log::info!("Payment fields: {:?}", payment_fields);
 							}
 						}
 					}

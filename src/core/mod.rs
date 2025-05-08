@@ -7,6 +7,7 @@ pub mod payment;
 pub mod utils;
 pub mod wallet;
 
+use alloc::str::FromStr;
 // Re-exports
 pub use wallet::{Wallet, WalletInfo};
 
@@ -33,6 +34,27 @@ pub enum CoinType {
 	/// Testnet (1)
 	#[serde(rename = "testnet")]
 	TestNet = 1,
+}
+
+impl FromStr for CoinType {
+	type Err = CoinError;
+
+	fn from_str(s: &str) -> Result<Self, Self::Err> {
+		match s {
+			"bitcoin" => Ok(CoinType::Bitcoin),
+			"testnet" => Ok(CoinType::TestNet),
+			_ => Err(CoinError::InvalidCoinType { message: "Invalid coin type".to_string() }),
+		}
+	}
+}
+
+impl AsRef<str> for CoinType {
+	fn as_ref(&self) -> &str {
+		match self {
+			CoinType::Bitcoin => "bitcoin",
+			CoinType::TestNet => "testnet",
+		}
+	}
 }
 
 // Implement From<CoinType> for u32

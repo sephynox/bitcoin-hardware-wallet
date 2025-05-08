@@ -1,10 +1,12 @@
+use alloc::borrow::Cow;
 use rust_decimal::Decimal;
 
 use crate::core::btc::utils::validate_bitcoin_address;
 use crate::core::errors::{PaymentError, PaymentResult};
 use crate::core::payment::{PaymentFields, PaymentURI};
+use crate::core::CoinType;
 
-const PAYMENT_SCHEME: &str = "bitcoin";
+const PAYMENT_SCHEME: CoinType = CoinType::Bitcoin;
 
 /// BitcoinURI struct for creating BIP-21 compliant Bitcoin payment URIs
 ///
@@ -31,9 +33,9 @@ impl BitcoinURI<'_> {
 
 impl<'a> PaymentURI<'a> for BitcoinURI<'a> {
 	fn new<T: AsRef<str> + ?Sized>(address: &'a T) -> PaymentResult<Self> {
-		let address_ref = address.as_ref();
+		let address_ref = Cow::Borrowed(address.as_ref());
 
-		if validate_bitcoin_address(address_ref).is_err() {
+		if validate_bitcoin_address(&address_ref).is_err() {
 			// Log a warning but still create the URI
 			// This allows for future address formats
 			log::warn!("Bitcoin address format validation failed: {}", address_ref);
@@ -43,7 +45,7 @@ impl<'a> PaymentURI<'a> for BitcoinURI<'a> {
 		Ok(BitcoinURI { parameters })
 	}
 
-	fn get_scheme(&self) -> &str {
+	fn get_scheme(&self) -> CoinType {
 		PAYMENT_SCHEME
 	}
 
@@ -62,14 +64,14 @@ impl<'a> PaymentURI<'a> for BitcoinURI<'a> {
 
 	fn with_label(&mut self, label: &'a str) -> PaymentResult<&mut Self> {
 		self.parameters
-			.label = Some(label);
+			.label = Some(Cow::Borrowed(label));
 
 		Ok(self)
 	}
 
 	fn with_message(&mut self, message: &'a str) -> PaymentResult<&mut Self> {
 		self.parameters
-			.message = Some(message);
+			.message = Some(Cow::Borrowed(message));
 
 		Ok(self)
 	}
@@ -77,7 +79,7 @@ impl<'a> PaymentURI<'a> for BitcoinURI<'a> {
 	fn with_parameter(&mut self, key: &'a str, value: &'a str) -> PaymentResult<&mut Self> {
 		self.parameters
 			.parameters
-			.insert(key, value);
+			.insert(Cow::Borrowed(key), Cow::Borrowed(value));
 
 		Ok(self)
 	}

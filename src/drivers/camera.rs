@@ -23,6 +23,7 @@ extern "C" {
 	fn camera_set_contrast(contrast: u8) -> bool;
 	fn camera_set_white_balance(mode: u8) -> bool;
 	fn camera_set_sharpness(sharpness: u8) -> bool;
+	fn camera_set_exposure_value(value: u8) -> bool;
 	fn camera_take_picture() -> bool;
 	fn camera_reset() -> bool;
 	fn tick_camera_process(camera: *const core::ffi::c_void);
@@ -81,6 +82,20 @@ pub enum CameraWhiteBalance {
 	Cloudy = 2,
 	Office = 3,
 	Home = 4,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[repr(u8)]
+pub enum CameraEVLevel {
+	Auto = 0,
+	Plus1 = 1,
+	Minus1 = 2,
+	Plus2 = 3,
+	Minus2 = 4,
+	Plus3 = 5,
+	Minus3 = 6,
+	Plus4 = 7,
+	Minus4 = 8,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -277,6 +292,12 @@ impl Camera {
 		unsafe { camera_set_sharpness(sharpness as u8) }
 	}
 
+	/// Set the camera exposure value
+	pub fn camera_set_exposure_value(&self, value: CameraEVLevel) -> bool {
+		// Call the C function directly
+		unsafe { camera_set_exposure_value(value as u8) }
+	}
+
 	/// Set the camera contrast
 	pub fn set_contrast(&self, contrast: CameraContrast) -> bool {
 		// Call the C function directly
@@ -396,10 +417,6 @@ impl Camera {
 			// Main task loop
 			let mut iteration = 0;
 			while CAMERA_TASK_RUNNING.load(Ordering::SeqCst) {
-				if iteration % 50 == 0 {
-					crate::utils::thread::log_stack_usage("Camera task");
-				}
-
 				// Call the C++ tick_camera_process function to process frames
 				unsafe {
 					tick_camera_process(core::ptr::null());
@@ -413,10 +430,7 @@ impl Camera {
 
 				// Small delay to prevent CPU hogging
 				unsafe {
-					extern "C" {
-						fn vTaskDelay(xTicksToDelay: u32);
-					}
-					vTaskDelay(1); // 10ms at 10ms per tick
+					delay_ms(1);
 				}
 
 				iteration += 1;
@@ -532,6 +546,36 @@ impl Camera {
 		if !self.start_streaming(0) {
 			log::error!("Failed to start camera streaming");
 			return;
+		}
+
+		// Set autofocus to persistent mode
+		if !self.set_autofocus(CameraAutofocusMode::Persistent) {
+			log::warn!("Failed to set persistent autofocus mode");
+			// Continue anyway, not critical
+		}
+
+		// Set EV to auto
+		if !self.camera_set_exposure_value(CameraEVLevel::Auto) {
+			log::warn!("Failed to set auto EV");
+			// Continue anyway, not critical
+		}
+
+		// Set white balance to auto
+		if !self.set_white_balance(CameraWhiteBalance::Auto) {
+			log::warn!("Failed to set auto white balance");
+			// Continue anyway, not critical
+		}
+
+		// Set Contrast to high
+		if !self.set_contrast(CameraContrast::Plus2) {
+			log::warn!("Failed to set high contrast");
+			// Continue anyway, not critical
+		}
+
+		// Set Sharpness to high
+		if !self.set_sharpness(CameraSharpness::Sharper) {
+			log::warn!("Failed to set high sharpness");
+			// Continue anyway, not critical
 		}
 
 		log::debug!("Camera streaming started...");

@@ -1,5 +1,6 @@
 use alloc::format;
 use alloc::string::String;
+
 use image;
 use rqrr;
 use rqrr::PreparedImage;
@@ -117,7 +118,7 @@ impl QrDetectionState {
 				Err(_) => {
 					log::warn!("Failed to lock LCD for QR scanning message");
 					// Continue without displaying message
-					return self.decode_qr_code_with_logging(buffer_ptr, size);
+					return self.decode_qr_code(buffer_ptr, size);
 				}
 			};
 
@@ -133,7 +134,7 @@ impl QrDetectionState {
 		} // LCD mutex is released here
 
 		// Decode QR code with logging
-		let result = self.decode_qr_code_with_logging(buffer_ptr, size);
+		let result = self.decode_qr_code(buffer_ptr, size);
 
 		// Display result in a separate scope to minimize mutex lock time
 		{
@@ -198,25 +199,6 @@ impl QrDetectionState {
 				}
 			}
 		} // LCD mutex is released here
-
-		result
-	}
-
-	/// Helper function to decode QR code with logging
-	unsafe fn decode_qr_code_with_logging(&mut self, buffer_ptr: *mut u8, size: u32) -> Option<QrDetectResult> {
-		log::debug!("Decoding QR code");
-
-		// Log stack usage before QR processing
-		crate::utils::thread::log_stack_usage("QR decode - Before");
-
-		// Use a separate scope to ensure memory is freed after QR processing
-		let result = {
-			// Try to decode the QR code with memory management
-			self.decode_qr_code(buffer_ptr, size)
-		};
-
-		// Log stack usage after QR processing
-		crate::utils::thread::log_stack_usage("QR decode - After");
 
 		result
 	}
@@ -293,62 +275,20 @@ impl QrDetectionState {
 			// Try to decode the JPEG data into an image
 			match image::load_from_memory_with_format(jpeg_data, image::ImageFormat::Jpeg) {
 				Ok(img) => {
-					// Log image dimensions for debugging
-					log::debug!("Processing image: {}x{}", img.width(), img.height());
-
 					let mut luma_img = img.to_luma8();
 
 					Self::enhance_image(&mut luma_img);
 
-					// Display the grayscale image on screen for debugging
-					if let Ok(lcd) = crate::LCD.try_lock() {
-						log::info!("Displaying grayscale image for debugging");
-
-						let x_start = 480 / 4;
-						let y_start = 800 / 2 + 100;
-
-						// Clear a portion of the screen
-						lcd.fill_rect(x_start, y_start, luma_img.width() as i16, luma_img.height() as i16, 0x0000);
-
-						// Draw the grayscale image pixel by pixel
-						for y in 0..luma_img.height() {
-							for x in 0..luma_img.width() {
-								let pixel = luma_img.get_pixel(x, y)[0];
-								// Convert grayscale to RGB565 format (same value for R, G, B)
-								let color = (((pixel as u16) >> 3) << 11) | (((pixel as u16) >> 2) << 5) |  // G
-                                        ((pixel as u16) >> 3); // B
-								lcd.draw_pixel(x_start + x as i16, y_start + y as i16, color);
-							}
-						}
-
-						// Draw a message6a
-						lcd.draw_string_center(
-							"Grayscale Debug View",
-							x_start + (luma_img.width() / 2) as i16,
-							y_start + (luma_img.height() + 20) as i16,
-							2,      // Larger font for visibility
-							0xFFFF, // White text
-							0x0000, // Black background
-						);
-					} else {
-						log::warn!("Could not lock LCD for debug display");
-					}
 					// Use rqrr to detect QR codes
 					log::debug!("Preparing image for QR detection");
 					let mut prepared = PreparedImage::prepare(luma_img);
 
-					// Find grids with debug logging
-					log::debug!("Detecting QR code grids...");
+					// Find potential QR grids
 					let grids = prepared.detect_grids();
-					log::debug!("Found {} potential QR code grids", grids.len());
-
-					// Process each grid
 					for (i, grid) in grids
 						.into_iter()
 						.enumerate()
 					{
-						log::debug!("Processing grid {}", i);
-
 						// Decode the grid
 						match grid.decode() {
 							Ok((metadata, content)) => {
@@ -366,8 +306,6 @@ impl QrDetectionState {
 						}
 					}
 
-					// If we get here, no QR codes were successfully decoded
-					log::debug!("No QR codes detected in this frame");
 					None
 				}
 				Err(e) => {
@@ -382,5 +320,43 @@ impl QrDetectionState {
 
 		// Convert the result to QrDetectResult
 		result.map(QrDetectResult::with_content)
+	}
+
+	/// Debug function to display grayscale image on screen
+	#[allow(dead_code)]
+	fn debug_display(luma_img: &image::GrayImage) {
+		// Display the grayscale image on screen for debugging
+		if let Ok(lcd) = crate::LCD.try_lock() {
+			log::info!("Displaying grayscale image for debugging");
+
+			let x_start = 480 / 4;
+			let y_start = 800 / 2 + 100;
+
+			// Clear a portion of the screen
+			lcd.fill_rect(x_start, y_start, luma_img.width() as i16, luma_img.height() as i16, 0x0000);
+
+			// Draw the grayscale image pixel by pixel
+			for y in 0..luma_img.height() {
+				for x in 0..luma_img.width() {
+					let pixel = luma_img.get_pixel(x, y)[0];
+					// Convert grayscale to RGB565 format (same value for R, G, B)
+					let color = (((pixel as u16) >> 3) << 11) | (((pixel as u16) >> 2) << 5) |  // G
+                                        ((pixel as u16) >> 3); // B
+					lcd.draw_pixel(x_start + x as i16, y_start + y as i16, color);
+				}
+			}
+
+			// Draw a message6a
+			lcd.draw_string_center(
+				"Grayscale Debug View",
+				x_start + (luma_img.width() / 2) as i16,
+				y_start + (luma_img.height() + 20) as i16,
+				2,      // Larger font for visibility
+				0xFFFF, // White text
+				0x0000, // Black background
+			);
+		} else {
+			log::warn!("Could not lock LCD for debug display");
+		}
 	}
 }

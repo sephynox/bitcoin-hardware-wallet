@@ -11,6 +11,9 @@
 #include "driver/spi_master.h"
 #include "driver/gpio.h"
 
+// Camera pin definitions
+#define CAMERA_PIN_CS 0
+
 // Camera command constants
 #define CMD_RESET_CAMERA 0xFF
 #define CMD_SET_PICTURE_RESOLUTION 0x01

@@ -106,6 +106,7 @@ impl From<PaymentError> for WalletError {
 			PaymentError::InvalidPaymentAmount { message } => WalletError::InvalidAmount { message },
 			PaymentError::InvalidPaymentPrameter { message } => WalletError::InvalidParameter { message },
 			PaymentError::PaymentUriEncodingError { message } => WalletError::InvalidParameter { message },
+			PaymentError::InvalidPaymentURI { message } => WalletError::InvalidParameter { message },
 		}
 	}
 }
@@ -243,6 +244,9 @@ pub enum PaymentError {
 
 	#[snafu(display("URI encoding error: {message}"))]
 	PaymentUriEncodingError { message: String },
+
+	#[snafu(display("Invalid payment URI: {message}"))]
+	InvalidPaymentURI { message: String },
 }
 
 pub type PaymentResult<T = ()> = Result<T, PaymentError>;

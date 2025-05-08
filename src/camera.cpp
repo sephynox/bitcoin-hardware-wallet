@@ -86,6 +86,7 @@ uint8_t process_camera_command(ArducamCamera *camera, uint8_t *commandBuff)
 		setColorEffect(camera, (CAM_COLOR_FX)commandBuff[1]);
 		break;
 	case SET_FOCUS_CONTROL: // Focus Control
+		// Note: Open MUST be sent prior to any other mode
 		setAutoFocus(camera, commandBuff[1]);
 		if (commandBuff[1] == 0)
 		{
@@ -246,7 +247,7 @@ extern "C"
 		{
 			debug_println(3, "Initializing Camera...");
 			// Create camera with CS pin
-			myCAM = createArducamCamera(PIN_NUM_CS);
+			myCAM = createArducamCamera(CAMERA_PIN_CS);
 
 			camera_exists = true;
 		}
@@ -262,7 +263,7 @@ extern "C"
 		// Initialize the command queue
 		if (command_queue == NULL)
 		{
-			command_queue = xQueueCreate(20, sizeof(CommandData)); // Buffer for 20 commands
+			command_queue = xQueueCreate(50, sizeof(CommandData));
 			if (command_queue == NULL)
 			{
 				debug_println(0, "Failed to create command queue");
@@ -272,6 +273,9 @@ extern "C"
 
 		// Register callbacks - this is critical for frame processing
 		registerCallback(&myCAM, readBuffer, 200, stop_callback);
+
+		// NOTE: This is required to get auto focus to work
+		setAutoFocus(&myCAM, 0);
 
 		camera_initialized = true;
 		any_spi_initialized = true;
@@ -423,6 +427,30 @@ extern "C"
 		return true;
 	}
 
+	// Set camera sharpness
+	bool camera_set_sharpness(uint8_t sharpness)
+	{
+		if (!camera_initialized)
+		{
+			debug_println(0, "Camera not initialized, cannot set sharpness");
+			return false;
+		}
+
+		// Create command buffer for SET_SHARPNESS
+		uint8_t cmd_buffer[2] = {0};
+		cmd_buffer[0] = SET_SHARPNESS; // Command ID
+		cmd_buffer[1] = sharpness;	   // Sharpness parameter
+
+		// Send the command to the buffer
+		if (!send_camera_command(cmd_buffer, 2))
+		{
+			debug_println(0, "Failed to send set sharpness command");
+			return false;
+		}
+
+		return true;
+	}
+
 	// Get current camera frame
 	bool camera_get_frame(uint8_t **buffer, uint32_t *size)
 	{
@@ -554,16 +582,6 @@ extern "C"
 			return false;
 		}
 
-		// Set default brightness (medium)
-		camera_set_brightness(CAM_BRIGHTNESS_LEVEL_DEFAULT);
-		// Set default contrast (medium)
-		camera_set_contrast(CAM_CONTRAST_LEVEL_DEFAULT);
-		// Set default saturation (medium)
-		camera_set_saturation(CAM_STAURATION_LEVEL_DEFAULT);
-		// Set default white balance (auto)
-		camera_set_white_balance(CAM_WHITE_BALANCE_MODE_DEFAULT);
-		// Enable auto exposure by default
-		camera_set_exposure_value(CAM_EV_LEVEL_DEFAULT);
 		// Enable auto focus by default
 		camera_set_autofocus_mode(AUTOFOCUS_MODE_PERSISTENT);
 
@@ -643,8 +661,6 @@ extern "C"
 			CommandData received_cmd;
 			if (xQueueReceive(command_queue, &received_cmd, 0) == pdTRUE)
 			{
-				// Process the command
-				debug_println(3, "Processing command from queue");
 				process_camera_command(camera, received_cmd.data);
 			}
 		}

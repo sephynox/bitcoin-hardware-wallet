@@ -6,7 +6,6 @@
 #include "driver/spi_master.h"
 #include "driver/gpio.h"
 
-#define PIN_NUM_CS 0
 #define PIN_NUM_MISO 5
 #define PIN_NUM_MOSI 4
 #define PIN_NUM_CLK 6
