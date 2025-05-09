@@ -1,6 +1,7 @@
 use zeroize::Zeroize;
 
 use crate::core::address::Address;
+use crate::core::amount::Amount;
 use crate::core::errors::WalletResult;
 use crate::core::{CoinType, ExportFormat, WalletError};
 
@@ -173,6 +174,27 @@ pub trait Wallet: Send + Sync + Zeroize {
 	/// The internal descriptor as a string or None if not available
 	fn get_internal_descriptor(&self) -> Option<String> {
 		None
+	}
+
+	/// Ensure that the amount is valid.
+	///
+	/// # Arguments
+	/// * `amount` - The amount to validate
+	///
+	/// # Returns
+	/// Ok if the amount is valid, or an error
+	fn assert_valid_amount(&self, amount: &Amount) -> WalletResult<()>;
+
+	/// Check if the amount is valid
+	///
+	/// # Arguments
+	/// * `amount` - The amount to validate
+	///
+	/// # Returns
+	/// True if the amount is valid, false otherwise
+	fn is_valid_amount(&self, amount: &Amount) -> bool {
+		self.assert_valid_amount(amount)
+			.is_ok()
 	}
 }
 

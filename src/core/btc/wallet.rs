@@ -1,9 +1,11 @@
 use alloc::collections::BTreeSet;
 use alloc::string::String;
 
+use rust_decimal::Decimal;
 use zeroize::Zeroize;
 
 use crate::core::address::Address;
+use crate::core::amount::Amount;
 use crate::core::btc::bip::bip44::{BitcoinHDWallet, WalletConfig};
 use crate::core::errors::{WalletError, WalletResult};
 use crate::core::export::ExportFormat;
@@ -187,6 +189,28 @@ impl Wallet for BitcoinWallet {
 			.get_coin_type();
 
 		Ok(Address::new(coin_type, address))
+	}
+
+	fn assert_valid_amount(&self, amount: &Amount) -> WalletResult<()> {
+		// Check if the amount is negative
+		if amount.as_decimal() < Decimal::ZERO {
+			return Err(WalletError::InvalidAmount { message: "Amount cannot be negative".to_string() });
+		}
+
+		// Check if the amount is too large
+		if amount.as_decimal() > Decimal::MAX {
+			return Err(WalletError::InvalidAmount { message: "Amount is too large".to_string() });
+		}
+
+		// Check if the amount has too many decimal places
+		if amount
+			.as_decimal()
+			.scale() > 8
+		{
+			return Err(WalletError::InvalidAmount { message: "Amount has too many decimal places".to_string() });
+		}
+
+		Ok(())
 	}
 }
 

@@ -1,5 +1,6 @@
 pub mod bip;
 pub mod constants;
+pub mod transaction;
 pub mod utils;
 pub mod wallet;
 

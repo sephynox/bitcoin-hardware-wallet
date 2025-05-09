@@ -1,12 +1,13 @@
 use alloc::str::FromStr;
 
+use serde::{Deserialize, Serialize};
+
 use crate::core::btc::bip::bip21::BitcoinURI;
 use crate::core::btc::utils::validate_bitcoin_address;
+use crate::core::errors::AddressError;
 use crate::core::errors::PaymentResult;
 use crate::core::payment::{PaymentURI, ToPaymentURI};
 use crate::core::CoinType;
-
-use super::errors::AddressError;
 
 /// Represents a generic address
 #[derive(Debug, Default, Clone, PartialEq, Eq, Hash)]
@@ -30,6 +31,30 @@ impl ToPaymentURI<'_> for Address {
 				Ok(Box::new(uri))
 			}
 		}
+	}
+}
+
+// Implement custom serialization
+impl Serialize for Address {
+	fn serialize<S>(&self, serializer: S) -> Result<S::Ok, S::Error>
+	where
+		S: serde::Serializer,
+	{
+		// Just serialize the address string
+		serializer.serialize_str(&self.address)
+	}
+}
+
+// Implement custom deserialization
+impl<'de> Deserialize<'de> for Address {
+	fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
+	where
+		D: serde::Deserializer<'de>,
+	{
+		let address_str = String::deserialize(deserializer)?;
+
+		// Try to parse the address string
+		Address::from_str(&address_str).map_err(serde::de::Error::custom)
 	}
 }
 

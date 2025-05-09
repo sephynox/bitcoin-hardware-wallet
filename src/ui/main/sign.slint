@@ -67,7 +67,7 @@ export component SlintSign {
     in-out property <string> send-amount: "";
     in-out property <string> send-label: "";
     in-out property <string> send-message: "";
-    in-out property <string> send-fee-rate: "1.0";
+    in-out property <string> send-fee-rate: "10";
 
     // Active input tracking
     in-out property <string> active-input: "none"; // "none", "address", "amount", "label", "message", "fee-rate"
@@ -277,9 +277,9 @@ export component SlintSign {
                                 x: 12px;
                                 y: amount-field.y + amount-field.height + 10px;
                                 width: parent.width - 24px;
-                                label: "Fee Rate";
+                                label: "Fee (sat/vByte)";
                                 value: root.send-fee-rate;
-                                placeholder: "sat/vB";
+                                placeholder: "sat/vByte";
                                 is-active: root.active-input == "fee-rate";
 
                                 clicked => {

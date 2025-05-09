@@ -1,9 +1,11 @@
 pub mod address;
+pub mod amount;
 pub mod btc;
 pub mod constants;
 pub mod errors;
 pub mod export;
 pub mod payment;
+pub mod transaction;
 pub mod utils;
 pub mod wallet;
 

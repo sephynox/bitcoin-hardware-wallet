@@ -4,7 +4,7 @@
  *
  * This implementation is closely aligned with the STM32 reference implementation
  * from https://github.com/tropicsquare/libtropic-stm32/blob/master/NUCLEO_L432KC/Src/main.c
- * It does not use GPO pins, which matches the recommended approach.
+ * It does not use the GPO pin, which matches the recommended approach.
  */
 
 // Using extern "C" to ensure proper symbol visibility for the SDK
