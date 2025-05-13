@@ -259,7 +259,7 @@ impl SignManager {
 	/// Set up the backspace handler for text inputs
 	fn setup_backspace_handler(&self, ui: &SlintMainApp) {
 		let ui_weak = ui.as_weak();
-		ui.on_backspace_pressed(move |field| {
+		ui.on_sign_backspace_pressed(move |field| {
 			log::debug!("Backspace pressed for field: {}", field);
 			let ui = ui_weak.unwrap();
 
@@ -331,7 +331,7 @@ impl SignManager {
 		let wallet_ref = Arc::clone(&self.wallet);
 
 		ui.on_sign_confirm_clicked(move || {
-			log::debug!("Send button clicked");
+			log::debug!("Sign confirmation button clicked");
 			let ui = ui_weak.unwrap();
 
 			// Get the values from the UI
@@ -415,8 +415,8 @@ impl SignManager {
 	/// Set up the amount validation handler
 	fn setup_amount_validation(&self, ui: &SlintMainApp) {
 		let ui_weak = ui.as_weak();
-		ui.on_validate_and_update_amount(move |current, new_char| {
-			log::debug!("Validating amount: {} + {}", current, new_char);
+		ui.on_validate_and_update_sign_amount(move |current, new_char| {
+			log::debug!("Validating sign amount: {} + {}", current, new_char);
 			let ui = ui_weak.unwrap();
 
 			// Combine current value with new character

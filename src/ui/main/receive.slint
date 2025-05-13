@@ -251,15 +251,18 @@ export component SlintReceive inherits Window {
     in-out property <bool> keyboard-visible: false;
     in-out property <bool> numberpad-visible: false;
 
+    // Calculate available height based on keyboard/numberpad visibility
+    property <length> keyboard-height: 240px;
+    property <length> content-height: root.keyboard-visible || root.numberpad-visible ? root.height - header.height - keyboard-height : root.height - header.height;
     // Callbacks
     callback back-clicked();
     callback generate-qr-code();
-    callback backspace-pressed(string);
+    callback receive-backspace-pressed(string);
     callback generate-new-address();
     callback show-error(string);
 
     // Callback to validate and update the amount
-    callback validate-and-update-amount(string, string);
+    callback validate-and-update-receive-amount(string, string);
 
     // Function to reset the component state when becoming visible
     public function reset-component-state() {
@@ -333,143 +336,152 @@ export component SlintReceive inherits Window {
     // Main content
     content := Rectangle {
         y: header.height;
-        height: parent.height - header.height;
+        height: root.content-height;
+        clip: true;
 
         // Content area with adaptive spacing
-        VerticalLayout {
-            padding-left: 16px;
-            padding-right: 16px;
-            padding-top: 8px;
-            padding-bottom: 16px;
-            spacing: 12px;
+        Flickable {
+            width: 100%;
+            height: 100%;
+            viewport-height: content-layout.preferred-height;
+            viewport-width: parent.width;
+            interactive: true;
 
-            // Address card
-            Rectangle {
-                border-radius: 12px;
-                background: Palette.card-background;
-                drop-shadow-offset-x: 0px;
-                drop-shadow-offset-y: 2px;
-                drop-shadow-blur: 8px;
-                drop-shadow-color: #00000015;
-                vertical-stretch: 0;
+            content-layout := VerticalLayout {
+                padding-left: 16px;
+                padding-right: 16px;
+                padding-top: 8px;
+                padding-bottom: 16px;
+                spacing: 12px;
 
-                VerticalLayout {
-                    padding: 12px;
-                    spacing: 12px;
+                // Address card
+                Rectangle {
+                    border-radius: 12px;
+                    background: Palette.card-background;
+                    drop-shadow-offset-x: 0px;
+                    drop-shadow-offset-y: 2px;
+                    drop-shadow-blur: 8px;
+                    drop-shadow-color: #00000015;
+                    vertical-stretch: 0;
 
-                    // Address section title
-                    Text {
-                        text: "Your Bitcoin Address";
-                        font-size: 16px;
-                        font-weight: 600;
-                    }
-
-                    // Address display
-                    Rectangle {
-                        background: Palette.input-background;
-                        border-radius: 8px;
-                        height: 56px;
-
-                        HorizontalLayout {
-                            padding: 10px;
-
-                            Text {
-                                text: root.address;
-                                font-size: 14px;
-                                color: Palette.text;
-                                vertical-alignment: center;
-                                wrap: word-wrap;
-                                overflow: elide;
-                            }
-                        }
-                    }
-                }
-            }
-
-            // Payment details card
-            Rectangle {
-                border-radius: 12px;
-                background: Palette.card-background;
-                drop-shadow-offset-x: 0px;
-                drop-shadow-offset-y: 2px;
-                drop-shadow-blur: 8px;
-                drop-shadow-color: #00000015;
-                vertical-stretch: 0;
-
-                VerticalLayout {
-                    padding: 12px;
-                    spacing: 12px;
-
-                    // Payment details section title
-                    Text {
-                        text: "Payment Details";
-                        font-size: 16px;
-                        font-weight: 600;
-                    }
-
-                    // Form fields
                     VerticalLayout {
-                        spacing: 10px;
+                        padding: 12px;
+                        spacing: 12px;
 
-                        // Amount field
-                        FormInput {
-                            label: "Amount";
-                            value: root.amount;
-                            placeholder: "Optional";
-                            is-active: root.active-input == "amount";
-
-                            clicked => {
-                                root.active-input = "amount";
-                                root.numberpad-visible = true;
-                                root.keyboard-visible = false;
-                            }
+                        // Address section title
+                        Text {
+                            text: "Your Bitcoin Address";
+                            font-size: 16px;
+                            font-weight: 600;
                         }
 
-                        // Label field
-                        FormInput {
-                            label: "Label";
-                            value: root.label;
-                            placeholder: "Optional";
-                            is-active: root.active-input == "label";
+                        // Address display
+                        Rectangle {
+                            background: Palette.input-background;
+                            border-radius: 8px;
+                            height: 56px;
 
-                            clicked => {
-                                root.active-input = "label";
-                                root.keyboard-visible = true;
-                                root.numberpad-visible = false;
-                            }
-                        }
+                            HorizontalLayout {
+                                padding: 10px;
 
-                        // Message field
-                        FormInput {
-                            label: "Message";
-                            value: root.message;
-                            placeholder: "Optional";
-                            is-active: root.active-input == "message";
-
-                            clicked => {
-                                root.active-input = "message";
-                                root.keyboard-visible = true;
-                                root.numberpad-visible = false;
+                                Text {
+                                    text: root.address;
+                                    font-size: 14px;
+                                    color: Palette.text;
+                                    vertical-alignment: center;
+                                    wrap: word-wrap;
+                                    overflow: elide;
+                                }
                             }
                         }
                     }
                 }
-            }
 
-            // Generate button
-            Button {
-                text: "Generate QR Code";
-                primary: true;
-                height: 50px;
+                // Payment details card
+                Rectangle {
+                    border-radius: 12px;
+                    background: Palette.card-background;
+                    drop-shadow-offset-x: 0px;
+                    drop-shadow-offset-y: 2px;
+                    drop-shadow-blur: 8px;
+                    drop-shadow-color: #00000015;
+                    vertical-stretch: 0;
 
-                clicked => {
-                    // Clear any keyboard/numberpad state
-                    root.keyboard-visible = false;
-                    root.numberpad-visible = false;
-                    root.active-input = "none";
+                    VerticalLayout {
+                        padding: 12px;
+                        spacing: 12px;
 
-                    // Call to generate QR code
-                    root.generate-qr-code();
+                        // Payment details section title
+                        Text {
+                            text: "Payment Details";
+                            font-size: 16px;
+                            font-weight: 600;
+                        }
+
+                        // Form fields
+                        VerticalLayout {
+                            spacing: 10px;
+
+                            // Amount field
+                            FormInput {
+                                label: "Amount";
+                                value: root.amount;
+                                placeholder: "Optional";
+                                is-active: root.active-input == "amount";
+
+                                clicked => {
+                                    root.active-input = "amount";
+                                    root.numberpad-visible = true;
+                                    root.keyboard-visible = false;
+                                }
+                            }
+
+                            // Label field
+                            FormInput {
+                                label: "Label";
+                                value: root.label;
+                                placeholder: "Optional";
+                                is-active: root.active-input == "label";
+
+                                clicked => {
+                                    root.active-input = "label";
+                                    root.keyboard-visible = true;
+                                    root.numberpad-visible = false;
+                                }
+                            }
+
+                            // Message field
+                            FormInput {
+                                label: "Message";
+                                value: root.message;
+                                placeholder: "Optional";
+                                is-active: root.active-input == "message";
+
+                                clicked => {
+                                    root.active-input = "message";
+                                    root.keyboard-visible = true;
+                                    root.numberpad-visible = false;
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // Generate button
+                Button {
+                    text: "Generate QR Code";
+                    primary: true;
+                    height: 50px;
+
+                    clicked => {
+                        // Clear any keyboard/numberpad state
+                        root.keyboard-visible = false;
+                        root.numberpad-visible = false;
+                        root.active-input = "none";
+
+                        // Call to generate QR code
+                        root.generate-qr-code();
+                    }
                 }
             }
         }

@@ -34,6 +34,9 @@ bool lt_hal_transfer_bytes(const uint8_t *tx_data, uint8_t *rx_data, uint16_t le
 	// Assert CS pin
 	lt_hal_cs_low();
 
+	// Give chip time to recognize CS assertion // TODO Debugging
+	delayMs(1);
+
 	// Use byte-by-byte transfer
 	for (int i = 0; i < length; i++)
 	{
@@ -146,7 +149,7 @@ bool lt_hal_init(int cs_pin, int gpo_pin)
 	lt_hal_initialized = true;
 
 	// Reset the TROPIC chip again to ensure it's in a known state
-	lt_reset_target();
+	// lt_reset_target();
 	lt_hal_log(1, "HAL initialized successfully");
 
 	return true;

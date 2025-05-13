@@ -4,6 +4,7 @@ use serde::{Deserialize, Serialize};
 use crate::core::address::Address;
 use crate::core::amount::Amount;
 use crate::core::CoinType;
+use crate::services::qr::ToQrCode;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub enum TransactionMetadata {
@@ -59,11 +60,12 @@ impl Transaction {
 
 /// Trait for building and signing transactions
 pub trait TransactionBuilder {
-	type SignedTransaction: Serialize;
+	type UnsignedTransaction: Serialize;
+	type SignedTransaction: Serialize + ToQrCode;
 
 	// Build a transaction (returns network-specific transaction)
-	fn build(&self, metadata: &TransactionMetadata) -> Result<Self::SignedTransaction, String>;
+	fn build(&self, metadata: &TransactionMetadata) -> Result<Self::UnsignedTransaction, String>;
 
 	// Sign the transaction
-	fn sign(&self, tx: &Self::SignedTransaction, private_key: &[u8]) -> Result<Self::SignedTransaction, String>;
+	fn sign(&self, tx: &Self::UnsignedTransaction, private_key: &[u8]) -> Result<Self::SignedTransaction, String>;
 }

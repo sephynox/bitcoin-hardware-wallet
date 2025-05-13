@@ -40,7 +40,7 @@ impl ReceiveManager {
 	/// Set up the backspace handler for text fields
 	fn setup_backspace_handler(&self, ui: &SlintMainApp) {
 		let ui_weak = ui.as_weak();
-		ui.on_backspace_pressed(move |field| {
+		ui.on_receive_backspace_pressed(move |field| {
 			log::debug!("Backspace pressed for field: {}", field);
 			let ui = ui_weak.unwrap();
 
@@ -261,12 +261,14 @@ impl ReceiveManager {
 	/// Set up the amount validation handler
 	fn setup_amount_validation(&self, ui: &SlintMainApp) {
 		let ui_weak = ui.as_weak();
-		ui.on_validate_and_update_amount(move |current_amount, new_char| {
-			log::debug!("Validating amount: '{}' + '{}'", current_amount, new_char);
+		ui.on_validate_and_update_receive_amount(move |current_amount, new_char| {
+			log::debug!("Validating receive amount: '{}' + '{}'", current_amount, new_char);
 			let ui = ui_weak.unwrap();
 
-			// Combine current amount and new character
-			let new_amount = format!("{}{}", current_amount, new_char);
+			// Combine current amount and new character and trim
+			let new_amount = format!("{}{}", current_amount, new_char)
+				.trim()
+				.to_string();
 
 			// Validate the amount
 			let is_valid = Self::validate_amount(&new_amount);

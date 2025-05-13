@@ -26,6 +26,68 @@
 
 extern "C"
 {
+	void test()
+	{
+#include "libtropic.h"
+#include "libtropic_common.h"
+#include "libtropic_port.h"
+		Serial.begin(115200);
+
+		// Wait for serial to initialize
+		delay(100);
+
+		Serial.println("Serial initialized");
+
+		int8_t pkey_index_0 = PAIRING_KEY_SLOT_INDEX_0;
+		uint8_t sh0priv[] = {0xd0, 0x99, 0x92, 0xb1, 0xf1, 0x7a, 0xbc, 0x4d, 0xb9, 0x37, 0x17, 0x68, 0xa2, 0x7d, 0xa0, 0x5b, 0x18, 0xfa, 0xb8, 0x56, 0x13, 0xa7, 0x84, 0x2c, 0xa6, 0x4c, 0x79, 0x10, 0xf2, 0x2e, 0x71, 0x6b};
+		uint8_t sh0pub[] = {0xe7, 0xf7, 0x35, 0xba, 0x19, 0xa3, 0x3f, 0xd6, 0x73, 0x23, 0xab, 0x37, 0x26, 0x2d, 0xe5, 0x36, 0x08, 0xca, 0x57, 0x85, 0x76, 0x53, 0x43, 0x52, 0xe1, 0x8f, 0x64, 0xe6, 0x13, 0xd3, 0x8d, 0x54};
+
+		Serial.println("Keys initialized");
+		Serial.println("Initializing TROPIC");
+
+		char message[100];
+
+		lt_handle_t h = {0};
+		lt_init(&h);
+
+		Serial.println("TROPIC initialized");
+		Serial.println("Starting session");
+
+		lt_ret_t ret = verify_chip_and_start_secure_session(&h, sh0priv, sh0pub, pkey_index_0);
+
+		if (ret != LT_OK)
+		{
+			Serial.println("Failed to start secure session");
+			memcpy(message, lt_ret_verbose(ret), strlen(lt_ret_verbose(ret)));
+			Serial.println(message);
+
+			return;
+		}
+
+		Serial.println("Session started");
+		Serial.println("Sending ping");
+
+		uint8_t in[100] = {0};
+		uint8_t out[100] = {0};
+		memcpy(out, "This is Hello World message from TROPIC01!!", 43);
+		ret = lt_ping(&h, out, in, 43);
+
+		if (ret != LT_OK)
+		{
+			Serial.println("Failed to ping");
+			memcpy(message, lt_ret_verbose(ret), strlen(lt_ret_verbose(ret)));
+			Serial.println(message);
+			return;
+		}
+
+		memcpy(message, in, 43);
+
+		Serial.println("Ping successful");
+		Serial.println(message);
+
+		lt_deinit(&h);
+	}
+
 	void setup_lcd()
 	{
 		driver_setup_lcd();

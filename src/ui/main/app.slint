@@ -13,38 +13,38 @@ import { VirtualNumberpad } from "../components/numberpad.slint";
 
 // Application states
 export enum AppState {
-    PinLogin,
-    Home,
-    Settings,
-    Receive,
-    Sign,
-    SetupWizard
+	PinLogin,
+	Home,
+	Settings,
+	Receive,
+	Sign,
+	SetupWizard
 }
 
 // Main application component
 export component SlintMainApp inherits Window {
-    // Set the default font family
-    default-font-family: Palette.default-font-family;
+	// Set the default font family
+	default-font-family: Palette.default-font-family;
 
-    // Properties
-    in-out property <AppState> current-state: AppState.PinLogin;
+	// Properties
+	in-out property <AppState> current-state: AppState.PinLogin;
     in-out property <string> bitcoin-address: "";
     in-out property <int> bitcoin-address-chars: 0;
     in-out property <image> qr-code-address;
     in-out property <bool> is-loading: false;
 
-    // Receive screen properties
-    in-out property <string> receive-amount: "";
+	// Receive screen properties
+	in-out property <string> receive-amount: "";
     in-out property <string> receive-label: "";
     in-out property <string> receive-message: "";
     in-out property <image> receive-qr-code;
     in-out property <bool> show-receive-qr-modal: false;
     in-out property <string> active-input: "none"; // "none", "amount", "label", "message"
-    in-out property <bool> keyboard-visible: false;
+	in-out property <bool> keyboard-visible: false;
     in-out property <bool> numberpad-visible: false;
 
-    // Sign screen properties
-    in-out property <bool> flashlight-on: false;
+	// Sign screen properties
+	in-out property <bool> flashlight-on: false;
     in-out property <bool> show-scan-view: true;
     in-out property <string> send-address: "";
     in-out property <string> send-amount: "";
@@ -52,8 +52,8 @@ export component SlintMainApp inherits Window {
     in-out property <string> send-message: "";
     in-out property <string> send-fee-rate: "1.0";
 
-    // Settings properties
-    in property <[Section]> device-info-sections: [];
+	// Settings properties
+	in property <[Section]> device-info-sections: [];
     in-out property <string> selected-export-format: "Standard";
     in-out property <string> xpub-data: "";
     in-out property <image> qr-code-export;
@@ -62,8 +62,8 @@ export component SlintMainApp inherits Window {
     in property <[string]> seed-phrase-words: [];
     in property <int> seed-phrase-word-count: 24;
 
-    // Callbacks
-    callback init-homescreen(bool);
+	// Callbacks
+	callback init-homescreen(bool);
     callback pin-entered(string);
     callback generate-qr-code(string);
     callback settings-clicked();
@@ -71,10 +71,9 @@ export component SlintMainApp inherits Window {
     callback sign-clicked();
     callback receive-clicked();
     callback next-receive-address();
-    callback backspace-pressed(string);
 
-    // Settings callbacks
-    callback device-info-clicked();
+	// Settings callbacks
+	callback device-info-clicked();
     callback export-xpub-clicked();
     callback reset-device-clicked();
     callback view-seed-phrase-clicked();
@@ -84,30 +83,33 @@ export component SlintMainApp inherits Window {
     callback cancel-clicked();
     callback verify-pin(string);
 
-    // Receive screen callbacks
-    callback receive-back-clicked();
+	// Receive screen callbacks
+	callback receive-back-clicked();
+    callback receive-backspace-pressed(string);
     callback generate-bip21-qr-code(string, string, string, string);
-    callback validate-and-update-amount(string, string);
+    callback validate-and-update-receive-amount(string, string);
 
-    // Sign screen callbacks
-    callback sign-back-clicked();
+	// Sign screen callbacks
+	callback sign-back-clicked();
+    callback sign-backspace-pressed(string);
     callback sign-confirm-clicked();
     callback toggle-flash();
+    callback validate-and-update-sign-amount(string, string);
     callback validate-and-update-fee(string, string);
     callback sign-show-success(string, string);
     callback sign-restart-camera();
 
-    // Track the current confirmation dialog type
-    in-out property <string> confirmation-type: "";
+	// Track the current confirmation dialog type
+	in-out property <string> confirmation-type: "";
 
-    // Public functions
-    public function show-pin-verification() {
+	// Public functions
+	public function show-pin-verification() {
         settings-screen.show-pin-verification();
     }
 
     public function show-error(message: string) {
-        // Show error in popup dialog
-        error-dialog.title = "Error";
+		// Show error in popup dialog
+		error-dialog.title = "Error";
         error-dialog.message = message;
         error-dialog.is-error = true;
         error-dialog.is-visible = true;
@@ -137,8 +139,8 @@ export component SlintMainApp inherits Window {
     }
 
     public function show-confirmation(title: string, message: string, cancel-text: string, confirm-text: string, cancel-danger: bool, confirm-danger: bool, dialog-type: string) {
-        // Show confirmation in popup dialog
-        error-dialog.title = title;
+		// Show confirmation in popup dialog
+		error-dialog.title = title;
         error-dialog.message = message;
         error-dialog.is-error = false;
         error-dialog.show-second-button = true;
@@ -148,17 +150,17 @@ export component SlintMainApp inherits Window {
         error-dialog.secondary-button-color = cancel-danger ? #dd0000 : #444444;
         error-dialog.is-visible = true;
 
-        // Set the confirmation type
-        root.confirmation-type = dialog-type;
+		// Set the confirmation type
+		root.confirmation-type = dialog-type;
     }
 
-    // Show seed phrase screen
-    public function show-seed-phrase() {
+	// Show seed phrase screen
+	public function show-seed-phrase() {
         settings-screen.show-seed-phrase();
     }
 
-    // State management
-    states [
+	// State management
+	states [
         pin-login when current-state == AppState.PinLogin: {
             pin-login-container.visible: true;
             main-container.visible: false;
@@ -200,22 +202,22 @@ export component SlintMainApp inherits Window {
     height: Palette.screen-height;
     background: Palette.background;
 
-    // PIN login screen
-    pin-login-container := Rectangle {
+	// PIN login screen
+	pin-login-container := Rectangle {
         z: 0;
         visible: true;
         width: parent.width;
         height: parent.height;
         pin-login := SlintPinLogin {
             pin-entered(pin) => {
-                // Pass the PIN to the parent for verification
-                root.pin-entered(pin);
+				// Pass the PIN to the parent for verification
+				root.pin-entered(pin);
             }
         }
     }
 
-    // Main application screen
-    main-container := Rectangle {
+	// Main application screen
+	main-container := Rectangle {
         z: 0;
         visible: false;
         width: parent.width;
@@ -226,8 +228,8 @@ export component SlintMainApp inherits Window {
             qr-code-address: root.qr-code-address;
 
             generate-qr-code(address) => {
-                // Forward the event to generate QR code
-                root.generate-qr-code(address);
+				// Forward the event to generate QR code
+				root.generate-qr-code(address);
             }
             settings-clicked() => {
                 root.settings-clicked();
@@ -244,8 +246,8 @@ export component SlintMainApp inherits Window {
         }
     }
 
-    // Settings screen container
-    settings-container := Rectangle {
+	// Settings screen container
+	settings-container := Rectangle {
         z: 0;
         visible: false;
         width: parent.width;
@@ -283,8 +285,8 @@ export component SlintMainApp inherits Window {
                 root.verify-pin(pin);
             }
 
-            // Bind properties
-            device-info-sections: root.device-info-sections;
+			// Bind properties
+			device-info-sections: root.device-info-sections;
             selected-export-format: root.selected-export-format;
             xpub-data: root.xpub-data;
             qr-code-export: root.qr-code-export;
@@ -296,8 +298,8 @@ export component SlintMainApp inherits Window {
         }
     }
 
-    // Receive screen container
-    receive-container := Rectangle {
+	// Receive screen container
+	receive-container := Rectangle {
         z: 0;
         visible: false;
         width: parent.width;
@@ -316,38 +318,38 @@ export component SlintMainApp inherits Window {
             numberpad-visible <=> root.numberpad-visible;
 
             back-clicked => {
-                // Forward back button click to parent
-                root.receive-back-clicked();
+				// Forward back button click to parent
+				root.receive-back-clicked();
             }
 
             generate-qr-code => {
-                // Generate BIP21 QR code
-                root.generate-bip21-qr-code(root.bitcoin-address, root.receive-amount, root.receive-label, root.receive-message);
+				// Generate BIP21 QR code
+				root.generate-bip21-qr-code(root.bitcoin-address, root.receive-amount, root.receive-label, root.receive-message);
             }
 
-            backspace-pressed(field) => {
-                root.backspace-pressed(field);
+            receive-backspace-pressed(field) => {
+                root.receive-backspace-pressed(field);
             }
 
             generate-new-address => {
-                // Generate a new address and refresh the home screen
-                root.next-receive-address();
+				// Generate a new address and refresh the home screen
+				root.next-receive-address();
             }
 
-            validate-and-update-amount(current-amount, new-char) => {
-                // Forward to Rust for validation
-                root.validate-and-update-amount(current-amount, new-char);
+            validate-and-update-receive-amount(current-amount, new-char) => {
+				// Forward to Rust for validation
+				root.validate-and-update-receive-amount(current-amount, new-char);
             }
 
             show-error(message) => {
-                // Show error message
-                root.show-error(message);
+				// Show error message
+				root.show-error(message);
             }
         }
     }
 
-    // Sign screen container
-    sign-container := Rectangle {
+	// Sign screen container
+	sign-container := Rectangle {
         z: 0;
         visible: false;
         width: parent.width;
@@ -367,32 +369,32 @@ export component SlintMainApp inherits Window {
             numberpad-visible <=> root.numberpad-visible;
 
             back-clicked => {
-                // Forward back button click to parent
-                root.sign-back-clicked();
+				// Forward back button click to parent
+				root.sign-back-clicked();
             }
 
             toggle-flash => {
-                // Toggle flashlight
-                root.toggle-flash();
+				// Toggle flashlight
+				root.toggle-flash();
             }
 
             sign-confirm-clicked => {
-                // Forward send button click to parent
-                root.sign-confirm-clicked();
+				// Forward send button click to parent
+				root.sign-confirm-clicked();
             }
 
-            backspace-pressed(field) => {
-                root.backspace-pressed(field);
+            sign-backspace-pressed(field) => {
+                root.sign-backspace-pressed(field);
             }
 
-            validate-and-update-amount(current-amount, new-char) => {
-                // Forward to Rust for validation
-                root.validate-and-update-amount(current-amount, new-char);
+            validate-and-update-sign-amount(current-amount, new-char) => {
+				// Forward to Rust for validation
+				root.validate-and-update-sign-amount(current-amount, new-char);
             }
 
             validate-and-update-fee(current-fee, new-char) => {
-                // Forward to Rust for validation
-                root.validate-and-update-fee(current-fee, new-char);
+				// Forward to Rust for validation
+				root.validate-and-update-fee(current-fee, new-char);
             }
 
             restart-camera => {
@@ -401,27 +403,27 @@ export component SlintMainApp inherits Window {
             }
 
             show-error(message) => {
-                // Show error message
-                root.show-error(message);
+				// Show error message
+				root.show-error(message);
             }
 
             show-success(title, message) => {
-                // Show success message
-                root.sign-show-success(title, message);
+				// Show success message
+				root.sign-show-success(title, message);
             }
         }
     }
 
-    // Loading screen overlay
-    loading-screen := SlintLoadingScreen {
+	// Loading screen overlay
+	loading-screen := SlintLoadingScreen {
         z: 1000;
         screen-width: parent.width;
         screen-height: parent.height;
         is-visible: false;
     }
 
-    // Error dialog for showing error messages
-    error-dialog := PopupDialog {
+	// Error dialog for showing error messages
+	error-dialog := PopupDialog {
         z: 100;
         screen-width: parent.width;
         screen-height: parent.height;
@@ -430,40 +432,40 @@ export component SlintMainApp inherits Window {
         primary-button-text: "OK";
         primary-button-color: #dd0000;
 
-        // Handle close event
-        close() => {
+		// Handle close event
+		close() => {
             self.is-visible = false;
         }
 
-        // Handle confirm event
-        confirm() => {
+		// Handle confirm event
+		confirm() => {
             self.is-visible = false;
 
-            // Handle different confirmation types
-            if (root.confirmation-type == "view-seed-phrase") {
-                // Then show PIN verification
-                root.show-pin-verification();
+			// Handle different confirmation types
+			if (root.confirmation-type == "view-seed-phrase") {
+				// Then show PIN verification
+				root.show-pin-verification();
             } else if (root.confirmation-type == "reset-device") {
-                // Forward to Rust handler
-                root.reset-device-confirmed();
+				// Forward to Rust handler
+				root.reset-device-confirmed();
             }
 
-            // Reset confirmation type
-            root.confirmation-type = "";
+			// Reset confirmation type
+			root.confirmation-type = "";
         }
     }
 
-    // Virtual keyboard (shared across screens)
-    keyboard := Rectangle {
+	// Virtual keyboard (shared across screens)
+	keyboard := Rectangle {
         visible: root.keyboard-visible;
         x: -10px; // TODO Hack
-        y: parent.height - 240px;
+		y: parent.height - 240px;
         width: parent.width;
         height: 240px;
         z: 100; // Ensure it's above all other content
 
-        // Visual separator
-        Rectangle {
+		// Visual separator
+		Rectangle {
             height: 1px;
             width: 100%;
             background: Palette.secondary;
@@ -476,8 +478,8 @@ export component SlintMainApp inherits Window {
 
             text-entered(txt) => {
                 if (root.active-input == "address") {
-                    // Update the address property directly
-                    root.send-address = root.send-address + txt;
+					// Update the address property directly
+					root.send-address = root.send-address + txt;
                 } else if (root.active-input == "label") {
                     if (root.current-state == AppState.Receive) {
                         root.receive-label = root.receive-label + txt;
@@ -494,8 +496,13 @@ export component SlintMainApp inherits Window {
             }
 
             backspace-pressed => {
-                // Handle backspace for keyboard
-                root.backspace-pressed(root.active-input);
+                if (root.current-state == AppState.Receive) {
+					// Handle backspace for receive screen
+					root.receive-backspace-pressed(root.active-input);
+                } else if (root.current-state == AppState.Sign) {
+					// Handle backspace for sign screen
+					root.sign-backspace-pressed(root.active-input);
+                }
             }
 
             keyboard-closed => {
@@ -505,8 +512,8 @@ export component SlintMainApp inherits Window {
         }
     }
 
-    // Virtual numberpad (shared across screens)
-    numberpad := Rectangle {
+	// Virtual numberpad (shared across screens)
+	numberpad := Rectangle {
         visible: root.numberpad-visible;
         x: 0;
         y: parent.height - 240px;
@@ -514,8 +521,8 @@ export component SlintMainApp inherits Window {
         height: 240px;
         z: 100; // Ensure it's above all other content
 
-        // Visual separator
-        Rectangle {
+		// Visual separator
+		Rectangle {
             height: 1px;
             width: 100%;
             background: Palette.secondary;
@@ -529,20 +536,26 @@ export component SlintMainApp inherits Window {
             text-entered(txt) => {
                 if (root.active-input == "amount") {
                     if (root.current-state == AppState.Receive) {
-                        // For amount, we'll validate in Rust
-                        root.validate-and-update-amount(root.receive-amount, txt);
-                    } else {
-                        // For amount, we'll validate in Rust
-                        root.validate-and-update-amount(root.send-amount, txt);
+						// For amount, we'll validate in Rust
+						root.validate-and-update-receive-amount(root.receive-amount, txt);
+                    } else if (root.current-state == AppState.Sign) {
+						// For amount, we'll validate in Rust
+						root.validate-and-update-sign-amount(root.send-amount, txt);
                     }
                 } else if (root.active-input == "fee-rate") {
-                    // For fee rate, we'll validate in Rust
-                    root.validate-and-update-fee(root.send-fee-rate, txt);
+					// For fee rate, we'll validate in Rust
+					root.validate-and-update-fee(root.send-fee-rate, txt);
                 }
             }
 
             backspace-pressed => {
-                root.backspace-pressed(root.active-input);
+                if (root.current-state == AppState.Receive) {
+					// Handle backspace for receive screen
+					root.receive-backspace-pressed(root.active-input);
+                } else if (root.current-state == AppState.Sign) {
+					// Handle backspace for sign screen
+					root.sign-backspace-pressed(root.active-input);
+                }
             }
 
             keyboard-closed => {
